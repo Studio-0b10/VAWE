@@ -6,7 +6,7 @@ using Vintagestory.API.MathTools;
 
 namespace Vawe
 {
-    public enum JobKind { Paste, Fill, Undo, Count, Relight }
+    public enum JobKind { Paste, Fill, Undo, Count, Relight, Liquids }
 
     /// <summary>One slice of work: a piece of one chunk column (x/z = one chunk, y = CellHeight blocks).</summary>
     public class Cell
@@ -64,6 +64,11 @@ namespace Vawe
         // Undo job: which record it replays
         public UndoRecord Replays;
 
+        // A /vawe batch or /vawe run: its jobs are undone (and can be cancelled) as one unit. 0 = on its own.
+        public int Group;
+        public string GroupLabel;
+        public List<UndoRecord> ReplaysAll;   // undo of a whole group
+
         public double StartedMs, LastMessageMs, LastSaveMs, WaitingSinceMs;
         public bool Started;
     }
@@ -75,6 +80,8 @@ namespace Vawe
         public string Label;
         public string Created;
         public bool Complete;
+        public int Group;
+        public string GroupLabel;
         public List<UndoCell> Cells = new List<UndoCell>();
         [Newtonsoft.Json.JsonIgnore] public string Dir;
     }

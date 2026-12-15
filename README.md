@@ -24,7 +24,8 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Looking:** `count`, `distr` (block list for an area), `list`
 - **Scripts:** `/vawe run` plays a `.txt` file of VAWE commands
 - **Minecraft import:** `.schem`, `.schematic` and `.litematic`, with a mapping report and overridable block mapping
-- **Queue control:** status, pause, resume, cancel, speed, undo (saved to disk)
+- **Queue control:** status, pause, resume, cancel, speed, undo (saved to disk); a whole `batch` or `run` script undoes as one step, and `/vawe cancel batch` stops one and takes it back
+- **Liquids last:** water and lava from pastes and fills go in after all the building, in one pass before the lighting, so they never run into half-built walls
 - **Lighting after building:** one pass over everything touched, overlapping builds lit once, building jobs always take priority; `/vawe relight [area|pending]`
 - **Resume after restart:** the queue and waiting lighting are saved every 10 seconds and at shutdown
 - **Printer order:** big builds print in tiles, with chunks loaded 48 columns ahead
@@ -76,7 +77,8 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | `/vawe status` | Progress of the running job and the queue. |
 | `/vawe pause`, `/vawe resume` | Pause and resume. |
 | `/vawe cancel [all]` | Stop the running job (and with `all`, the whole queue). What is done stays, and can be undone. |
-| `/vawe undo` | Put back what the last finished (or cancelled) job changed. |
+| `/vawe cancel batch` | Stop the running batch or script, drop the rest of it, and take back everything it built. |
+| `/vawe undo` | Put back what the last finished (or cancelled) job changed. A whole batch or script is undone in one go. |
 | `/vawe speed slow\|normal\|fast\|turbo\|<ms>` | How much of each tick VAWE may use (3, 8, 20 or 60 ms). |
 | `/vawe gmask <mask>\|off` | A mask for all your edits (fills, shapes, pastes) until you turn it off. |
 | `/vawe relight [area]` | Recalculate light in an area. |
@@ -136,6 +138,7 @@ All in the game's data folder.
 | `ModConfig/vawe-minecraft.json` | Minecraft block mapping overrides (written on first import) |
 | `VaweUndo/<world>/` | Undo snapshots, pruned to `UndoJobsKept` |
 | `VaweQueue/<world>.json` | Unfinished jobs and waiting lighting (deleted when empty) |
+| `VaweQueue/<world>-liquids.bin` | Liquids still waiting to go in last (deleted when empty) |
 | `VaweImport/<name>-mapping.txt` | What each Minecraft block became |
 
 ## Settings (`ModConfig/vawe.json`)
@@ -154,11 +157,12 @@ All in the game's data folder.
 | `PrinterTileColumns` | 6 | Tile size (in chunk columns) for printing big builds |
 | `ProgressMessageSeconds` | 5 | How often progress is shown in chat |
 | `UndoEnabled` | true | Save undo data |
-| `UndoJobsKept` | 3 | How many jobs can be undone |
+| `UndoJobsKept` | 3 | How many undo steps are kept (a whole batch or script is one step). Undo data is on disk, not in memory |
 | `SaveIntervalSeconds` | 300 | Save the world this often during long jobs (0 = off) |
 | `SaveWhenDone` | true | Save the world when the queue is empty |
 | `Relight` | true | Let the game update light as blocks change |
 | `RelightAfterPaste` | true | Full lighting pass after all building is done |
+| `LiquidsLast` | true | Hold back water, lava and other liquids and place them after all queued building, before the lighting |
 | `SecondsBetweenRelights` | 1 | Pause between relit chunk columns |
 | `ResumeAfterRestart` | true | Carry on unfinished jobs after a restart |
 | `MissingBlockReplacements` | a few | Swaps for block codes your game does not have (`*` at the end carries the rest over) |

@@ -17,7 +17,7 @@ namespace Vawe
     /// Time-sliced WorldEdit-style paste / clear / fill. Work is split into chunk-sized cells and a
     /// few are done every tick, so the server never holds a whole huge edit in memory at once.
     /// </summary>
-    public class VaweSystem : ModSystem
+    public partial class VaweSystem : ModSystem
     {
         const string ConfigFile = "vawe.json";
         const int CS = GlobalConstants.ChunkSize; // 32
@@ -70,7 +70,7 @@ namespace Vawe
 
         // ------------------------------------------------------------------ carry on after a restart
 
-        class SavedJob { public string Cmd; public string Owner; public int Next; public string Mask; }
+        class SavedJob { public string Cmd; public string Owner; public int Next; public string Mask; public int Group; public string GroupLabel; }
         class SavedState { public List<SavedJob> Jobs = new List<SavedJob>(); public List<long[]> Relight = new List<long[]>(); }
 
         string QueueFile() => Path.Combine(sapi.GetOrCreateDataPath("VaweQueue"), Safe(sapi.World.SavegameIdentifier) + ".json");
@@ -92,10 +92,11 @@ namespace Vawe
                     for (int i = j.Next; i < (j.Cells?.Count ?? 0); i++) st.Relight.Add(new long[] { j.Cells[i].ColumnKey, j.Cells[i].MinY, j.Cells[i].MaxY });
                     continue;
                 }
-                if (j.Replay == null) continue;
-                st.Jobs.Add(new SavedJob { Cmd = j.Replay, Owner = j.OwnerUid, Next = j.Started ? j.Next : j.ResumeAt, Mask = j.Mask?.Text });
+                if (j.Replay == null) continue; // includes the liquid pass: what it has not placed yet is saved below
+                st.Jobs.Add(new SavedJob { Cmd = j.Replay, Owner = j.OwnerUid, Next = j.Started ? j.Next : j.ResumeAt, Mask = j.Mask?.Text, Group = j.Group, GroupLabel = j.GroupLabel });
             }
             foreach (var kv in pendingRelight) st.Relight.Add(new long[] { kv.Key, kv.Value.minY, kv.Value.maxY });
+            SaveHeldLiquids();
             string file = QueueFile();
             if (st.Jobs.Count == 0 && st.Relight.Count == 0) { if (File.Exists(file)) File.Delete(file); return; }
             File.WriteAllText(file + ".tmp", JsonConvert.SerializeObject(st, Formatting.Indented));
@@ -105,7 +106,9 @@ namespace Vawe
 
         void ResumeQueue()
         {
+            try { LoadHeldLiquids(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not read the waiting liquids: " + e.Message); }
             try { ResumeQueueInner(); } finally { resumeChecked = true; }
+            if (heldCount > 0) sapi.Logger.Notification($"[vawe] {heldCount:N0} liquid blocks are still waiting to be placed after the building.");
         }
 
         void ResumeQueueInner()
@@ -133,6 +136,8 @@ namespace Vawe
                     if (job == null || res?.Status == EnumCommandStatus.Error) { failed++; sapi.Logger.Warning("[vawe] could not resume '" + sj.Cmd + "': " + res?.StatusMessage); continue; }
                     job.OwnerUid = sj.Owner;
                     job.ResumeAt = sj.Next;
+                    job.Group = sj.Group;
+                    job.GroupLabel = sj.GroupLabel;
                     ok++;
                 }
             }
@@ -271,7 +276,7 @@ namespace Vawe
                 .EndSubCommand()
 
                 .BeginSubCommand("cancel")
-                    .WithDescription("Stop the running job (what is done stays, and can be undone). '/vawe cancel all' also empties the queue.")
+                    .WithDescription("Stop the running job (what is done stays, and can be undone). '/vawe cancel all' also empties the queue. '/vawe cancel batch' stops a whole batch or script and takes back what it built.")
                     .WithArgs(p.OptionalWord("all"))
                     .HandleWith(OnCancel)
                 .EndSubCommand()
@@ -310,7 +315,7 @@ namespace Vawe
             "/vawe sphere|hsphere <blocks> <radius> [thickness] [x y z] - centred where you stand\n" +
             "/vawe cyl|hcyl <blocks> <radius> <height> [thickness] [x y z], pyramid|hpyramid <blocks> <size> [thickness] [x y z]\n" +
             "/vawe relight [x y z x y z | pending] - fix dark or wrongly lit patches (done by itself once all queued building is finished)\n" +
-            "/vawe status, pause, resume, cancel [all], undo, speed slow|normal|fast|turbo, list [filter]\n" +
+            "/vawe status, pause, resume, cancel [all|batch], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
             "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.";
 
         string WorldEditFolder() => sapi.GetOrCreateDataPath("WorldEdit");
@@ -437,6 +442,7 @@ namespace Vawe
 
             int ok = 0;
             var errors = new List<string>();
+            int firstJob = nextJobId;
             runningScript = true;
             try
             {
@@ -450,6 +456,7 @@ namespace Vawe
                 }
             }
             finally { runningScript = false; }
+            GroupJobsFrom(firstJob, "script " + Path.GetFileName(path));
             return errors.Count == 0
                 ? TextCommandResult.Success($"Script {Path.GetFileName(path)}: {ok} command(s) queued from {Show(basePos)}. /vawe status to watch.")
                 : TextCommandResult.Error($"Script {Path.GetFileName(path)}: {ok} queued, {errors.Count} failed: " + string.Join("; ", errors.Take(5)));
@@ -500,7 +507,8 @@ namespace Vawe
             if (pieces.Count == 0) return TextCommandResult.Error("The list file has no pieces.");
             int first = nextJobId;
             foreach (var pc in pieces) QueuePaste(args, pc.file, pc.at, pc.rot, null);
-            return TextCommandResult.Success($"VAWE: queued {pieces.Count} pieces from {Path.GetFileName(path)} (jobs #{first} to #{nextJobId - 1}), starting at {Show(basePos)}. They print one after another. /vawe status to watch, /vawe cancel all to stop.");
+            GroupJobsFrom(first, "batch " + Path.GetFileName(path));
+            return TextCommandResult.Success($"VAWE: queued {pieces.Count} pieces from {Path.GetFileName(path)} (jobs #{first} to #{nextJobId - 1}), starting at {Show(basePos)}. They print one after another. /vawe status to watch. /vawe undo takes back the whole batch; /vawe cancel batch stops it and takes it back.");
         }
 
         TextCommandResult OnPaste(TextCommandCallingArgs args)
@@ -913,7 +921,7 @@ namespace Vawe
         }
 
         readonly Dictionary<long, (int minY, int maxY)> pendingRelight = new Dictionary<long, (int minY, int maxY)>();
-        double relightDueMs;
+        double relightDueMs, liquidsDueMs;
         string relightOwner;
 
         Job QueuePendingRelight(string label)
@@ -977,34 +985,53 @@ namespace Vawe
 
         TextCommandResult OnUndo(TextCommandCallingArgs args)
         {
-            if (current != null || queue.Count > 0) return TextCommandResult.Error("A job is still running or queued. Wait for it, or /vawe cancel all first.");
+            if (current != null || queue.Count > 0) return TextCommandResult.Error("A job is still running or queued. Wait for it, or /vawe cancel all first (or /vawe cancel batch to stop a batch and take it back).");
             var rec = undoRecords.LastOrDefault();
             if (rec == null) return TextCommandResult.Error(cfg.UndoEnabled ? "Nothing to undo." : "Nothing to undo (undo is turned off in the config).");
+            return TextCommandResult.Success(QueueUndo(rec, args.Caller.Player?.PlayerUID));
+        }
+
+        /// <summary>Queue an undo of this record, or of its whole batch/script if it belongs to one.</summary>
+        string QueueUndo(UndoRecord rec, string owner)
+        {
+            var recs = rec.Group != 0 ? undoRecords.Where(r => r.Group == rec.Group).OrderBy(r => r.JobId).ToList() : new List<UndoRecord> { rec };
+            bool group = recs.Count > 1 || rec.Group != 0;
             var job = new Job
             {
                 Id = nextJobId++,
                 Kind = JobKind.Undo,
-                Label = "undo of #" + rec.JobId + " " + rec.Label,
-                OwnerUid = args.Caller.Player?.PlayerUID,
+                Label = group ? $"undo of {rec.GroupLabel ?? "batch"} ({recs.Count} jobs)" : "undo of #" + rec.JobId + " " + rec.Label,
+                OwnerUid = owner,
                 Replays = rec,
+                ReplaysAll = recs,
                 Ready = true,
             };
-            int mapY = sapi.WorldManager.MapSizeY;
-            // Reverse order, so overlapping snapshots end at the oldest state
-            for (int i = rec.Cells.Count - 1; i >= 0; i--)
+            // Newest job first and each job's pieces in reverse, so overlapping snapshots end at the oldest state
+            int pieces = 0;
+            for (int r = recs.Count - 1; r >= 0; r--)
             {
-                var u = rec.Cells[i];
-                var c = new Cell { CX = u.CX, CZ = u.CZ, Slice = u.Slice, MinX = u.MinX, MinY = u.MinY, MinZ = u.MinZ, MaxX = u.MaxX, MaxY = u.MaxY, MaxZ = u.MaxZ, UndoFile = Path.Combine(rec.Dir, u.File) };
-                job.Total += c.Volume;
-                job.Cells.Add(c);
+                var ur = recs[r];
+                for (int i = ur.Cells.Count - 1; i >= 0; i--)
+                {
+                    var u = ur.Cells[i];
+                    var c = new Cell { CX = u.CX, CZ = u.CZ, Slice = u.Slice, MinX = u.MinX, MinY = u.MinY, MinZ = u.MinZ, MaxX = u.MaxX, MaxY = u.MaxY, MaxZ = u.MaxZ, UndoFile = Path.Combine(ur.Dir, u.File) };
+                    job.Total += c.Volume;
+                    job.Cells.Add(c);
+                    pieces++;
+                }
             }
             queue.Enqueue(job);
-            return TextCommandResult.Success($"VAWE: undoing job #{rec.JobId} ({rec.Label}), {rec.Cells.Count:N0} pieces" + (rec.Complete ? "." : " (it was cancelled part way)."));
+            bool partial = recs.Any(r => !r.Complete);
+            return group
+                ? $"VAWE: undoing {rec.GroupLabel ?? "the batch"}: {recs.Count} job(s), {pieces:N0} pieces" + (partial ? " (it was cancelled part way)." : ".")
+                : $"VAWE: undoing job #{rec.JobId} ({rec.Label}), {rec.Cells.Count:N0} pieces" + (rec.Complete ? "." : " (it was cancelled part way).");
         }
 
         TextCommandResult OnCancel(TextCommandCallingArgs args)
         {
-            bool all = !args.Parsers[0].IsMissing && ((string)args[0]).Equals("all", StringComparison.OrdinalIgnoreCase);
+            string word = args.Parsers[0].IsMissing ? "" : ((string)args[0]).Trim();
+            if (word.Equals("batch", StringComparison.OrdinalIgnoreCase)) return CancelBatch(args);
+            bool all = word.Equals("all", StringComparison.OrdinalIgnoreCase);
             int dropped = 0;
             if (all) { dropped = queue.Count; queue.Clear(); }
             if (current == null && dropped == 0)
@@ -1020,14 +1047,37 @@ namespace Vawe
                 msg = $"Cancelled job #{j.Id} ({j.Label}) at {Percent(j)}%." + (j.Undo != null ? " /vawe undo puts back what was changed." : "");
             }
             if (dropped > 0) msg += $" Removed {dropped} queued job(s).";
+            if (!all && queue.Any(j => j.Group != 0)) msg += " The rest of the batch carries on; /vawe cancel batch stops it all and takes it back.";
             return TextCommandResult.Success(msg.Trim());
+        }
+
+        /// <summary>/vawe cancel batch: stop the running batch or script, drop the rest of it, and take back everything it built.</summary>
+        TextCommandResult CancelBatch(TextCommandCallingArgs args)
+        {
+            int group = current?.Group ?? 0;
+            if (group == 0) group = queue.FirstOrDefault(j => j.Group != 0)?.Group ?? 0;
+            if (group == 0) group = undoRecords.LastOrDefault()?.Group ?? 0;
+            if (group == 0) return TextCommandResult.Error("No batch or script is running. /vawe cancel stops a single job, /vawe undo takes back the last one.");
+
+            string label = current?.Group == group ? current.GroupLabel : queue.FirstOrDefault(j => j.Group == group)?.GroupLabel ?? undoRecords.LastOrDefault(r => r.Group == group)?.GroupLabel ?? "the batch";
+            if (current != null && current.Group == group) FinishJob(current, cancelled: true);
+            var keep = queue.Where(j => j.Group != group).ToList();
+            int dropped = queue.Count - keep.Count;
+            queue.Clear();
+            foreach (var j in keep) queue.Enqueue(j);
+
+            var rec = undoRecords.LastOrDefault(r => r.Group == group);
+            if (rec == null) return TextCommandResult.Success($"Cancelled {label}: removed {dropped} queued job(s). Nothing had been built yet.");
+            if (heldCount > 0) foreach (var r in undoRecords.Where(r => r.Group == group)) ForgetLiquidsOfJob(r.JobId);
+            return TextCommandResult.Success($"Cancelled {label} and removed {dropped} queued job(s). " + QueueUndo(rec, args.Caller.Player?.PlayerUID));
         }
 
         string StatusText()
         {
-            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Count} job(s) can be undone.";
+            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Select(UndoUnit).Distinct().Count()} undo step(s) kept (a batch or script is one step)." + (heldCount > 0 ? $" {heldCount:N0} liquid blocks wait to go in last." : "");
             string s = "";
             if (current != null) s = ProgressLine(current) + (paused ? " (paused)" : "");
+            if (heldCount > 0) s += $"\n{heldCount:N0} liquid blocks wait to go in last, after the building and before the lighting.";
             if (queue.Count > 0) s += $"\nQueued: " + string.Join(", ", queue.Select(j => $"#{j.Id} {j.Label}" + (j.Ready ? "" : " (reading)")));
             if (loadFactor < 0.99) s += $"\nServer is busy: running at {(int)(loadFactor * 100)}% of the set speed.";
             return s.Trim();
@@ -1100,7 +1150,16 @@ namespace Vawe
                 current.Cells = null;
                 current = null;
             }
-            if (current == null && queue.Count == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste && sapi.World.ElapsedMilliseconds >= relightDueMs)
+            // Liquids last: the liquid pass also steps aside for new building (what is left stays held)
+            if (current != null && current.Kind == JobKind.Liquids && queue.Any(j => j.Kind != JobKind.Relight && j.Kind != JobKind.Liquids))
+            {
+                Tell(current, "Placing liquids paused while the new building goes in; it carries on afterwards.");
+                current.Cells = null;
+                current = null;
+            }
+            if (current == null && queue.Count == 0 && heldCount > 0 && sapi.World.ElapsedMilliseconds >= liquidsDueMs)
+                QueueLiquidPass();
+            if (current == null && queue.Count == 0 && heldCount == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste && sapi.World.ElapsedMilliseconds >= relightDueMs)
                 QueuePendingRelight("lighting for everything just built");
 
             if (current == null)
@@ -1179,9 +1238,10 @@ namespace Vawe
             }
             for (int i = job.Next; i < job.Cells.Count; i++) { var c = job.Cells[i]; job.ColumnCellsLeft[c.ColumnKey] = job.ColumnCellsLeft.TryGetValue(c.ColumnKey, out int n) ? n + 1 : 1; }
             job.StartedMs = job.LastMessageMs = job.LastSaveMs = now;
-            if (cfg.UndoEnabled && job.Kind != JobKind.Undo && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && undoRoot != null)
+            if (job.Kind == JobKind.Undo && job.Replays != null && heldCount > 0) foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) ForgetLiquidsOfJob(r.JobId);
+            if (cfg.UndoEnabled && job.Kind != JobKind.Undo && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && job.Kind != JobKind.Liquids && undoRoot != null)
             {
-                job.Undo = new UndoRecord { JobId = job.Id, Label = job.Label, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Dir = Path.Combine(undoRoot, "job-" + job.Id) };
+                job.Undo = new UndoRecord { JobId = job.Id, Label = job.Label, Group = job.Group, GroupLabel = job.GroupLabel, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Dir = Path.Combine(undoRoot, "job-" + job.Id) };
                 Directory.CreateDirectory(job.Undo.Dir);
                 WriteManifest(job.Undo);
             }
@@ -1266,11 +1326,13 @@ namespace Vawe
                 job.Done += cell.Volume;
                 return;
             }
+            if (job.Kind == JobKind.Liquids) { PlaceHeldLiquids(job, cell); return; }
             if (job.Undo != null) Snapshot(job, cell);
 
             var ba = sapi.World.GetBlockAccessorBulkUpdate(true, cfg.Relight);
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
-
+            placingJob = cfg.LiquidsLast && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) ? job : null;
+            try {
             switch (job.Kind)
             {
                 case JobKind.Paste:
@@ -1300,6 +1362,7 @@ namespace Vawe
                     job.Done += cell.Volume;
                     break;
             }
+            } finally { placingJob = null; }
 
             ba.Commit();
             ApplyBlockEntities(blockEntities);
@@ -1351,6 +1414,14 @@ namespace Vawe
         /// <summary>Stage a change of the solid and/or liquid layer (-1 = leave that layer alone). The liquid layer is only touched when it really changes.</summary>
         void Put(IBulkBlockAccessor ba, IBlockAccessor acc, BlockPos pos, int solid, int fluid)
         {
+            if (fluid > 0 && placingJob != null)
+            {
+                // liquids last: hold it back until all queued building is done (see Liquids.cs)
+                HoldLiquid(pos, fluid, placingJob.Id);
+                fluid = -1;
+                if (solid < 0) { blocksWritten++; return; }
+            }
+            else if (fluid == 0 && heldCount > 0) ForgetLiquid(pos);
             bool fluidChange = fluid >= 0 && (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0) != fluid;
             if (fluidChange) ba.SetBlock(fluid, pos, BlockLayersAccess.Fluid);
             if (solid >= 0) ba.SetBlock(solid, pos);
@@ -1460,6 +1531,14 @@ namespace Vawe
             current = null;
             paused = false;
 
+            // Cancelling the liquid pass drops the liquids still waiting (otherwise it would just start again)
+            if (cancelled && job.Kind == JobKind.Liquids)
+            {
+                heldLiquids.Clear();
+                heldCount = 0;
+                heldDirty = true;
+            }
+
             if (job.Kind == JobKind.Paste && !cancelled && job.Schem?.DecorIndices?.Count > 0)
             {
                 try { job.Schem.PlaceDecors(sapi.World.BlockAccessor, job.Origin); }
@@ -1481,8 +1560,11 @@ namespace Vawe
 
             if (job.Kind == JobKind.Undo && !cancelled && job.Replays != null)
             {
-                undoRecords.Remove(job.Replays);
-                TryDeleteDir(job.Replays.Dir);
+                foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays })
+                {
+                    undoRecords.Remove(r);
+                    TryDeleteDir(r.Dir);
+                }
             }
 
             // Lighting is done once, after all queued building is finished: remember which columns changed
@@ -1502,18 +1584,40 @@ namespace Vawe
             if (!cancelled && job.Kind == JobKind.Count && job.Distr != null) Tell(job, DistrText(job));
             else if (!cancelled && job.Kind == JobKind.Count) Tell(job, $"Count #{job.Id}: {job.Counted:N0} blocks match '{job.Mask.Text}' ({job.CountedFluid:N0} liquid blocks) out of {job.Total:N0}.");
             else if (!cancelled) Tell(job, $"Finished job #{job.Id} {job.Label}: {job.Done:N0} blocks in {Duration(secs)}." + (job.Undo != null ? " /vawe undo to take it back." : ""));
-            // Lighting waits until nothing new has been queued for a little while (see OnTick)
+            // Liquids and then lighting wait until nothing new has been queued for a little while (see OnTick)
+            if (queue.Count == 0 && heldCount > 0) liquidsDueMs = sapi.World.ElapsedMilliseconds + 5000;
             if (queue.Count == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste) relightDueMs = sapi.World.ElapsedMilliseconds + 10000;
             else if (cfg.SaveWhenDone && queue.Count == 0) SaveWorld();
         }
 
+        /// <summary>A batch or script: its jobs are undone, kept and cancelled as one unit.</summary>
+        void GroupJobsFrom(int firstJobId, string label)
+        {
+            var jobs = (current != null ? new[] { current } : Array.Empty<Job>()).Concat(queue).Where(j => j.Id >= firstJobId && j.Group == 0).ToList();
+            if (jobs.Count < 2) return;
+            foreach (var j in jobs)
+            {
+                j.Group = firstJobId;
+                j.GroupLabel = label;
+                if (j.Undo != null) { j.Undo.Group = firstJobId; j.Undo.GroupLabel = label; WriteManifest(j.Undo); }
+            }
+        }
+
+        static long UndoUnit(UndoRecord r) => r.Group != 0 ? r.Group : -(long)r.JobId - 1;
+
+        /// <summary>Keep the last UndoJobsKept undo units; a whole batch or script counts as one. The data is on disk, not in memory.</summary>
         void PruneUndo()
         {
-            while (undoRecords.Count > Math.Max(0, cfg.UndoJobsKept))
+            var units = undoRecords.Select(UndoUnit).Distinct().ToList();
+            while (units.Count > Math.Max(0, cfg.UndoJobsKept))
             {
-                var old = undoRecords[0];
-                undoRecords.RemoveAt(0);
-                TryDeleteDir(old.Dir);
+                long oldest = units[0];
+                units.RemoveAt(0);
+                foreach (var old in undoRecords.Where(r => UndoUnit(r) == oldest).ToList())
+                {
+                    undoRecords.Remove(old);
+                    TryDeleteDir(old.Dir);
+                }
             }
         }
 

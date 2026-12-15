@@ -73,6 +73,9 @@ namespace Vawe
         /// <summary>Recalculate light over everything pasted or filled, once the whole queue of building is finished (fixes dark or wrongly lit patches). Overlapping builds are relit only once.</summary>
         public bool RelightAfterPaste = true;
 
+        /// <summary>Hold back water, lava and other liquids from pastes and fills, and place them all in one pass after all queued building is done (before the lighting), so they can't run into half-built walls and spill.</summary>
+        public bool LiquidsLast = true;
+
         /// <summary>Relighting one chunk column stalls the server for about a second; wait this long between columns.</summary>
         public double SecondsBetweenRelights = 1;
 
