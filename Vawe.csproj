@@ -8,16 +8,15 @@
     <LangVersion>latest</LangVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <ModVersion>1.2.2</ModVersion>
+    <ModVersion>1.3.0</ModVersion>
     <!-- Game install (read-only reference, never written to) -->
     <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(APPDATA)\Vintagestory</VintageStoryPath>
     <ModOutDir>$(MSBuildProjectDirectory)\bin\mod</ModOutDir>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- the optional add-on in vawewand/ is its own project -->
-    <Compile Remove="vawewand/**" />
-    <None Remove="vawewand/**" />
+    <None Remove="assets/**" />
+    <ModAssets Include="assets/**/*" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,10 +24,11 @@
     <Reference Include="Newtonsoft.Json"><HintPath>$(VintageStoryPath)\Lib\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
-  <!-- After build: zip modinfo.json, dll, LICENSE, NOTICE and icon into bin\vawe_<version>.zip -->
+  <!-- After build: zip modinfo.json, dll, LICENSE, NOTICE, icon and assets (the //therealwand item) into bin\vawe_<version>.zip -->
   <Target Name="PackageMod" AfterTargets="Build">
     <RemoveDir Directories="$(ModOutDir)" />
     <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)\modinfo.json;$(MSBuildProjectDirectory)\LICENSE;$(MSBuildProjectDirectory)\NOTICE;$(MSBuildProjectDirectory)\modicon.png" DestinationFolder="$(ModOutDir)" ContinueOnError="true" />
+    <Copy SourceFiles="@(ModAssets)" DestinationFiles="@(ModAssets->'$(ModOutDir)\assets\%(RecursiveDir)%(Filename)%(Extension)')" />
     <ZipDirectory SourceDirectory="$(ModOutDir)" DestinationFile="$(MSBuildProjectDirectory)\bin\vawe_$(ModVersion).zip" Overwrite="true" />
   </Target>
 </Project>

@@ -44,6 +44,7 @@ namespace Vawe
             api.StoreModConfig(cfg, ConfigFile);
 
             RegisterCommands();
+            if (cfg.EnableTheRealWand) RegisterTheRealWand();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
             api.Event.GameWorldSave += RestoreFalling;

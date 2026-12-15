@@ -36,7 +36,7 @@ Real numbers from testing: a 1.9-million-block solid paste took about 47 seconds
 ## Install
 
 1. Download `vawe_x.y.z.zip` from [Releases](https://github.com/Studio-0b10/VAWE/releases) or the [mod database](https://mods.vintagestory.at/vawe). Don't unzip it.
-2. Put it in the server's `Mods` folder (your own `Mods` folder for single player).
+2. Put it in the server's `Mods` folder (your own `Mods` folder for single player). Since 1.3 every player needs it too (the game sends it to them when they join, like other mods).
 3. Start the game and type `/vawe help`.
 
 ## Commands
@@ -170,6 +170,7 @@ All in the game's data folder.
 | `ResumeAfterRestart` | true | Carry on unfinished jobs after a restart |
 | `MissingBlockReplacements` | a few | Swaps for block codes your game does not have (`*` at the end carries the rest over) |
 | `DebugLog` | false | Extra log lines for bug reports |
+| `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege. Set false to turn it off. |
 
 `PrefetchColumns` is an old setting that no longer does anything.
 
