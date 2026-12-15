@@ -9,122 +9,230 @@ using Vintagestory.API.MathTools;
 namespace Vawe
 {
     /// <summary>
-    /// Liquids last: water (and other liquids) from pastes and fills are held back while the building goes in,
-    /// then placed in one pass after all queued building is finished and before the lighting pass.
-    /// Placed early, water runs into half-built walls and floors and spills. The pass writes the liquid layer
-    /// through the bulk accessor, which does not wake the liquid up, so it stays where the build put it.
+    /// The late pass. While pastes and fills go in, two kinds of blocks are held back:
+    ///   gravity blocks (sand, gravel and anything else that falls), so they land on finished ground instead of
+    ///     dropping through half-built pieces, and
+    ///   liquids (water, lava, ...), so they can't run into half-built walls and spill.
+    /// After all queued building is done the late pass places every gravity block, then every liquid, and only then
+    /// does the lighting run. Order: solids, gravity blocks, liquids, lighting.
+    /// The pass writes through the bulk accessor with falling blocks switched off for the moment of the write, so a
+    /// sky island's sand stays where the build put it, and liquids are not woken up, so they don't flow.
     /// </summary>
     public partial class VaweSystem
     {
-        struct HeldLiquid { public int Fluid; public int JobId; }
+        struct HeldBlock { public int Solid; public int Fluid; public int JobId; } // -1 = nothing held for that layer
 
-        // chunk column -> (local x | local z << 5 | y << 10) -> liquid waiting there
-        readonly Dictionary<long, Dictionary<int, HeldLiquid>> heldLiquids = new Dictionary<long, Dictionary<int, HeldLiquid>>();
-        long heldCount;
+        // chunk column -> (local x | local z << 5 | y << 10) -> what waits there
+        readonly Dictionary<long, Dictionary<int, HeldBlock>> heldBlocks = new Dictionary<long, Dictionary<int, HeldBlock>>();
+        long heldCount;   // positions with something waiting
         bool heldDirty;
-        Job placingJob; // the paste or fill whose liquids are being held back right now
+        Job placingJob;   // the paste or fill whose late blocks are being held back right now
+        bool[] fallsCache;
 
         static int LocalKey(BlockPos p) => (p.X & 31) | ((p.Z & 31) << 5) | (p.Y << 10);
+        static long ColKey(BlockPos p) => ((long)(p.X >> 5) << 32) | (uint)(p.Z >> 5);
 
-        void HoldLiquid(BlockPos pos, int fluid, int jobId)
+        /// <summary>Does this block fall when it has nothing under it (sand, gravel, ...)?</summary>
+        bool Falls(int blockId)
         {
-            long col = ((long)(pos.X / CS) << 32) | (uint)(pos.Z / CS);
-            if (!heldLiquids.TryGetValue(col, out var d)) heldLiquids[col] = d = new Dictionary<int, HeldLiquid>();
+            if (fallsCache == null || fallsCache.Length != sapi.World.Blocks.Count)
+            {
+                fallsCache = new bool[sapi.World.Blocks.Count];
+                foreach (var b in sapi.World.Blocks)
+                    if (b != null && b.BlockId < fallsCache.Length && b.BlockBehaviors != null)
+                        fallsCache[b.BlockId] = b.BlockBehaviors.Any(x => x.GetType().Name == "BlockBehaviorUnstableFalling");
+            }
+            return blockId > 0 && blockId < fallsCache.Length && fallsCache[blockId];
+        }
+
+        void Hold(BlockPos pos, int solid, int fluid, int jobId)
+        {
+            long col = ColKey(pos);
+            if (!heldBlocks.TryGetValue(col, out var d)) heldBlocks[col] = d = new Dictionary<int, HeldBlock>();
             int k = LocalKey(pos);
-            if (!d.ContainsKey(k)) heldCount++;
-            d[k] = new HeldLiquid { Fluid = fluid, JobId = jobId };
+            if (!d.TryGetValue(k, out var h)) { h = new HeldBlock { Solid = -1, Fluid = -1 }; heldCount++; }
+            if (solid >= 0) h.Solid = solid;
+            if (fluid >= 0) h.Fluid = fluid;
+            h.JobId = jobId;
+            d[k] = h;
             heldDirty = true;
         }
 
-        /// <summary>A later edit empties the liquid layer here: forget a liquid still waiting at this spot.</summary>
-        void ForgetLiquid(BlockPos pos)
+        /// <summary>A later edit writes this layer here: forget what was still waiting for it at this spot.</summary>
+        void Forget(BlockPos pos, bool solid, bool fluid)
         {
-            long col = ((long)(pos.X / CS) << 32) | (uint)(pos.Z / CS);
-            if (heldLiquids.TryGetValue(col, out var d) && d.Remove(LocalKey(pos)))
-            {
-                heldCount--;
-                heldDirty = true;
-                if (d.Count == 0) heldLiquids.Remove(col);
-            }
+            long col = ColKey(pos);
+            if (!heldBlocks.TryGetValue(col, out var d)) return;
+            int k = LocalKey(pos);
+            if (!d.TryGetValue(k, out var h)) return;
+            if (solid) h.Solid = -1;
+            if (fluid) h.Fluid = -1;
+            if (h.Solid < 0 && h.Fluid < 0) { d.Remove(k); heldCount--; if (d.Count == 0) heldBlocks.Remove(col); }
+            else d[k] = h;
+            heldDirty = true;
         }
 
-        /// <summary>An undo puts the old world back: the job's liquids must not come back afterwards.</summary>
-        void ForgetLiquidsOfJob(int jobId)
+        /// <summary>An undo puts the old world back: the job's held blocks must not come back afterwards.</summary>
+        void ForgetHeldOfJob(int jobId)
         {
-            foreach (var col in heldLiquids.Keys.ToList())
+            foreach (var col in heldBlocks.Keys.ToList())
             {
-                var d = heldLiquids[col];
+                var d = heldBlocks[col];
                 foreach (var k in d.Where(kv => kv.Value.JobId == jobId).Select(kv => kv.Key).ToList()) { d.Remove(k); heldCount--; }
-                if (d.Count == 0) heldLiquids.Remove(col);
+                if (d.Count == 0) heldBlocks.Remove(col);
             }
             heldDirty = true;
         }
 
-        Job QueueLiquidPass()
+        void ClearHeld()
         {
-            var job = new Job { Id = nextJobId++, Kind = JobKind.Liquids, Label = "water and other liquids, placed last", OwnerUid = relightOwner, Ready = true };
-            var cells = new List<Cell>();
-            foreach (var kv in heldLiquids)
+            heldBlocks.Clear();
+            heldCount = 0;
+            heldDirty = true;
+        }
+
+        /// <summary>Called from Put for pastes and fills. Returns the layers that still go in now (-1 = held back).</summary>
+        void HoldLateBlocks(BlockPos pos, ref int solid, ref int fluid)
+        {
+            bool holdSolid = cfg.GravityBlocksLast && solid > 0 && Falls(solid);
+            bool holdFluid = cfg.LiquidsLast && fluid > 0;
+            if (holdSolid || holdFluid) Hold(pos, holdSolid ? solid : -1, holdFluid ? fluid : -1, placingJob.Id);
+            // a layer written now (not held) replaces anything still waiting for that layer here
+            if (heldCount > 0 && ((solid >= 0 && !holdSolid) || (fluid >= 0 && !holdFluid))) Forget(pos, solid >= 0 && !holdSolid, fluid >= 0 && !holdFluid);
+            if (holdSolid) solid = -1;
+            if (holdFluid) fluid = -1;
+        }
+
+        Job QueueLatePass()
+        {
+            var job = new Job { Id = nextJobId++, Kind = JobKind.Liquids, Label = "sand, gravel and liquids, placed last", OwnerUid = relightOwner, Ready = true };
+            var gravity = new List<Cell>();
+            var liquid = new List<Cell>();
+            foreach (var kv in heldBlocks)
             {
                 int cx = (int)(kv.Key >> 32), cz = (int)(uint)kv.Key;
                 int minY = int.MaxValue, maxY = 0;
-                foreach (int k in kv.Value.Keys) { int y = k >> 10; minY = Math.Min(minY, y); maxY = Math.Max(maxY, y + 1); }
-                var c = new Cell { CX = cx, CZ = cz, MinX = cx * CS, MaxX = cx * CS + CS, MinY = minY, MaxY = maxY, MinZ = cz * CS, MaxZ = cz * CS + CS };
-                cells.Add(c);
-                job.Total += kv.Value.Count;
+                bool anySolid = false, anyFluid = false;
+                foreach (var e in kv.Value)
+                {
+                    int y = e.Key >> 10;
+                    minY = Math.Min(minY, y); maxY = Math.Max(maxY, y + 1);
+                    if (e.Value.Solid >= 0) { anySolid = true; job.Total++; }
+                    if (e.Value.Fluid >= 0) { anyFluid = true; job.Total++; }
+                }
+                // Slice 0 = gravity blocks, 1 = liquids: every gravity block goes in before any liquid
+                if (anySolid) gravity.Add(new Cell { CX = cx, CZ = cz, Slice = 0, MinX = cx * CS, MaxX = cx * CS + CS, MinY = minY, MaxY = maxY, MinZ = cz * CS, MaxZ = cz * CS + CS });
+                if (anyFluid) liquid.Add(new Cell { CX = cx, CZ = cz, Slice = 1, MinX = cx * CS, MaxX = cx * CS + CS, MinY = minY, MaxY = maxY, MinZ = cz * CS, MaxZ = cz * CS + CS });
             }
+            var cells = new List<Cell>();
+            if (gravity.Count > 0) cells.AddRange(OrderCells(gravity, true));
+            if (liquid.Count > 0) cells.AddRange(OrderCells(liquid, true));
+            if (cells.Count == 0) { ClearHeld(); return null; }
             job.Origin = new BlockPos(cells[0].MinX, cells[0].MinY, cells[0].MinZ);
-            job.Cells = OrderCells(cells, true);
+            job.Cells = cells;
             queue.Enqueue(job);
             return job;
         }
 
-        void PlaceHeldLiquids(Job job, Cell cell)
+        void PlaceHeld(Job job, Cell cell)
         {
-            if (!heldLiquids.TryGetValue(cell.ColumnKey, out var d)) return;
-            var ba = sapi.World.GetBlockAccessorBulkUpdate(true, cfg.Relight);
-            var pos = new BlockPos(0, 0, 0);
+            if (!heldBlocks.TryGetValue(cell.ColumnKey, out var d)) return;
+            bool gravityPhase = cell.Slice == 0;
+            // synchronize=false: the game would otherwise poke every changed block on its next tick, which wakes the
+            // liquid (it flows) and makes sand fall. The changed chunks are still marked dirty and sent to players.
+            var ba = sapi.World.GetBlockAccessorBulkUpdate(false, cfg.Relight);
             int baseX = cell.CX * CS, baseZ = cell.CZ * CS;
-            foreach (var kv in d)
+            int n = 0;
+            // bottom up, so held sand lands on held sand below it
+            foreach (var kv in d.OrderBy(kv => kv.Key >> 10).ToList())
             {
-                pos.Set(baseX + (kv.Key & 31), kv.Key >> 10, baseZ + ((kv.Key >> 5) & 31));
-                ba.SetBlock(kv.Value.Fluid, pos, BlockLayersAccess.Fluid);
+                var h = kv.Value;
+                int id = gravityPhase ? h.Solid : h.Fluid;
+                if (id < 0) continue;
+                var pos = new BlockPos(baseX + (kv.Key & 31), kv.Key >> 10, baseZ + ((kv.Key >> 5) & 31));
+                if (gravityPhase) ba.SetBlock(id, pos); else ba.SetBlock(id, pos, BlockLayersAccess.Fluid);
                 blocksWritten++;
+                n++;
+                if (gravityPhase) h.Solid = -1; else h.Fluid = -1;
+                if (h.Solid < 0 && h.Fluid < 0) { d.Remove(kv.Key); heldCount--; } else d[kv.Key] = h;
             }
-            ba.Commit(); // no PostCommitCleanup: that would wake the liquid up and let it flow
-            job.Done += d.Count;
-            heldCount -= d.Count;
-            heldLiquids.Remove(cell.ColumnKey);
+            CommitStill(ba); // no PostCommitCleanup: that would wake liquids up and let them flow
+            if (d.Count == 0) heldBlocks.Remove(cell.ColumnKey);
+            job.Done += n;
             heldDirty = true;
+        }
+
+        /// <summary>Commit with falling blocks switched off for the moment of the write, so sand and gravel stay where the build puts them.</summary>
+        void CommitStill(IBulkBlockAccessor ba)
+        {
+            if (cfg.GravityBlocksStayPut) SuppressFalling();
+            ba.Commit();
+        }
+
+        // The game tells the neighbours of changed blocks on its next tick, not during the commit, so falling stays
+        // switched off for a moment after VAWE's last write. It is always switched back on before the world is saved.
+        bool fallingOff, fallingHad, fallingWas;
+        long fallingRestoreCb;
+
+        void SuppressFalling()
+        {
+            var wc = sapi.World.Config;
+            if (wc == null) return;
+            if (!fallingOff)
+            {
+                fallingHad = wc.HasAttribute("allowFallingBlocks");
+                fallingWas = fallingHad && wc.GetBool("allowFallingBlocks");
+                if (fallingHad && !fallingWas) return; // falling is off in this world anyway
+                wc.SetBool("allowFallingBlocks", false);
+                fallingOff = true;
+            }
+            if (fallingRestoreCb != 0) sapi.Event.UnregisterCallback(fallingRestoreCb);
+            fallingRestoreCb = sapi.Event.RegisterCallback(_ => RestoreFalling(), 2000);
+        }
+
+        void RestoreFalling()
+        {
+            fallingRestoreCb = 0;
+            if (!fallingOff) return;
+            fallingOff = false;
+            var wc = sapi.World.Config;
+            if (wc == null) return;
+            if (fallingHad) wc.SetBool("allowFallingBlocks", fallingWas); else wc.RemoveAttribute("allowFallingBlocks");
         }
 
         // ------------------------------------------------------------------ kept across restarts
 
-        string LiquidsFile() => Path.Combine(sapi.GetOrCreateDataPath("VaweQueue"), Safe(sapi.World.SavegameIdentifier) + "-liquids.bin");
+        string HeldFile() => Path.Combine(sapi.GetOrCreateDataPath("VaweQueue"), Safe(sapi.World.SavegameIdentifier) + "-liquids.bin");
 
-        void SaveHeldLiquids()
+        void SaveHeld()
         {
             if (!heldDirty) return;
             heldDirty = false;
-            string file = LiquidsFile();
+            string file = HeldFile();
             if (heldCount == 0) { if (File.Exists(file)) File.Delete(file); return; }
             // Block codes, not ids, so the file survives mod changes
             var codes = new List<string>();
             var codeIndex = new Dictionary<int, int>();
+            int Code(int id)
+            {
+                if (id < 0) return -1;
+                if (!codeIndex.TryGetValue(id, out int ci)) { ci = codes.Count; codeIndex[id] = ci; codes.Add(sapi.World.GetBlock(id)?.Code?.ToString() ?? "air"); }
+                return ci;
+            }
             var ms = new MemoryStream();
             using (var w = new BinaryWriter(ms))
             {
-                w.Write(1); // format
-                w.Write(heldLiquids.Count);
-                foreach (var col in heldLiquids)
+                w.Write(2); // format
+                w.Write(heldBlocks.Count);
+                foreach (var col in heldBlocks)
                 {
                     w.Write(col.Key);
                     w.Write(col.Value.Count);
                     foreach (var kv in col.Value)
                     {
-                        if (!codeIndex.TryGetValue(kv.Value.Fluid, out int ci)) { ci = codes.Count; codeIndex[kv.Value.Fluid] = ci; codes.Add(sapi.World.GetBlock(kv.Value.Fluid)?.Code?.ToString() ?? "air"); }
                         w.Write(kv.Key);
-                        w.Write(ci);
+                        w.Write(Code(kv.Value.Solid));
+                        w.Write(Code(kv.Value.Fluid));
                         w.Write(kv.Value.JobId);
                     }
                 }
@@ -135,38 +243,47 @@ namespace Vawe
             Task.Run(() =>
             {
                 try { File.WriteAllBytes(file + ".tmp", bytes); File.Copy(file + ".tmp", file, true); File.Delete(file + ".tmp"); }
-                catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the waiting liquids: " + e.Message); }
+                catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the blocks waiting for the late pass: " + e.Message); }
             });
         }
 
-        void LoadHeldLiquids()
+        void LoadHeld()
         {
-            string file = LiquidsFile();
+            string file = HeldFile();
             if (!File.Exists(file)) return;
             try
             {
                 using var r = new BinaryReader(File.OpenRead(file));
-                if (r.ReadInt32() != 1) return;
+                int format = r.ReadInt32();
+                if (format != 1 && format != 2) return;
                 int cols = r.ReadInt32();
-                var raw = new List<(long col, int key, int ci, int job)>();
+                var raw = new List<(long col, int key, int solid, int fluid, int job)>();
                 for (int i = 0; i < cols; i++)
                 {
                     long col = r.ReadInt64();
                     int n = r.ReadInt32();
-                    for (int j = 0; j < n; j++) raw.Add((col, r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
+                    for (int j = 0; j < n; j++)
+                    {
+                        int key = r.ReadInt32();
+                        int s = format == 2 ? r.ReadInt32() : -1;
+                        int f = r.ReadInt32();
+                        raw.Add((col, key, s, f, r.ReadInt32()));
+                    }
                 }
                 int nc = r.ReadInt32();
                 var ids = new int[nc];
                 for (int i = 0; i < nc; i++) ids[i] = sapi.World.GetBlock(new AssetLocation(r.ReadString()))?.BlockId ?? 0;
                 foreach (var e in raw)
                 {
-                    if (ids[e.ci] <= 0) continue;
-                    if (!heldLiquids.TryGetValue(e.col, out var d)) heldLiquids[e.col] = d = new Dictionary<int, HeldLiquid>();
+                    int s = e.solid >= 0 && ids[e.solid] > 0 ? ids[e.solid] : -1;
+                    int f = e.fluid >= 0 && ids[e.fluid] > 0 ? ids[e.fluid] : -1;
+                    if (s < 0 && f < 0) continue;
+                    if (!heldBlocks.TryGetValue(e.col, out var d)) heldBlocks[e.col] = d = new Dictionary<int, HeldBlock>();
                     if (!d.ContainsKey(e.key)) heldCount++;
-                    d[e.key] = new HeldLiquid { Fluid = ids[e.ci], JobId = e.job };
+                    d[e.key] = new HeldBlock { Solid = s, Fluid = f, JobId = e.job };
                 }
             }
-            catch (Exception e) { sapi.Logger.Warning("[vawe] saved waiting liquids unreadable, ignored: " + e.Message); }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] saved late-pass blocks unreadable, ignored: " + e.Message); }
         }
     }
 }

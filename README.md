@@ -25,7 +25,8 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Scripts:** `/vawe run` plays a `.txt` file of VAWE commands
 - **Minecraft import:** `.schem`, `.schematic` and `.litematic`, with a mapping report and overridable block mapping
 - **Queue control:** status, pause, resume, cancel, speed, undo (saved to disk); a whole `batch` or `run` script undoes as one step, and `/vawe cancel batch` stops one and takes it back
-- **Liquids last:** water and lava from pastes and fills go in after all the building, in one pass before the lighting, so they never run into half-built walls
+- **Build order:** solid blocks first, then sand, gravel and other falling blocks, then water and lava, then the lighting, across all pieces of a batch. Sand and liquids are placed without waking them, so floating builds keep their sand and water and lava stay where they were put
+- **Fast sky clears:** a fill skips pieces that already are the target block (empty sky for `fill air`), with no undo data and no lighting for them
 - **Lighting after building:** one pass over everything touched, overlapping builds lit once, building jobs always take priority; `/vawe relight [area|pending]`
 - **Resume after restart:** the queue and waiting lighting are saved every 10 seconds and at shutdown
 - **Printer order:** big builds print in tiles, with chunks loaded 48 columns ahead
@@ -138,7 +139,7 @@ All in the game's data folder.
 | `ModConfig/vawe-minecraft.json` | Minecraft block mapping overrides (written on first import) |
 | `VaweUndo/<world>/` | Undo snapshots, pruned to `UndoJobsKept` |
 | `VaweQueue/<world>.json` | Unfinished jobs and waiting lighting (deleted when empty) |
-| `VaweQueue/<world>-liquids.bin` | Liquids still waiting to go in last (deleted when empty) |
+| `VaweQueue/<world>-liquids.bin` | Sand, gravel and liquids still waiting to go in last (deleted when empty) |
 | `VaweImport/<name>-mapping.txt` | What each Minecraft block became |
 
 ## Settings (`ModConfig/vawe.json`)
@@ -163,6 +164,8 @@ All in the game's data folder.
 | `Relight` | true | Let the game update light as blocks change |
 | `RelightAfterPaste` | true | Full lighting pass after all building is done |
 | `LiquidsLast` | true | Hold back water, lava and other liquids and place them after all queued building, before the lighting |
+| `GravityBlocksLast` | true | Hold back sand, gravel and other falling blocks and place them after all queued building, before the liquids |
+| `GravityBlocksStayPut` | true | Falling blocks VAWE places stay put even with nothing under them (they can still fall if a player disturbs them later) |
 | `SecondsBetweenRelights` | 1 | Pause between relit chunk columns |
 | `ResumeAfterRestart` | true | Carry on unfinished jobs after a restart |
 | `MissingBlockReplacements` | a few | Swaps for block codes your game does not have (`*` at the end carries the rest over) |
@@ -173,7 +176,8 @@ All in the game's data folder.
 ## Known limits
 
 - **Lighting hitches:** relighting one chunk column takes the game about 0.6 to 1.4 s. VAWE does one column at a time with a 1 s gap, so a huge build ends with a lighting phase that has short hitches. New building jobs go first.
-- **Fresh land** is limited by the game generating chunks, not by VAWE.
+- **Fresh land** is limited by the game generating chunks, not by VAWE. Big clears of empty sky are limited by the game loading chunk columns.
+- **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in.
 - **Sizes:** Minecraft builds over 1024 blocks in any direction are refused; shapes can be at most 4 times the world height.
 - **After a restart:** a resumed job can only undo the part done after the restart; `count` and `distr` jobs aren't resumed; `~` jobs are saved with absolute coordinates.
 - **Schematics:** creatures in a schematic aren't spawned; blocks above the world height are skipped and counted.

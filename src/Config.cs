@@ -76,6 +76,12 @@ namespace Vawe
         /// <summary>Hold back water, lava and other liquids from pastes and fills, and place them all in one pass after all queued building is done (before the lighting), so they can't run into half-built walls and spill.</summary>
         public bool LiquidsLast = true;
 
+        /// <summary>Hold back sand, gravel and other blocks that fall, and place them after all queued building (before the liquids), so they land on finished ground.</summary>
+        public bool GravityBlocksLast = true;
+
+        /// <summary>Sand, gravel and other falling blocks that VAWE places stay where they are put, even with nothing under them (floating islands). They can still fall later if a player disturbs them.</summary>
+        public bool GravityBlocksStayPut = true;
+
         /// <summary>Relighting one chunk column stalls the server for about a second; wait this long between columns.</summary>
         public double SecondsBetweenRelights = 1;
 

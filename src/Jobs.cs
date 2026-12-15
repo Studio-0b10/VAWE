@@ -12,6 +12,7 @@ namespace Vawe
     public class Cell
     {
         public int CX, CZ, Slice;
+        public bool Skipped; // a fill found nothing to change here: no undo piece, no lighting
         // World box of this cell, min inclusive, max exclusive
         public int MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
         // Paste: indexes into the schematic's Indices/BlockIds lists

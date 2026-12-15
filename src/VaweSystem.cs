@@ -45,7 +45,8 @@ namespace Vawe
 
             RegisterCommands();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
+            api.Event.GameWorldSave += RestoreFalling;
             api.Event.RegisterGameTickListener(OnTick, Math.Max(10, cfg.TickIntervalMs));
         }
 
@@ -96,7 +97,7 @@ namespace Vawe
                 st.Jobs.Add(new SavedJob { Cmd = j.Replay, Owner = j.OwnerUid, Next = j.Started ? j.Next : j.ResumeAt, Mask = j.Mask?.Text, Group = j.Group, GroupLabel = j.GroupLabel });
             }
             foreach (var kv in pendingRelight) st.Relight.Add(new long[] { kv.Key, kv.Value.minY, kv.Value.maxY });
-            SaveHeldLiquids();
+            SaveHeld();
             string file = QueueFile();
             if (st.Jobs.Count == 0 && st.Relight.Count == 0) { if (File.Exists(file)) File.Delete(file); return; }
             File.WriteAllText(file + ".tmp", JsonConvert.SerializeObject(st, Formatting.Indented));
@@ -106,9 +107,9 @@ namespace Vawe
 
         void ResumeQueue()
         {
-            try { LoadHeldLiquids(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not read the waiting liquids: " + e.Message); }
+            try { LoadHeld(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not read the waiting liquids: " + e.Message); }
             try { ResumeQueueInner(); } finally { resumeChecked = true; }
-            if (heldCount > 0) sapi.Logger.Notification($"[vawe] {heldCount:N0} liquid blocks are still waiting to be placed after the building.");
+            if (heldCount > 0) sapi.Logger.Notification($"[vawe] {heldCount:N0} blocks (sand, gravel, liquids) are still waiting to be placed after the building.");
         }
 
         void ResumeQueueInner()
@@ -1068,16 +1069,16 @@ namespace Vawe
 
             var rec = undoRecords.LastOrDefault(r => r.Group == group);
             if (rec == null) return TextCommandResult.Success($"Cancelled {label}: removed {dropped} queued job(s). Nothing had been built yet.");
-            if (heldCount > 0) foreach (var r in undoRecords.Where(r => r.Group == group)) ForgetLiquidsOfJob(r.JobId);
+            if (heldCount > 0) foreach (var r in undoRecords.Where(r => r.Group == group)) ForgetHeldOfJob(r.JobId);
             return TextCommandResult.Success($"Cancelled {label} and removed {dropped} queued job(s). " + QueueUndo(rec, args.Caller.Player?.PlayerUID));
         }
 
         string StatusText()
         {
-            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Select(UndoUnit).Distinct().Count()} undo step(s) kept (a batch or script is one step)." + (heldCount > 0 ? $" {heldCount:N0} liquid blocks wait to go in last." : "");
+            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Select(UndoUnit).Distinct().Count()} undo step(s) kept (a batch or script is one step)." + (heldCount > 0 ? $" {heldCount:N0} blocks (sand, gravel, liquids) wait to go in last." : "");
             string s = "";
             if (current != null) s = ProgressLine(current) + (paused ? " (paused)" : "");
-            if (heldCount > 0) s += $"\n{heldCount:N0} liquid blocks wait to go in last, after the building and before the lighting.";
+            if (heldCount > 0) s += $"\n{heldCount:N0} blocks wait to go in last: sand and gravel, then liquids, after the building and before the lighting.";
             if (queue.Count > 0) s += $"\nQueued: " + string.Join(", ", queue.Select(j => $"#{j.Id} {j.Label}" + (j.Ready ? "" : " (reading)")));
             if (loadFactor < 0.99) s += $"\nServer is busy: running at {(int)(loadFactor * 100)}% of the set speed.";
             return s.Trim();
@@ -1153,12 +1154,12 @@ namespace Vawe
             // Liquids last: the liquid pass also steps aside for new building (what is left stays held)
             if (current != null && current.Kind == JobKind.Liquids && queue.Any(j => j.Kind != JobKind.Relight && j.Kind != JobKind.Liquids))
             {
-                Tell(current, "Placing liquids paused while the new building goes in; it carries on afterwards.");
+                Tell(current, "Placing sand, gravel and liquids paused while the new building goes in; it carries on afterwards.");
                 current.Cells = null;
                 current = null;
             }
             if (current == null && queue.Count == 0 && heldCount > 0 && sapi.World.ElapsedMilliseconds >= liquidsDueMs)
-                QueueLiquidPass();
+                QueueLatePass();
             if (current == null && queue.Count == 0 && heldCount == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste && sapi.World.ElapsedMilliseconds >= relightDueMs)
                 QueuePendingRelight("lighting for everything just built");
 
@@ -1199,6 +1200,22 @@ namespace Vawe
                 job.WaitingSinceMs = 0;
 
                 blocksWritten = 0;
+                // A fill over a piece that already is all the target block (empty sky for a fill with air) has nothing
+                // to do: skip it without a snapshot or a write, and without using up this tick's pieces.
+                bool skipped = false;
+                try { skipped = AlreadyFilled(job, cell); } catch { skipped = false; }
+                if (skipped)
+                {
+                    cell.Skipped = true;
+                    job.Done += cell.Volume;
+                    job.Next++;
+                    if (job.ColumnCellsLeft.TryGetValue(cell.ColumnKey, out int sl))
+                    {
+                        if (sl <= 1) { job.ColumnCellsLeft.Remove(cell.ColumnKey); columnRequested.Remove(cell.ColumnKey); columnLoaded.TryRemove(cell.ColumnKey, out _); }
+                        else job.ColumnCellsLeft[cell.ColumnKey] = sl - 1;
+                    }
+                    continue;
+                }
                 try { ProcessCell(job, cell); }
                 catch (Exception e) { sapi.Logger.Error($"[vawe] Job #{job.Id} piece at chunk {cell.CX},{cell.CZ} failed: {e}"); }
                 blockAllowance -= blocksWritten;
@@ -1238,7 +1255,7 @@ namespace Vawe
             }
             for (int i = job.Next; i < job.Cells.Count; i++) { var c = job.Cells[i]; job.ColumnCellsLeft[c.ColumnKey] = job.ColumnCellsLeft.TryGetValue(c.ColumnKey, out int n) ? n + 1 : 1; }
             job.StartedMs = job.LastMessageMs = job.LastSaveMs = now;
-            if (job.Kind == JobKind.Undo && job.Replays != null && heldCount > 0) foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) ForgetLiquidsOfJob(r.JobId);
+            if (job.Kind == JobKind.Undo && job.Replays != null && heldCount > 0) foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) ForgetHeldOfJob(r.JobId);
             if (cfg.UndoEnabled && job.Kind != JobKind.Undo && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && job.Kind != JobKind.Liquids && undoRoot != null)
             {
                 job.Undo = new UndoRecord { JobId = job.Id, Label = job.Label, Group = job.Group, GroupLabel = job.GroupLabel, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Dir = Path.Combine(undoRoot, "job-" + job.Id) };
@@ -1326,12 +1343,12 @@ namespace Vawe
                 job.Done += cell.Volume;
                 return;
             }
-            if (job.Kind == JobKind.Liquids) { PlaceHeldLiquids(job, cell); return; }
+            if (job.Kind == JobKind.Liquids) { PlaceHeld(job, cell); return; }
             if (job.Undo != null) Snapshot(job, cell);
 
             var ba = sapi.World.GetBlockAccessorBulkUpdate(true, cfg.Relight);
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
-            placingJob = cfg.LiquidsLast && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) ? job : null;
+            placingJob = (cfg.LiquidsLast || cfg.GravityBlocksLast) && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) ? job : null;
             try {
             switch (job.Kind)
             {
@@ -1364,7 +1381,7 @@ namespace Vawe
             }
             } finally { placingJob = null; }
 
-            ba.Commit();
+            CommitStill(ba);
             ApplyBlockEntities(blockEntities);
         }
 
@@ -1414,14 +1431,14 @@ namespace Vawe
         /// <summary>Stage a change of the solid and/or liquid layer (-1 = leave that layer alone). The liquid layer is only touched when it really changes.</summary>
         void Put(IBulkBlockAccessor ba, IBlockAccessor acc, BlockPos pos, int solid, int fluid)
         {
-            if (fluid > 0 && placingJob != null)
+            if (placingJob != null)
             {
-                // liquids last: hold it back until all queued building is done (see Liquids.cs)
-                HoldLiquid(pos, fluid, placingJob.Id);
-                fluid = -1;
-                if (solid < 0) { blocksWritten++; return; }
+                // sand, gravel and liquids last: held back until all queued building is done (see Liquids.cs)
+                bool any = solid >= 0 || fluid >= 0;
+                HoldLateBlocks(pos, ref solid, ref fluid);
+                if (any && solid < 0 && fluid < 0) { blocksWritten++; return; }
             }
-            else if (fluid == 0 && heldCount > 0) ForgetLiquid(pos);
+            else if (heldCount > 0 && (solid >= 0 || fluid >= 0)) Forget(pos, solid >= 0, fluid >= 0);
             bool fluidChange = fluid >= 0 && (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0) != fluid;
             if (fluidChange) ba.SetBlock(fluid, pos, BlockLayersAccess.Fluid);
             if (solid >= 0) ba.SetBlock(solid, pos);
@@ -1435,6 +1452,38 @@ namespace Vawe
 
         BlockPattern airPattern;
         BlockPattern AirPattern => airPattern ??= BlockPattern.Parse(sapi.World, "air", out _);
+
+        /// <summary>True when a fill of one block type has nothing to change in this piece: every spot already is that block
+        /// (solid and liquid layer). Empty sky chunks are recognised without looking at their blocks.</summary>
+        bool AlreadyFilled(Job job, Cell c)
+        {
+            if (job.Kind != JobKind.Fill || job.Pattern == null || job.Pattern.Blocks.Count != 1) return false;
+            if (heldCount > 0 && heldBlocks.ContainsKey(c.ColumnKey)) return false; // sand or liquid still waiting here must be dealt with
+            var target = job.Pattern.Blocks[0];
+            int tid = target.BlockId;
+            bool fluidTarget = target.ForFluidsLayer;
+            for (int cy = c.MinY / CS; cy <= (c.MaxY - 1) / CS; cy++)
+            {
+                var chunk = sapi.WorldManager.GetChunk(c.CX, cy, c.CZ);
+                if (chunk == null) return false;
+                if (tid == 0 && chunk.Empty) continue;
+                chunk.Unpack();
+                var data = chunk.Data;
+                int y0 = Math.Max(c.MinY, cy * CS), y1 = Math.Min(c.MaxY, cy * CS + CS);
+                for (int y = y0; y < y1; y++)
+                    for (int z = c.MinZ; z < c.MaxZ; z++)
+                    {
+                        int row = ((y & 31) * 32 + (z & 31)) * 32;
+                        for (int x = c.MinX; x < c.MaxX; x++)
+                        {
+                            int idx = row + (x & 31);
+                            int solid = data[idx], fluid = data.GetFluid(idx);
+                            if (fluidTarget ? (fluid != tid || solid != 0) : (solid != tid || fluid != 0)) return false;
+                        }
+                    }
+            }
+            return true;
+        }
 
         void FillBox(IBulkBlockAccessor ba, Cell c, BlockPattern pattern, BlockMask mask, Random rnd, Shape shape = null)
         {
@@ -1534,7 +1583,7 @@ namespace Vawe
             // Cancelling the liquid pass drops the liquids still waiting (otherwise it would just start again)
             if (cancelled && job.Kind == JobKind.Liquids)
             {
-                heldLiquids.Clear();
+                ClearHeld();
                 heldCount = 0;
                 heldDirty = true;
             }
@@ -1570,7 +1619,7 @@ namespace Vawe
             // Lighting is done once, after all queued building is finished: remember which columns changed
             if ((job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) && cfg.RelightAfterPaste && job.Cells != null && job.Done > 0)
             {
-                foreach (var cl in job.Cells)
+                foreach (var cl in job.Cells.Take(Math.Min(job.Next, job.Cells.Count)).Where(c => !c.Skipped))
                 {
                     long key = ((long)cl.CX << 32) | (uint)cl.CZ;
                     if (pendingRelight.TryGetValue(key, out var r)) pendingRelight[key] = (Math.Min(r.minY, cl.MinY), Math.Max(r.maxY, cl.MaxY));
