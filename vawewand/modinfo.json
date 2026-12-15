@@ -2,7 +2,7 @@
   "type": "code",
   "modid": "vawewand",
   "name": "VAWE The Real Wand",
-  "authors": [ "Studio 0b10", "Claude (Anthropic AI)" ],
+  "authors": [ "Studio 0b10", "Jason", "Claude (Anthropic AI)" ],
   "description": "An optional, purely cosmetic Easter egg for VAWE: a wooden builder's axe that works exactly like the WorldEdit magic wand. Type //therealwand (or /therealwand) to get one. Needs the 'worldedit' privilege.",
   "version": "1.0.0",
   "side": "Universal",

@@ -204,7 +204,7 @@ The build reads the game's DLLs from `%APPDATA%\Vintagestory` (the default Windo
 
 ## Credits
 
-Made by **Studio 0b10** with **Claude** (Anthropic's AI) as co-creator.
+Made by **Jason and Claude** (Anthropic's AI) at **Studio 0b10**.
 Thanks to Anego Studios for Vintage Story and its WorldEdit, and to the WorldEdit and FastAsyncWorldEdit projects for the inspiration.
 Not affiliated with or endorsed by Anthropic or Anego Studios.
 
