@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
+
+namespace Vawe
+{
+    public enum JobKind { Paste, Fill, Undo, Count, Relight }
+
+    /// <summary>One slice of work: a piece of one chunk column (x/z = one chunk, y = CellHeight blocks).</summary>
+    public class Cell
+    {
+        public int CX, CZ, Slice;
+        // World box of this cell, min inclusive, max exclusive
+        public int MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
+        // Paste: indexes into the schematic's Indices/BlockIds lists
+        public List<int> Entries;
+        // Undo: snapshot file for this cell
+        public string UndoFile;
+
+        public long ColumnKey => ((long)CX << 32) | (uint)CZ;
+        public long Volume => (long)(MaxX - MinX) * (MaxY - MinY) * (MaxZ - MinZ);
+    }
+
+    public class Job
+    {
+        public int Id;
+        public JobKind Kind;
+        public string Label;
+        public string OwnerUid;       // null = console
+        public bool Ready;            // false while loading in the background
+        public string LoadError;
+
+        public List<Cell> Cells = new List<Cell>();
+        public int Next;
+        public Dictionary<long, int> ColumnCellsLeft = new Dictionary<long, int>();
+        public long Total, Done;
+
+        // Paste
+        public BlockSchematic Schem;
+        public Dictionary<int, Block> Map;
+        public BlockPos Origin;
+        public long CutOff;           // blocks outside the world (e.g. above world height)
+        public List<string> MissingCodes = new List<string>();
+        public List<string> Replaced = new List<string>();
+
+        // Fill / clear
+        public BlockPattern Pattern;  // air for clear
+        public long Counted, CountedFluid;
+        public Dictionary<int, long> Distr;   // block id -> count, for /vawe distr
+        public bool SkipAir;                  // paste: leave the world alone where the file has air
+        public string Replay;                 // the /vawe command (absolute coords) that recreates this job after a restart
+        public int ResumeAt;                  // after a restart: pieces already done
+        public BlockMask Mask;        // null = every block
+        public Shape Shape;           // null = the whole box
+        public string McNote;         // Minecraft import summary
+        public Random Rand = new Random();
+
+        // Undo data being recorded for this job
+        public UndoRecord Undo;
+        public List<Task> PendingWrites = new List<Task>();
+
+        // Undo job: which record it replays
+        public UndoRecord Replays;
+
+        public double StartedMs, LastMessageMs, LastSaveMs, WaitingSinceMs;
+        public bool Started;
+    }
+
+    /// <summary>Written as manifest.json in each undo folder.</summary>
+    public class UndoRecord
+    {
+        public int JobId;
+        public string Label;
+        public string Created;
+        public bool Complete;
+        public List<UndoCell> Cells = new List<UndoCell>();
+        [Newtonsoft.Json.JsonIgnore] public string Dir;
+    }
+
+    public class UndoCell
+    {
+        public int CX, CZ, Slice;
+        public int MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
+        public string File;
+    }
+}
+
+
+
+
+

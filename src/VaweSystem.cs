@@ -1,0 +1,1584 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Config;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+
+namespace Vawe
+{
+    /// <summary>
+    /// Time-sliced WorldEdit-style paste / clear / fill. Work is split into chunk-sized cells and a
+    /// few are done every tick, so the server never holds a whole huge edit in memory at once.
+    /// </summary>
+    public class VaweSystem : ModSystem
+    {
+        const string ConfigFile = "vawe.json";
+        const int CS = GlobalConstants.ChunkSize; // 32
+        int CellHeight => GameMath.Clamp(cfg.LayerHeight, 1, 32);
+
+        ICoreServerAPI sapi;
+        VaweConfig cfg;
+
+        readonly Queue<Job> queue = new Queue<Job>();
+        Job current;
+        bool paused;
+        int nextJobId = 1;
+        readonly Dictionary<long, double> columnRequested = new Dictionary<long, double>();
+        readonly List<UndoRecord> undoRecords = new List<UndoRecord>();
+        string undoRoot;
+
+        public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Server;
+
+        public override void StartServerSide(ICoreServerAPI api)
+        {
+            sapi = api;
+            try { cfg = api.LoadModConfig<VaweConfig>(ConfigFile); } catch (Exception e) { api.Logger.Error("[vawe] Bad config, using defaults: " + e.Message); }
+            if (cfg == null) { cfg = new VaweConfig(); }
+            api.StoreModConfig(cfg, ConfigFile);
+
+            RegisterCommands();
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
+            api.Event.RegisterGameTickListener(OnTick, Math.Max(10, cfg.TickIntervalMs));
+        }
+
+        void OnRunGame()
+        {
+            undoRoot = Path.Combine(sapi.GetOrCreateDataPath("VaweUndo"), Safe(sapi.World.SavegameIdentifier));
+            Directory.CreateDirectory(undoRoot);
+            foreach (var dir in Directory.GetDirectories(undoRoot))
+            {
+                try
+                {
+                    var rec = JsonConvert.DeserializeObject<UndoRecord>(File.ReadAllText(Path.Combine(dir, "manifest.json")));
+                    rec.Dir = dir;
+                    undoRecords.Add(rec);
+                    nextJobId = Math.Max(nextJobId, rec.JobId + 1);
+                }
+                catch { /* half-written folder from a crash: ignore */ }
+            }
+            undoRecords.Sort((a, b) => a.JobId.CompareTo(b.JobId));
+            if (cfg.ResumeAfterRestart) sapi.Event.RegisterCallback(_ => ResumeQueue(), 5000); else resumeChecked = true;
+        }
+
+        // ------------------------------------------------------------------ carry on after a restart
+
+        class SavedJob { public string Cmd; public string Owner; public int Next; public string Mask; }
+        class SavedState { public List<SavedJob> Jobs = new List<SavedJob>(); public List<long[]> Relight = new List<long[]>(); }
+
+        string QueueFile() => Path.Combine(sapi.GetOrCreateDataPath("VaweQueue"), Safe(sapi.World.SavegameIdentifier) + ".json");
+        double lastQueueSaveMs;
+        bool resuming, resumeChecked; // never save before the old list has been read back
+
+        void SaveQueueState()
+        {
+            if (!cfg.ResumeAfterRestart || resuming || !resumeChecked || sapi?.World == null) return;
+            var st = new SavedState();
+            var jobs = new List<Job>();
+            if (current != null) jobs.Add(current);
+            jobs.AddRange(queue);
+            foreach (var j in jobs)
+            {
+                if (j.Kind == JobKind.Relight && j.Replay == null)
+                {
+                    // the "lighting for everything" job: put what is left back on the waiting list
+                    for (int i = j.Next; i < (j.Cells?.Count ?? 0); i++) st.Relight.Add(new long[] { j.Cells[i].ColumnKey, j.Cells[i].MinY, j.Cells[i].MaxY });
+                    continue;
+                }
+                if (j.Replay == null) continue;
+                st.Jobs.Add(new SavedJob { Cmd = j.Replay, Owner = j.OwnerUid, Next = j.Started ? j.Next : j.ResumeAt, Mask = j.Mask?.Text });
+            }
+            foreach (var kv in pendingRelight) st.Relight.Add(new long[] { kv.Key, kv.Value.minY, kv.Value.maxY });
+            string file = QueueFile();
+            if (st.Jobs.Count == 0 && st.Relight.Count == 0) { if (File.Exists(file)) File.Delete(file); return; }
+            File.WriteAllText(file + ".tmp", JsonConvert.SerializeObject(st, Formatting.Indented));
+            File.Copy(file + ".tmp", file, true);
+            File.Delete(file + ".tmp");
+        }
+
+        void ResumeQueue()
+        {
+            try { ResumeQueueInner(); } finally { resumeChecked = true; }
+        }
+
+        void ResumeQueueInner()
+        {
+            string file = QueueFile();
+            if (!File.Exists(file)) return;
+            SavedState st;
+            try { st = JsonConvert.DeserializeObject<SavedState>(File.ReadAllText(file)); }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] saved job list unreadable, ignored: " + e.Message); return; }
+            if (st == null) return;
+            foreach (var r in st.Relight ?? new List<long[]>())
+                pendingRelight[r[0]] = pendingRelight.TryGetValue(r[0], out var have) ? ((int)Math.Min(have.minY, r[1]), (int)Math.Max(have.maxY, r[2])) : ((int)r[1], (int)r[2]);
+            int ok = 0, failed = 0;
+            resuming = true;
+            try
+            {
+                foreach (var sj in st.Jobs ?? new List<SavedJob>())
+                {
+                    int before = nextJobId;
+                    string cmd = "/vawe " + sj.Cmd + (string.IsNullOrEmpty(sj.Mask) || sj.Cmd.StartsWith("replace ") || sj.Cmd.Contains(" m:") ? "" : " m:" + sj.Mask);
+                    var callArgs = new TextCommandCallingArgs { Caller = new Caller { Type = EnumCallerType.Console, CallerRole = "admin", CallerPrivileges = new[] { "*" }, FromChatGroupId = GlobalConstants.ConsoleGroup } };
+                    TextCommandResult res = null;
+                    sapi.ChatCommands.ExecuteUnparsed(cmd, callArgs, r => res = r);
+                    var job = (current != null && current.Id >= before ? current : null) ?? queue.LastOrDefault(j => j.Id >= before);
+                    if (job == null || res?.Status == EnumCommandStatus.Error) { failed++; sapi.Logger.Warning("[vawe] could not resume '" + sj.Cmd + "': " + res?.StatusMessage); continue; }
+                    job.OwnerUid = sj.Owner;
+                    job.ResumeAt = sj.Next;
+                    ok++;
+                }
+            }
+            finally { resuming = false; }
+            if (ok + failed + pendingRelight.Count == 0) return;
+
+            string msg = "[VAWE] Carrying on after the restart: " + (ok > 0 ? $"{ok} unfinished job(s)" + (pendingRelight.Count > 0 ? ", then the lighting that was still waiting." : ".") : "the lighting that was still waiting.") + (failed > 0 ? $" {failed} job(s) could not be restarted, see the server log." : "");
+            sapi.Logger.Notification(msg);
+            sapi.BroadcastMessageToAllGroups(msg, EnumChatType.Notification);
+        }
+
+        static string Safe(string s) => string.Concat((s ?? "world").Select(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' ? c : '_'));
+
+        // ------------------------------------------------------------------ commands
+
+        void RegisterCommands()
+        {
+            var p = sapi.ChatCommands.Parsers;
+            sapi.ChatCommands.Create("vawe")
+                .WithDescription("VAWE: huge WorldEdit pastes, clears and fills done a little every tick. Try /vawe help")
+                .RequiresPrivilege(cfg.RequiredPrivilege)
+                .HandleWith(_ => TextCommandResult.Success(HelpText()))
+
+                .BeginSubCommand("help").WithDescription("Show the commands").HandleWith(_ => TextCommandResult.Success(HelpText())).EndSubCommand()
+
+                .BeginSubCommand("paste")
+                    .WithDescription("Paste a schematic from the WorldEdit folder at your WorldEdit start mark (or your feet). Optional rotation 0/90/180/270.")
+                    .WithArgs(p.Word("file"), p.OptionalIntRange("rotation", 0, 270, 0))
+                    .HandleWith(OnPaste)
+                .EndSubCommand()
+
+                .BeginSubCommand("batch")
+                    .WithDescription("Paste several schematics in a row from a list file in the WorldEdit folder. Each line: <file> <dx> <dy> <dz> [rotation]. Offsets are from your start mark, your feet, or x y z.")
+                    .WithArgs(p.Word("listfile"), p.OptionalAll("x y z"))
+                    .HandleWith(OnBatch)
+                .EndSubCommand()
+
+                .BeginSubCommand("run")
+                    .WithDescription("Run a list of VAWE commands from a .txt in the WorldEdit folder, one per line, all queued in order. In the file, ~x ~y ~z means relative to where you stand (or to x y z given here).")
+                    .WithArgs(p.Word("scriptfile"), p.OptionalAll("x y z"))
+                    .HandleWith(OnRun)
+                .EndSubCommand()
+
+                .BeginSubCommand("pasteat")
+                    .WithDescription("Paste a schematic with its lowest corner at x y z. Optional rotation 0/90/180/270.")
+                    .WithArgs(p.Word("file"), p.All("x y z [rotation]"))
+                    .HandleWith(OnPasteAt)
+                .EndSubCommand()
+
+                .BeginSubCommand("clear")
+                    .WithDescription("Make your WorldEdit selection air, or the box between two corners: /vawe clear [x y z x y z]")
+                    .WithArgs(p.OptionalAll("corners"))
+                    .HandleWith(a => OnFill(a, "air", null, 0))
+                .EndSubCommand()
+
+                .BeginSubCommand("fill")
+                    .WithDescription("Fill your selection (or a box) with a block or a % mix: /vawe fill 70%rock-granite,30%cobblestone-granite [x y z x y z]")
+                    .WithArgs(p.Word("pattern"), p.OptionalAll("corners"))
+                    .HandleWith(a => OnFill(a, (string)a[0], null, 1))
+                .EndSubCommand()
+
+                .BeginSubCommand("replace")
+                    .WithDescription("Replace only blocks matching a mask: /vawe replace rock-* 60%rock-granite,40%cobblestone-granite [x y z x y z]")
+                    .WithArgs(p.Word("mask"), p.Word("pattern"), p.OptionalAll("corners"))
+                    .HandleWith(a => OnFill(a, (string)a[1], (string)a[0], 2))
+                .EndSubCommand()
+
+                .BeginSubCommand("count")
+                    .WithDescription("Count blocks in your selection (or a box) matching a mask: /vawe count solid [x y z x y z]")
+                    .WithArgs(p.Word("mask"), p.OptionalAll("corners"))
+                    .HandleWith(OnCount)
+                .EndSubCommand()
+
+                .BeginSubCommand("walls")
+                    .WithDescription("Four walls around your selection (or a box): /vawe walls <blocks> [x y z x y z] [m:mask]")
+                    .WithArgs(p.Word("blocks"), p.OptionalAll("corners"))
+                    .HandleWith(a => OnFill(a, (string)a[0], null, 1, 1))
+                .EndSubCommand()
+                .BeginSubCommand("outline")
+                    .WithAlias("faces")
+                    .WithDescription("All six sides of your selection (or a box), a hollow box: /vawe outline <blocks> [x y z x y z] [m:mask]")
+                    .WithArgs(p.Word("blocks"), p.OptionalAll("corners"))
+                    .HandleWith(a => OnFill(a, (string)a[0], null, 1, 2))
+                .EndSubCommand()
+                .BeginSubCommand("distr")
+                    .WithDescription("List the blocks in your selection (or a box), most common first: /vawe distr [x y z x y z] [m:mask]")
+                    .WithArgs(p.OptionalAll("corners"))
+                    .HandleWith(a => OnFill(a, null, null, 0, 0, true))
+                .EndSubCommand()
+                .BeginSubCommand("gmask")
+                    .WithDescription("Set a mask for all your VAWE edits (fill, shapes, paste) until you turn it off: /vawe gmask <mask> | off")
+                    .WithArgs(p.OptionalWord("mask"))
+                    .HandleWith(OnGmask)
+                .EndSubCommand()
+
+                .BeginSubCommand("sphere")
+                    .WithDescription("Solid sphere: /vawe sphere <blocks> <radius> [x y z] (centre = where you stand)")
+                    .WithArgs(p.Word("blocks"), p.OptionalAll("radius [x y z]"))
+                    .HandleWith(a => OnShape(a, ShapeKind.Sphere, false))
+                .EndSubCommand()
+                .BeginSubCommand("hsphere")
+                    .WithDescription("Hollow sphere: /vawe hsphere <blocks> <radius> [thickness] [x y z]")
+                    .WithArgs(p.Word("blocks"), p.OptionalAll("radius [thickness] [x y z]"))
+                    .HandleWith(a => OnShape(a, ShapeKind.Sphere, true))
+                .EndSubCommand()
+                .BeginSubCommand("cyl")
+                    .WithDescription("Solid cylinder going up: /vawe cyl <blocks> <radius> <height> [x y z]")
+                    .WithArgs(p.Word("blocks"), p.OptionalAll("radius height [x y z]"))
+                    .HandleWith(a => OnShape(a, ShapeKind.Cylinder, false))
+                .EndSubCommand()
+                .BeginSubCommand("hcyl")
+                    .WithDescription("Hollow cylinder (open ends): /vawe hcyl <blocks> <radius> <height> [thickness] [x y z]")
+                    .WithArgs(p.Word("blocks"), p.OptionalAll("radius height [thickness] [x y z]"))
+                    .HandleWith(a => OnShape(a, ShapeKind.Cylinder, true))
+                .EndSubCommand()
+                .BeginSubCommand("pyramid")
+                    .WithDescription("Solid pyramid: /vawe pyramid <blocks> <size> [x y z]")
+                    .WithArgs(p.Word("blocks"), p.OptionalAll("size [x y z]"))
+                    .HandleWith(a => OnShape(a, ShapeKind.Pyramid, false))
+                .EndSubCommand()
+                .BeginSubCommand("hpyramid")
+                    .WithDescription("Hollow pyramid: /vawe hpyramid <blocks> <size> [thickness] [x y z]")
+                    .WithArgs(p.Word("blocks"), p.OptionalAll("size [thickness] [x y z]"))
+                    .HandleWith(a => OnShape(a, ShapeKind.Pyramid, true))
+                .EndSubCommand()
+
+                .BeginSubCommand("relight")
+                    .WithDescription("Recalculate light in your selection (or a box): fixes dark or wrongly lit patches. /vawe relight [x y z x y z]")
+                    .WithArgs(p.OptionalAll("corners"))
+                    .HandleWith(OnRelight)
+                .EndSubCommand()
+
+                .BeginSubCommand("undo")
+                    .WithDescription("Put back what the last finished (or cancelled) job replaced")
+                    .HandleWith(OnUndo)
+                .EndSubCommand()
+
+                .BeginSubCommand("cancel")
+                    .WithDescription("Stop the running job (what is done stays, and can be undone). '/vawe cancel all' also empties the queue.")
+                    .WithArgs(p.OptionalWord("all"))
+                    .HandleWith(OnCancel)
+                .EndSubCommand()
+
+                .BeginSubCommand("pause").WithDescription("Pause the running job").HandleWith(_ => { paused = true; return TextCommandResult.Success("VAWE paused. /vawe resume to go on."); }).EndSubCommand()
+                .BeginSubCommand("resume").WithDescription("Resume after /vawe pause").HandleWith(_ => { paused = false; return TextCommandResult.Success("VAWE resumed."); }).EndSubCommand()
+
+                .BeginSubCommand("status").WithDescription("Show the running job and the queue").HandleWith(_ => TextCommandResult.Success(StatusText())).EndSubCommand()
+
+                .BeginSubCommand("speed")
+                    .WithDescription("slow, normal, fast, turbo, or a number of milliseconds per tick (1-200)")
+                    .WithArgs(p.OptionalWord("speed"))
+                    .HandleWith(OnSpeed)
+                .EndSubCommand()
+
+                .BeginSubCommand("list")
+                    .WithDescription("List schematics in the WorldEdit folder (optional name filter)")
+                    .WithArgs(p.OptionalWord("filter"))
+                    .HandleWith(OnList)
+                .EndSubCommand();
+        }
+
+        string HelpText() =>
+            "VAWE commands (the area is your /we selection, or add two corners x y z x y z):\n" +
+            "/vawe paste <file> [rotation] - paste at your /we start mark, or where you stand\n" +
+            "/vawe pasteat <file> <x y z> [rotation]\n" +
+            "/vawe batch <listfile> [x y z] - paste many pieces in a row (lines: file dx dy dz [rotation])\n" +
+            "/vawe run <script> [x y z] - queue every VAWE command in a .txt (~x ~y ~z = from where you stand)\n" +
+            "/vawe clear - make the area air\n" +
+            "/vawe fill <blocks> - e.g. rock-granite or 70%rock-granite,30%cobblestone-granite\n" +
+            "/vawe replace <mask> <blocks> - only change blocks matching the mask, e.g. rock-* or !air\n" +
+            "/vawe count <mask> - count matching blocks; /vawe distr - list the blocks in an area\n" +
+            "/vawe walls|outline <blocks> - walls or a hollow box around the selection\n" +
+            "/vawe gmask <mask>|off - limit all your edits to matching blocks\n" +
+            "Masks: rock-*, !air, air, solid, surface, exposed, >soil-* (on soil), <air (under air), a&b (both). Add m:<mask> to shapes, fill and paste; -a on pasteat skips the file's air\n" +
+            "/vawe sphere|hsphere <blocks> <radius> [thickness] [x y z] - centred where you stand\n" +
+            "/vawe cyl|hcyl <blocks> <radius> <height> [thickness] [x y z], pyramid|hpyramid <blocks> <size> [thickness] [x y z]\n" +
+            "/vawe relight [x y z x y z | pending] - fix dark or wrongly lit patches (done by itself once all queued building is finished)\n" +
+            "/vawe status, pause, resume, cancel [all], undo, speed slow|normal|fast|turbo, list [filter]\n" +
+            "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.";
+
+        string WorldEditFolder() => sapi.GetOrCreateDataPath("WorldEdit");
+
+        TextCommandResult OnList(TextCommandCallingArgs args)
+        {
+            string filter = args.Parsers[0].IsMissing ? null : (string)args[0];
+            var files = Directory.GetFiles(WorldEditFolder(), "*.*", SearchOption.AllDirectories)
+                .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McReader.IsMinecraftFile(f))
+                .Select(f => Path.GetRelativePath(WorldEditFolder(), f).Replace('\\', '/'))
+                .Select(f => f.EndsWith(".json") ? f[..^5] : f)
+                .Where(f => filter == null || f.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => f).ToList();
+            if (files.Count == 0) return TextCommandResult.Success("No schematics found in " + WorldEditFolder());
+            var shown = files.Take(60).ToList();
+            return TextCommandResult.Success($"{files.Count} schematic(s): " + string.Join(", ", shown) + (files.Count > shown.Count ? ", ..." : ""));
+        }
+
+        readonly Dictionary<string, BlockMask> globalMasks = new Dictionary<string, BlockMask>();
+        BlockMask GlobalMask(TextCommandCallingArgs args) => globalMasks.TryGetValue(args.Caller.Player?.PlayerUID ?? "console", out var m) ? m : null;
+
+        TextCommandResult OnGmask(TextCommandCallingArgs args)
+        {
+            string uid = args.Caller.Player?.PlayerUID ?? "console";
+            if (args.Parsers[0].IsMissing) return TextCommandResult.Success(globalMasks.TryGetValue(uid, out var cur) ? $"Your mask: {cur.Text}. /vawe gmask off to remove it." : "No mask set. Example: /vawe gmask air (only fill empty space).");
+            string w = (string)args[0];
+            if (w.Equals("off", StringComparison.OrdinalIgnoreCase) || w.Equals("none", StringComparison.OrdinalIgnoreCase)) { globalMasks.Remove(uid); return TextCommandResult.Success("Mask removed."); }
+            var m = BlockMask.Parse(w, out string err);
+            if (m == null) return TextCommandResult.Error(err);
+            globalMasks[uid] = m;
+            return TextCommandResult.Success($"From now on your VAWE edits only touch blocks matching '{m.Text}'. /vawe gmask off to remove it.");
+        }
+
+        string DistrText(Job job)
+        {
+            var sb = new System.Text.StringBuilder($"Blocks in job #{job.Id} ({job.Counted:N0} matched):");
+            foreach (var kv in job.Distr.OrderByDescending(k => k.Value).Take(25))
+            {
+                string name = kv.Key == 0 ? "air" : sapi.World.GetBlock(kv.Key)?.Code?.ToShortString() ?? "#" + kv.Key;
+                sb.Append($"\n{kv.Value,10:N0}  {100.0 * kv.Value / Math.Max(1, job.Counted),5:0.0}%  {name}");
+            }
+            if (job.Distr.Count > 25) sb.Append($"\n... and {job.Distr.Count - 25} more kinds.");
+            return sb.ToString();
+        }
+
+        TextCommandResult OnCount(TextCommandCallingArgs args) => OnFill(args, null, (string)args[0], 1);
+
+        TextCommandResult OnSpeed(TextCommandCallingArgs args)
+        {
+            if (args.Parsers[0].IsMissing) return TextCommandResult.Success($"Speed: {cfg.MillisecondsPerTick} ms per tick ({SpeedName(cfg.MillisecondsPerTick)}). Options: slow, normal, fast, turbo, or 1-200.");
+            string w = ((string)args[0]).ToLowerInvariant();
+            int ms;
+            switch (w)
+            {
+                case "slow": ms = 3; break;
+                case "normal": ms = 8; break;
+                case "fast": ms = 20; break;
+                case "turbo": ms = 60; break;
+                default:
+                    if (!int.TryParse(w, out ms) || ms < 1 || ms > 200) return TextCommandResult.Error("Use slow, normal, fast, turbo, or a number from 1 to 200.");
+                    break;
+            }
+            cfg.MillisecondsPerTick = ms;
+            sapi.StoreModConfig(cfg, ConfigFile);
+            return TextCommandResult.Success($"VAWE speed set to {ms} ms per tick ({SpeedName(ms)}).");
+        }
+
+        static string SpeedName(int ms) => ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
+
+        bool runningScript;
+
+        TextCommandResult OnRun(TextCommandCallingArgs args)
+        {
+            if (runningScript) return TextCommandResult.Error("A script cannot run another script.");
+            string name = (string)args[0];
+            if (name.Contains("..") || Path.IsPathRooted(name)) return TextCommandResult.Error("Give just the script file name from the WorldEdit folder.");
+            string path = Path.Combine(WorldEditFolder(), name);
+            if (!File.Exists(path) && File.Exists(path + ".txt")) path += ".txt";
+            if (!File.Exists(path)) return TextCommandResult.Error($"No script {name} in {WorldEditFolder()}.");
+
+            BlockPos basePos;
+            string rest = args.Parsers[1].IsMissing ? null : (string)args[1];
+            if (!string.IsNullOrWhiteSpace(rest))
+            {
+                if (!Coords.TryParse(rest.Split(' ', StringSplitOptions.RemoveEmptyEntries), 0, args.Caller.Pos, SpawnOffset(), out basePos, out string cerr)) return TextCommandResult.Error(cerr);
+            }
+            else
+            {
+                basePos = args.Caller.Pos?.AsBlockPos;
+                if (basePos == null) return TextCommandResult.Error("From the console, add the base position: x y z.");
+            }
+
+            var lines = new List<(int no, string cmd)>();
+            int lineNo = 0;
+            foreach (string raw in File.ReadAllLines(path))
+            {
+                lineNo++;
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                if (line.StartsWith("/vawe ", StringComparison.OrdinalIgnoreCase)) line = line[6..].Trim();
+                else if (line.StartsWith("/")) return TextCommandResult.Error($"Line {lineNo}: only VAWE commands can go in a script (leave out '/vawe').");
+                var t = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (t[0].Equals("run", StringComparison.OrdinalIgnoreCase)) return TextCommandResult.Error($"Line {lineNo}: a script cannot run another script.");
+                // ~a ~b ~c (three in a row) = offset from the base position
+                for (int i = 0; i + 2 < t.Length; i++)
+                {
+                    bool Rel(string s) => s.StartsWith("~");
+                    bool RelOrAbs(string s) => s.StartsWith("~") || s.StartsWith("=");
+                    if (!(RelOrAbs(t[i]) && RelOrAbs(t[i + 1]) && RelOrAbs(t[i + 2]) && (Rel(t[i]) || Rel(t[i + 1]) || Rel(t[i + 2])))) continue;
+                    int[] b = { basePos.X, basePos.Y, basePos.Z };
+                    for (int k = 0; k < 3; k++)
+                    {
+                        if (!Rel(t[i + k])) continue; // =number stays absolute
+                        string s = t[i + k][1..];
+                        int d = 0;
+                        if (s.Length > 0 && !int.TryParse(s, out d)) return TextCommandResult.Error($"Line {lineNo}: '{t[i + k]}' is not a ~number.");
+                        t[i + k] = "=" + (b[k] + d);
+                    }
+                    i += 2;
+                }
+                lines.Add((lineNo, "/vawe " + string.Join(" ", t)));
+            }
+            if (lines.Count == 0) return TextCommandResult.Error("The script has no commands.");
+
+            int ok = 0;
+            var errors = new List<string>();
+            runningScript = true;
+            try
+            {
+                foreach (var (no, cmd) in lines)
+                {
+                    var callArgs = new TextCommandCallingArgs { Caller = args.Caller };
+                    TextCommandResult res = null;
+                    sapi.ChatCommands.ExecuteUnparsed(cmd, callArgs, r => res = r);
+                    if (res == null || res.Status == EnumCommandStatus.Success) { ok++; if (res?.StatusMessage != null) Tell(args, res.StatusMessage); }
+                    else errors.Add($"line {no}: {res.StatusMessage}");
+                }
+            }
+            finally { runningScript = false; }
+            return errors.Count == 0
+                ? TextCommandResult.Success($"Script {Path.GetFileName(path)}: {ok} command(s) queued from {Show(basePos)}. /vawe status to watch.")
+                : TextCommandResult.Error($"Script {Path.GetFileName(path)}: {ok} queued, {errors.Count} failed: " + string.Join("; ", errors.Take(5)));
+        }
+
+        void Tell(TextCommandCallingArgs args, string msg)
+        {
+            sapi.Logger.Notification("[VAWE] " + msg);
+            if (args.Caller.Player is IServerPlayer sp) sp.SendMessage(GlobalConstants.GeneralChatGroup, msg, EnumChatType.Notification);
+        }
+
+        TextCommandResult OnBatch(TextCommandCallingArgs args)
+        {
+            string name = (string)args[0];
+            if (name.Contains("..") || Path.IsPathRooted(name)) return TextCommandResult.Error("Give just the list file name from the WorldEdit folder.");
+            string path = Path.Combine(WorldEditFolder(), name);
+            if (!File.Exists(path) && File.Exists(path + ".txt")) path += ".txt";
+            if (!File.Exists(path)) return TextCommandResult.Error($"No list file {name} in {WorldEditFolder()}. Make a .txt with one line per piece: <file> <dx> <dy> <dz> [rotation]");
+
+            BlockPos basePos;
+            string rest = args.Parsers[1].IsMissing ? null : (string)args[1];
+            if (!string.IsNullOrWhiteSpace(rest))
+            {
+                if (!Coords.TryParse(rest.Split(' ', StringSplitOptions.RemoveEmptyEntries), 0, args.Caller.Pos, SpawnOffset(), out basePos, out string cerr)) return TextCommandResult.Error(cerr);
+            }
+            else
+            {
+                var ws = GetWorldEditMarks(args.Caller.Player?.PlayerUID ?? "console");
+                basePos = ws.start?.Copy() ?? args.Caller.Pos?.AsBlockPos;
+                if (basePos == null) return TextCommandResult.Error("No position: set a WorldEdit start mark, stand somewhere, or add x y z.");
+            }
+
+            var pieces = new List<(string file, BlockPos at, int rot)>();
+            int lineNo = 0;
+            foreach (string raw in File.ReadAllLines(path))
+            {
+                lineNo++;
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                var t = line.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
+                if (t.Length < 4 || !int.TryParse(t[1], out int dx) || !int.TryParse(t[2], out int dy) || !int.TryParse(t[3], out int dz))
+                    return TextCommandResult.Error($"Line {lineNo} of {Path.GetFileName(path)} should be: <file> <dx> <dy> <dz> [rotation]");
+                int rot = 0;
+                if (t.Length > 4 && (!int.TryParse(t[4], out rot) || rot % 90 != 0)) return TextCommandResult.Error($"Line {lineNo}: rotation must be 0, 90, 180 or 270.");
+                if (ResolveSchematic(t[0], out string ferr) == null) return TextCommandResult.Error($"Line {lineNo}: {ferr}");
+                pieces.Add((t[0], basePos.AddCopy(dx, dy, dz), ((rot % 360) + 360) % 360));
+            }
+            if (pieces.Count == 0) return TextCommandResult.Error("The list file has no pieces.");
+            int first = nextJobId;
+            foreach (var pc in pieces) QueuePaste(args, pc.file, pc.at, pc.rot, null);
+            return TextCommandResult.Success($"VAWE: queued {pieces.Count} pieces from {Path.GetFileName(path)} (jobs #{first} to #{nextJobId - 1}), starting at {Show(basePos)}. They print one after another. /vawe status to watch, /vawe cancel all to stop.");
+        }
+
+        TextCommandResult OnPaste(TextCommandCallingArgs args)
+        {
+            string file = (string)args[0];
+            int rot = (int)args[1];
+            BlockPos at = null;
+            var ws = GetWorldEditMarks(args.Caller.Player?.PlayerUID ?? "console");
+            if (ws.start != null) at = ws.start.Copy();
+            else if (args.Caller.Pos != null) at = args.Caller.Pos.AsBlockPos;
+            if (at == null) return TextCommandResult.Error("No position: set a WorldEdit start mark, stand somewhere, or use /vawe pasteat.");
+            return QueuePaste(args, file, at, rot, ws.start != null ? "your WorldEdit start mark" : "your feet");
+        }
+
+        TextCommandResult OnPasteAt(TextCommandCallingArgs args)
+        {
+            var t = ((string)args[1]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (!TakeFlags(ref t, out BlockMask fm, out bool skipAir, out string ferr)) return TextCommandResult.Error(ferr);
+            if (!Coords.TryParse(t, 0, args.Caller.Pos, SpawnOffset(), out BlockPos pos, out string err)) return TextCommandResult.Error(err + " Usage: /vawe pasteat <file> <x> <y> <z> [rotation] [-a] [m:mask]");
+            int rot = 0;
+            if (t.Length > 3 && !int.TryParse(t[3], out rot)) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
+            return QueuePaste(args, (string)args[0], pos, ((rot % 360) + 360) % 360, null, fm, skipAir);
+        }
+
+        /// <summary>Takes "m:&lt;mask&gt;" and "-a" (skip air) out of the word list.</summary>
+        bool TakeFlags(ref string[] t, out BlockMask mask, out bool skipAir, out string error)
+        {
+            mask = null; skipAir = false; error = null;
+            var rest = new List<string>();
+            foreach (var w in t)
+            {
+                if (w.StartsWith("m:", StringComparison.OrdinalIgnoreCase) || w.StartsWith("mask:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var m = BlockMask.Parse(w[(w.IndexOf(':') + 1)..], out error);
+                    if (m == null) return false;
+                    mask = BlockMask.And(mask, m);
+                }
+                else if (w == "-a" || w.Equals("skipair", StringComparison.OrdinalIgnoreCase)) skipAir = true;
+                else rest.Add(w);
+            }
+            t = rest.ToArray();
+            return true;
+        }
+
+        TextCommandResult QueuePaste(TextCommandCallingArgs args, string file, BlockPos at, int rot, string where, BlockMask pmask = null, bool skipAir = false)
+        {
+            if (rot % 90 != 0) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
+            string path = ResolveSchematic(file, out string err);
+            if (path == null) return TextCommandResult.Error(err);
+            if (at.X < 0 || at.Z < 0 || at.X >= sapi.WorldManager.MapSizeX || at.Z >= sapi.WorldManager.MapSizeZ)
+                return TextCommandResult.Error($"{Show(at)} is outside the world. Use the coordinates shown on your screen (plain numbers), or ~ for relative to you.");
+
+            var job = new Job
+            {
+                Id = nextJobId++,
+                Kind = JobKind.Paste,
+                Mask = BlockMask.And(pmask, GlobalMask(args)),
+                SkipAir = skipAir,
+                Replay = $"pasteat {file} =={at.X} =={at.Y} =={at.Z} {rot}" + (skipAir ? " -a" : ""),
+                Label = Path.GetFileNameWithoutExtension(path) + (rot != 0 ? $" (rotated {rot})" : ""),
+                OwnerUid = args.Caller.Player?.PlayerUID,
+                Origin = at,
+            };
+            queue.Enqueue(job);
+
+            // Read + sort the schematic off the main thread, so even a 25 MB file does not stall the server
+            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+            Task.Run(() =>
+            {
+                try { PrepareSchematic(job, path, rot, mapX, mapY, mapZ); }
+                catch (Exception e) { job.LoadError = e.Message; sapi.Logger.Error("[vawe] " + e); }
+                sapi.Event.EnqueueMainThreadTask(() => OnPrepared(job), "vawe");
+            });
+
+            string w = where != null ? $" at {where}" : "";
+            return TextCommandResult.Success($"VAWE: reading {Path.GetFileName(path)}{w} ({Show(at)}). Job #{job.Id}" + (queue.Count > 1 || current != null ? $", {queue.Count - 1 + (current != null ? 1 : 0)} job(s) ahead." : "."));
+        }
+
+        string ResolveSchematic(string file, out string err)
+        {
+            err = null;
+            if (file.Contains("..") || Path.IsPathRooted(file)) { err = "Give just the file name from the WorldEdit folder."; return null; }
+            string root = WorldEditFolder();
+            string p = Path.Combine(root, file);
+            if (Mc.McReader.IsMinecraftFile(p) && File.Exists(p)) return p;
+            if (!p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!File.Exists(p + ".json"))
+                    foreach (var ext in Mc.McReader.Extensions)
+                        if (File.Exists(p + ext)) return p + ext;
+                p += ".json";
+            }
+            if (File.Exists(p)) return p;
+            // allow a unique file name match in subfolders
+            var hits = Directory.GetFiles(root, Path.GetFileName(p), SearchOption.AllDirectories);
+            if (hits.Length == 1) return hits[0];
+            err = hits.Length > 1 ? $"More than one {Path.GetFileName(p)} found, include the folder name." : $"No schematic called {file} in {root}. Try /vawe list";
+            return null;
+        }
+
+        void PrepareSchematic(Job job, string path, int rot, int mapX, int mapY, int mapZ)
+        {
+            string error = null;
+            BlockSchematic schem;
+            if (Mc.McReader.IsMinecraftFile(path)) schem = Mc.McImport.Convert(sapi, path, out job.McNote);
+            else schem = BlockSchematic.LoadFromFile(path, ref error);
+            if (schem == null) { job.LoadError = error ?? "could not read file"; return; }
+            if (rot != 0) schem.TransformWhilePacked(sapi.World, EnumOrigin.BottomCenter, rot, null);
+
+            job.Schem = schem;
+            job.Map = new Dictionary<int, Block>();
+            foreach (var kv in schem.BlockCodes)
+            {
+                Block b = sapi.World.GetBlock(kv.Value);
+                if (b == null)
+                {
+                    b = ReplacementFor(kv.Value);
+                    if (b == null) job.MissingCodes.Add(kv.Value.ToShortString());
+                    else job.Replaced.Add($"{kv.Value.ToShortString()} -> {b.Code.ToShortString()}");
+                }
+                job.Map[kv.Key] = b;
+            }
+
+            uint mask = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            var cells = new Dictionary<(int, int, int), Cell>();
+            int ox = job.Origin.X, oy = job.Origin.Y, oz = job.Origin.Z;
+            for (int i = 0; i < schem.Indices.Count; i++)
+            {
+                uint idx = schem.Indices[i];
+                int x = ox + (int)(idx & mask), y = oy + (int)((idx >> 20) & mask), z = oz + (int)((idx >> 10) & mask);
+                if (x < 0 || z < 0 || y < 0 || x >= mapX || y >= mapY || z >= mapZ) { job.CutOff++; continue; }
+                if (!job.Map.TryGetValue(schem.BlockIds[i], out var b) || b == null) continue;
+
+                var key = (x / CS, z / CS, y / CellHeight);
+                if (!cells.TryGetValue(key, out var cell))
+                {
+                    cell = NewCell(key.Item1, key.Item2, key.Item3, mapY);
+                    cell.Entries = new List<int>();
+                    cells[key] = cell;
+                }
+                cell.Entries.Add(i);
+            }
+
+            // Shrink each cell box to the schematic's footprint, so undo snapshots stay small
+            int maxX = ox + schem.SizeX, maxY = oy + schem.SizeY, maxZ = oz + schem.SizeZ;
+            foreach (var c in cells.Values)
+            {
+                c.MinX = Math.Max(c.MinX, ox); c.MinY = Math.Max(c.MinY, oy); c.MinZ = Math.Max(c.MinZ, oz);
+                c.MaxX = Math.Min(c.MaxX, maxX); c.MaxY = Math.Min(c.MaxY, maxY); c.MaxZ = Math.Min(c.MaxZ, maxZ);
+                job.Total += c.Entries.Count;
+            }
+            job.Cells = OrderCells(cells.Values);
+        }
+
+        List<(Block block, string[] tokens)> blockTokens;
+
+        /// <summary>A stand-in for a block code this game does not have: the config list first, then the closest name.</summary>
+        Block ReplacementFor(AssetLocation code)
+        {
+            string full = code.ToString();
+            foreach (var kv in cfg.MissingBlockReplacements)
+            {
+                string target = null;
+                if (kv.Key.EndsWith("*") && full.StartsWith(kv.Key[..^1])) target = kv.Value.Replace("*", full[(kv.Key.Length - 1)..]);
+                else if (kv.Key == full) target = kv.Value;
+                if (target == null) continue;
+                var b = sapi.World.GetBlock(new AssetLocation(target));
+                if (b != null) return b;
+            }
+            // Closest name: same block family (first part of the code), most parts in common, preferring the same mod
+            lock (this) blockTokens ??= sapi.World.Blocks.Where(b => b?.Code != null && b.BlockId != 0).Select(b => (b, b.Code.Path.Split('-'))).ToList();
+            var want = code.Path.Split('-');
+            Block best = null; double bestScore = 0;
+            foreach (var (b, toks) in blockTokens)
+            {
+                if (toks[0] != want[0]) continue;
+                double s = 1;
+                foreach (var w in want.Skip(1)) if (toks.Contains(w)) s += 2;
+                if (toks.Length == want.Length) s += 1;
+                if (b.Code.Domain == code.Domain) s += 0.5;
+                if (s > bestScore) { bestScore = s; best = b; }
+            }
+            return bestScore >= 3 ? best : null;
+        }
+
+        Cell NewCell(int cx, int cz, int slice, int mapY) => new Cell
+        {
+            CX = cx, CZ = cz, Slice = slice,
+            MinX = cx * CS, MaxX = cx * CS + CS,
+            MinZ = cz * CS, MaxZ = cz * CS + CS,
+            MinY = slice * CellHeight, MaxY = Math.Min(mapY, slice * CellHeight + CellHeight),
+        };
+
+        /// <summary>Column by column in a back-and-forth sweep, bottom to top inside each column.</summary>
+        List<Cell> OrderCells(IEnumerable<Cell> cells, bool forceColumns = false)
+        {
+            if (forceColumns || cfg.BuildOrder == "columns")
+                return cells.OrderBy(c => c.CX).ThenBy(c => (c.CX & 1) == 0 ? c.CZ : -c.CZ).ThenBy(c => c.Slice).ToList();
+            // "printer": one thin layer at a time, bottom to top, sweeping back and forth. Big builds are done in
+            // tiles of a few chunk columns, so the game does not have to load the whole footprint for every layer.
+            var list = cells as IList<Cell> ?? cells.ToList();
+            int t = Math.Max(1, cfg.PrinterTileColumns);
+            if (list.Count > 0)
+            {
+                int minCX = list.Min(c => c.CX), maxCX = list.Max(c => c.CX), minCZ = list.Min(c => c.CZ), maxCZ = list.Max(c => c.CZ);
+                if (maxCX - minCX >= t || maxCZ - minCZ >= t)
+                    return list.OrderBy(c => (c.CX - minCX) / t)
+                               .ThenBy(c => (((c.CX - minCX) / t) & 1) == 0 ? (c.CZ - minCZ) / t : -((c.CZ - minCZ) / t))
+                               .ThenBy(c => c.Slice)
+                               .ThenBy(c => (c.Slice & 1) == 0 ? c.CX : -c.CX)
+                               .ThenBy(c => ((c.CX + c.Slice) & 1) == 0 ? c.CZ : -c.CZ)
+                               .ToList();
+            }
+            return list.OrderBy(c => c.Slice)
+                        .ThenBy(c => (c.Slice & 1) == 0 ? c.CX : -c.CX)
+                        .ThenBy(c => ((c.CX + c.Slice) & 1) == 0 ? c.CZ : -c.CZ)
+                        .ToList();
+        }
+
+        void OnPrepared(Job job)
+        {
+            if (!queue.Contains(job) && current != job) return; // cancelled meanwhile
+            if (job.LoadError != null)
+            {
+                Tell(job, $"Job #{job.Id} failed to read the schematic: {job.LoadError}");
+                RemoveFromQueue(job);
+                return;
+            }
+            var s = job.Schem;
+            string msg = $"Job #{job.Id} {job.Label}: {s.SizeX}x{s.SizeY}x{s.SizeZ}, {job.Total:N0} blocks in {job.Cells.Count:N0} pieces, from {Show(job.Origin)} to {Show(job.Origin.AddCopy(s.SizeX - 1, s.SizeY - 1, s.SizeZ - 1))}.";
+            if (job.CutOff > 0) msg += $" Warning: {job.CutOff:N0} blocks are outside the world (world height is {sapi.WorldManager.MapSizeY}) and will be skipped.";
+            if (job.Replaced.Count > 0) msg += $" {job.Replaced.Count} block type(s) this game does not have were swapped for the closest match: {string.Join(", ", job.Replaced.Take(4))}" + (job.Replaced.Count > 4 ? ", ..." : "") + ".";
+            if (job.MissingCodes.Count > 0) msg += $" {job.MissingCodes.Count} unknown block type(s) skipped, e.g. {string.Join(", ", job.MissingCodes.Take(4))}.";
+            if (job.McNote != null) msg += " " + job.McNote;
+            if (s.Entities?.Count > 0) msg += $" {s.Entities.Count} creature(s)/entities in the file are not placed.";
+            Tell(job, msg);
+            job.Ready = true;
+        }
+
+        /// <summary>The /we selection, or two corners typed after the command.</summary>
+        bool GetArea(TextCommandCallingArgs args, string corners, out BlockPos a, out BlockPos b, out string err)
+        {
+            a = b = null; err = null;
+            if (!string.IsNullOrWhiteSpace(corners))
+            {
+                var t = corners.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (t.Length != 6) { err = "Give two corners: x y z x y z (or leave them out to use your /we selection)."; return false; }
+                var so = SpawnOffset();
+                return Coords.TryParse(t, 0, args.Caller.Pos, so, out a, out err) && Coords.TryParse(t, 3, args.Caller.Pos, so, out b, out err);
+            }
+            var ws = GetWorldEditMarks(args.Caller.Player?.PlayerUID ?? "console");
+            if (ws.min == null) { err = "Mark an area first with WorldEdit (/we mark, or the magic wand), or add two corners: x y z x y z."; return false; }
+            // WorldEdit's marked max is exclusive, like its own /we del
+            a = ws.min; b = ws.max.AddCopy(-1, -1, -1);
+            return true;
+        }
+
+        BlockPos SpawnOffset()
+        {
+            try { var sp = sapi.World.DefaultSpawnPosition; if (sp != null) return new BlockPos((int)sp.X, 0, (int)sp.Z); } catch { }
+            return new BlockPos(sapi.WorldManager.MapSizeX / 2, 0, sapi.WorldManager.MapSizeZ / 2);
+        }
+
+        TextCommandResult OnFill(TextCommandCallingArgs args, string patternText, string maskText, int cornersArg, int boxMode = 0, bool distr = false)
+        {
+            bool count = patternText == null;
+            BlockPattern pattern = null;
+            if (!count) { pattern = BlockPattern.Parse(sapi.World, patternText, out string perr); if (pattern == null) return TextCommandResult.Error(perr); }
+            BlockMask mask = null;
+            if (maskText != null) { mask = BlockMask.Parse(maskText, out string merr); if (mask == null) return TextCommandResult.Error(merr); }
+            string corners = args.Parsers[cornersArg].IsMissing ? null : (string)args[cornersArg];
+            if (corners != null)
+            {
+                var ct = corners.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (!TakeFlags(ref ct, out BlockMask cm, out _, out string cferr)) return TextCommandResult.Error(cferr);
+                mask = BlockMask.And(mask, cm);
+                corners = ct.Length > 0 ? string.Join(" ", ct) : null;
+            }
+            if (!count) mask = BlockMask.And(mask, GlobalMask(args));
+            if (!GetArea(args, corners, out BlockPos c1, out BlockPos c2, out string aerr)) return TextCommandResult.Error(aerr);
+            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+            int x1 = GameMath.Clamp(Math.Min(c1.X, c2.X), 0, mapX - 1), x2 = GameMath.Clamp(Math.Max(c1.X, c2.X), 0, mapX - 1);
+            int y1 = GameMath.Clamp(Math.Min(c1.Y, c2.Y), 0, mapY - 1), y2 = GameMath.Clamp(Math.Max(c1.Y, c2.Y), 0, mapY - 1);
+            int z1 = GameMath.Clamp(Math.Min(c1.Z, c2.Z), 0, mapZ - 1), z2 = GameMath.Clamp(Math.Max(c1.Z, c2.Z), 0, mapZ - 1);
+
+            var job = new Job
+            {
+                Id = nextJobId++,
+                Kind = count ? JobKind.Count : JobKind.Fill,
+                Pattern = pattern,
+                Mask = mask,
+                Label = distr ? "block list" : count ? $"count {mask.Text}" : boxMode > 0 ? $"{(boxMode == 2 ? "outline" : "walls")} of {pattern.Text}" : mask != null ? $"replace {mask.Text} with {pattern.Text}" : (pattern.Blocks.Count == 1 && pattern.Blocks[0].BlockId == 0 ? "clear" : "fill " + pattern.Text),
+                Distr = distr ? new Dictionary<int, long>() : null,
+                Shape = boxMode > 0 ? new Shape { Kind = ShapeKind.Box, X1 = x1, Y1 = y1, Z1 = z1, X2 = x2, Y2 = y2, Z2 = z2, Faces = boxMode == 2, Thickness = 1 } : null,
+                OwnerUid = args.Caller.Player?.PlayerUID,
+                Origin = new BlockPos(x1, y1, z1),
+            };
+            var cells = new List<Cell>();
+            for (int cx = x1 / CS; cx <= x2 / CS; cx++)
+                for (int cz = z1 / CS; cz <= z2 / CS; cz++)
+                    for (int s = y1 / CellHeight; s <= y2 / CellHeight; s++)
+                    {
+                        var c = NewCell(cx, cz, s, mapY);
+                        c.MinX = Math.Max(c.MinX, x1); c.MaxX = Math.Min(c.MaxX, x2 + 1);
+                        c.MinY = Math.Max(c.MinY, y1); c.MaxY = Math.Min(c.MaxY, y2 + 1);
+                        c.MinZ = Math.Max(c.MinZ, z1); c.MaxZ = Math.Min(c.MaxZ, z2 + 1);
+                        job.Total += c.Volume;
+                        cells.Add(c);
+                    }
+            string box = $"=={x1} =={y1} =={z1} =={x2} =={y2} =={z2}";
+            if (!count) job.Replay = boxMode > 0 ? $"{(boxMode == 2 ? "outline" : "walls")} {pattern.Text} {box}" + (mask != null ? " m:" + mask.Text : "")
+                                   : mask != null ? $"replace {mask.Text} {pattern.Text} {box}" : $"fill {pattern.Text} {box}";
+            job.Cells = OrderCells(cells, count);
+            job.Ready = true;
+            queue.Enqueue(job);
+            int ahead = queue.Count - 1 + (current != null ? 1 : 0);
+            return TextCommandResult.Success($"VAWE job #{job.Id}: {job.Label}, {x2 - x1 + 1}x{y2 - y1 + 1}x{z2 - z1 + 1} = {job.Total:N0} blocks, from {Show(new BlockPos(x1, y1, z1))} to {Show(new BlockPos(x2, y2, z2))}." + (ahead > 0 ? $" {ahead} job(s) ahead." : ""));
+        }
+
+        TextCommandResult OnShape(TextCommandCallingArgs args, ShapeKind kind, bool hollow)
+        {
+            string cmd = (kind == ShapeKind.Sphere ? "sphere" : kind == ShapeKind.Cylinder ? "cyl" : "pyramid");
+            if (hollow) cmd = "h" + cmd;
+            string usage = kind switch
+            {
+                ShapeKind.Cylinder => $"/vawe {cmd} <blocks> <radius> <height>" + (hollow ? " [thickness]" : "") + " [x y z]",
+                ShapeKind.Pyramid => $"/vawe {cmd} <blocks> <size>" + (hollow ? " [thickness]" : "") + " [x y z]",
+                _ => $"/vawe {cmd} <blocks> <radius>" + (hollow ? " [thickness]" : "") + " [x y z]",
+            };
+            var pattern = BlockPattern.Parse(sapi.World, (string)args[0], out string perr);
+            if (pattern == null) return TextCommandResult.Error(perr);
+            var t = args.Parsers[1].IsMissing ? new string[0] : ((string)args[1]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int half = 0;
+            if (t.Any(w => w.Equals("top", StringComparison.OrdinalIgnoreCase))) half = 1;
+            if (t.Any(w => w.Equals("bottom", StringComparison.OrdinalIgnoreCase))) half = -1;
+            t = t.Where(w => !w.Equals("top", StringComparison.OrdinalIgnoreCase) && !w.Equals("bottom", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (!TakeFlags(ref t, out BlockMask smask, out _, out string sferr)) return TextCommandResult.Error(sferr);
+
+            int need = kind == ShapeKind.Cylinder ? 2 : 1;
+            if (t.Length < need) return TextCommandResult.Error("Usage: " + usage);
+            var nums = new int[need];
+            for (int i = 0; i < need; i++)
+                if (!int.TryParse(t[i], out nums[i]) || nums[i] < 1) return TextCommandResult.Error($"'{t[i]}' should be a whole number of 1 or more. Usage: {usage}");
+            int rest = t.Length - need;
+            int thickness = hollow ? 1 : 0;
+            int at = need;
+            if (hollow && (rest == 1 || rest == 4))
+            {
+                if (!int.TryParse(t[at], out thickness) || thickness < 1) return TextCommandResult.Error($"Thickness '{t[at]}' should be a whole number of 1 or more.");
+                at++; rest--;
+            }
+            if (rest != 0 && rest != 3) return TextCommandResult.Error("Usage: " + usage);
+
+            BlockPos c;
+            if (rest == 3)
+            {
+                if (!Coords.TryParse(t, at, args.Caller.Pos, SpawnOffset(), out c, out string cerr)) return TextCommandResult.Error(cerr);
+            }
+            else
+            {
+                c = args.Caller.Pos?.AsBlockPos;
+                if (c == null) return TextCommandResult.Error("From the console, add the centre: x y z.");
+            }
+
+            int maxSize = sapi.WorldManager.MapSizeY * 4;
+            if (nums[0] > maxSize) return TextCommandResult.Error($"That is too big (max {maxSize}).");
+            var shape = new Shape { Kind = kind, CX = c.X, CY = c.Y, CZ = c.Z, Radius = nums[0], Height = kind == ShapeKind.Cylinder ? nums[1] : 0, Thickness = hollow ? thickness : 0, Half = kind == ShapeKind.Sphere ? half : 0 };
+            if (hollow && thickness >= (kind == ShapeKind.Pyramid ? nums[0] : nums[0] + 1)) shape.Thickness = 0;
+
+            shape.Bounds(out int bx1, out int by1, out int bz1, out int bx2, out int by2, out int bz2);
+            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+            int x1 = Math.Max(bx1, 0), x2 = Math.Min(bx2, mapX - 1);
+            int y1 = Math.Max(by1, 0), y2 = Math.Min(by2, mapY - 1);
+            int z1 = Math.Max(bz1, 0), z2 = Math.Min(bz2, mapZ - 1);
+            if (x1 > x2 || y1 > y2 || z1 > z2) return TextCommandResult.Error("That shape is completely outside the world.");
+            bool cut = y1 != by1 || y2 != by2 || x1 != bx1 || x2 != bx2 || z1 != bz1 || z2 != bz2;
+
+            var job = new Job
+            {
+                Id = nextJobId++,
+                Kind = JobKind.Fill,
+                Pattern = pattern,
+                Shape = shape,
+                Mask = BlockMask.And(smask, GlobalMask(args)),
+                Replay = $"{cmd} {pattern.Text} {string.Join(" ", nums)}" + (hollow ? $" {thickness}" : "") + $" =={c.X} =={c.Y} =={c.Z}" + (half > 0 ? " top" : half < 0 ? " bottom" : ""),
+                Label = shape.Describe() + " of " + pattern.Text,
+                OwnerUid = args.Caller.Player?.PlayerUID,
+                Origin = new BlockPos(x1, y1, z1),
+            };
+            var cells = new List<Cell>();
+            for (int cx = x1 / CS; cx <= x2 / CS; cx++)
+                for (int cz = z1 / CS; cz <= z2 / CS; cz++)
+                    for (int s = y1 / CellHeight; s <= y2 / CellHeight; s++)
+                    {
+                        var cell = NewCell(cx, cz, s, mapY);
+                        cell.MinX = Math.Max(cell.MinX, x1); cell.MaxX = Math.Min(cell.MaxX, x2 + 1);
+                        cell.MinY = Math.Max(cell.MinY, y1); cell.MaxY = Math.Min(cell.MaxY, y2 + 1);
+                        cell.MinZ = Math.Max(cell.MinZ, z1); cell.MaxZ = Math.Min(cell.MaxZ, z2 + 1);
+                        if (!shape.BoxMayContain(cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ)) continue;
+                        job.Total += cell.Volume;
+                        cells.Add(cell);
+                    }
+            job.Cells = OrderCells(cells, false);
+            job.Ready = true;
+            queue.Enqueue(job);
+            int ahead = queue.Count - 1 + (current != null ? 1 : 0);
+            return TextCommandResult.Success($"VAWE job #{job.Id}: {job.Label} centred at {Show(c)}, {cells.Count:N0} pieces to print." +
+                (cut ? " Part of it is outside the world (too high, too low or past the edge) and will be skipped." : "") +
+                (ahead > 0 ? $" {ahead} job(s) ahead." : ""));
+        }
+
+        readonly Dictionary<long, (int minY, int maxY)> pendingRelight = new Dictionary<long, (int minY, int maxY)>();
+        double relightDueMs;
+        string relightOwner;
+
+        Job QueuePendingRelight(string label)
+        {
+            var job = new Job { Id = nextJobId++, Kind = JobKind.Relight, Label = label, OwnerUid = relightOwner, Ready = true };
+            int mapY = sapi.WorldManager.MapSizeY;
+            var cells = new List<Cell>();
+            foreach (var kv in pendingRelight)
+            {
+                int cx = (int)(kv.Key >> 32), cz = (int)(uint)kv.Key;
+                var c = new Cell { CX = cx, CZ = cz, Slice = 0, MinX = cx * CS, MaxX = cx * CS + CS,
+                    MinY = Math.Max(0, kv.Value.minY), MaxY = Math.Min(mapY, kv.Value.maxY), MinZ = cz * CS, MaxZ = cz * CS + CS };
+                job.Total += c.Volume;
+                cells.Add(c);
+            }
+            pendingRelight.Clear();
+            job.Origin = new BlockPos(cells[0].MinX, cells[0].MinY, cells[0].MinZ);
+            job.Cells = OrderCells(cells, true);
+            queue.Enqueue(job);
+            return job;
+        }
+
+        TextCommandResult OnRelight(TextCommandCallingArgs args)
+        {
+            string corners = args.Parsers[0].IsMissing ? null : (string)args[0];
+            if (corners != null && corners.Trim().Equals("pending", StringComparison.OrdinalIgnoreCase))
+            {
+                if (pendingRelight.Count == 0) return TextCommandResult.Success("Nothing is waiting for lighting.");
+                var pj = QueuePendingRelight("lighting for everything built so far");
+                return TextCommandResult.Success($"VAWE job #{pj.Id}: relight {pj.Cells.Count:N0} chunk columns (queued after the current builds).");
+            }
+            if (!GetArea(args, corners, out BlockPos c1, out BlockPos c2, out string aerr)) return TextCommandResult.Error(aerr);
+            var job = MakeRelightJob(args.Caller.Player?.PlayerUID, c1, c2, "relight");
+            if (job == null) return TextCommandResult.Error("That area is outside the world.");
+            queue.Enqueue(job);
+            return TextCommandResult.Success($"VAWE job #{job.Id}: relight, {job.Cells.Count:N0} chunk columns.");
+        }
+
+        Job MakeRelightJob(string owner, BlockPos c1, BlockPos c2, string label)
+        {
+            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+            int x1 = GameMath.Clamp(Math.Min(c1.X, c2.X), 0, mapX - 1), x2 = GameMath.Clamp(Math.Max(c1.X, c2.X), 0, mapX - 1);
+            int y1 = GameMath.Clamp(Math.Min(c1.Y, c2.Y), 0, mapY - 1), y2 = GameMath.Clamp(Math.Max(c1.Y, c2.Y), 0, mapY - 1);
+            int z1 = GameMath.Clamp(Math.Min(c1.Z, c2.Z), 0, mapZ - 1), z2 = GameMath.Clamp(Math.Max(c1.Z, c2.Z), 0, mapZ - 1);
+            if (x1 > x2 || z1 > z2) return null;
+            var job = new Job { Id = nextJobId++, Kind = JobKind.Relight, Label = label, OwnerUid = owner, Origin = new BlockPos(x1, y1, z1), Ready = true };
+            var cells = new List<Cell>();
+            for (int cx = x1 / CS; cx <= x2 / CS; cx++)
+                for (int cz = z1 / CS; cz <= z2 / CS; cz++)
+                {
+                    var c = new Cell { CX = cx, CZ = cz, Slice = 0,
+                        MinX = Math.Max(cx * CS, x1), MaxX = Math.Min(cx * CS + CS, x2 + 1),
+                        MinY = y1, MaxY = Math.Min(mapY, y2 + 1),
+                        MinZ = Math.Max(cz * CS, z1), MaxZ = Math.Min(cz * CS + CS, z2 + 1) };
+                    job.Total += c.Volume;
+                    cells.Add(c);
+                }
+            job.Cells = OrderCells(cells, true);
+            return job;
+        }
+
+        TextCommandResult OnUndo(TextCommandCallingArgs args)
+        {
+            if (current != null || queue.Count > 0) return TextCommandResult.Error("A job is still running or queued. Wait for it, or /vawe cancel all first.");
+            var rec = undoRecords.LastOrDefault();
+            if (rec == null) return TextCommandResult.Error(cfg.UndoEnabled ? "Nothing to undo." : "Nothing to undo (undo is turned off in the config).");
+            var job = new Job
+            {
+                Id = nextJobId++,
+                Kind = JobKind.Undo,
+                Label = "undo of #" + rec.JobId + " " + rec.Label,
+                OwnerUid = args.Caller.Player?.PlayerUID,
+                Replays = rec,
+                Ready = true,
+            };
+            int mapY = sapi.WorldManager.MapSizeY;
+            // Reverse order, so overlapping snapshots end at the oldest state
+            for (int i = rec.Cells.Count - 1; i >= 0; i--)
+            {
+                var u = rec.Cells[i];
+                var c = new Cell { CX = u.CX, CZ = u.CZ, Slice = u.Slice, MinX = u.MinX, MinY = u.MinY, MinZ = u.MinZ, MaxX = u.MaxX, MaxY = u.MaxY, MaxZ = u.MaxZ, UndoFile = Path.Combine(rec.Dir, u.File) };
+                job.Total += c.Volume;
+                job.Cells.Add(c);
+            }
+            queue.Enqueue(job);
+            return TextCommandResult.Success($"VAWE: undoing job #{rec.JobId} ({rec.Label}), {rec.Cells.Count:N0} pieces" + (rec.Complete ? "." : " (it was cancelled part way)."));
+        }
+
+        TextCommandResult OnCancel(TextCommandCallingArgs args)
+        {
+            bool all = !args.Parsers[0].IsMissing && ((string)args[0]).Equals("all", StringComparison.OrdinalIgnoreCase);
+            int dropped = 0;
+            if (all) { dropped = queue.Count; queue.Clear(); }
+            if (current == null && dropped == 0)
+            {
+                if (queue.Count > 0) { var j = queue.Dequeue(); return TextCommandResult.Success($"Removed queued job #{j.Id} ({j.Label})."); }
+                return TextCommandResult.Success("Nothing is running.");
+            }
+            string msg = "";
+            if (current != null)
+            {
+                var j = current;
+                FinishJob(j, cancelled: true);
+                msg = $"Cancelled job #{j.Id} ({j.Label}) at {Percent(j)}%." + (j.Undo != null ? " /vawe undo puts back what was changed." : "");
+            }
+            if (dropped > 0) msg += $" Removed {dropped} queued job(s).";
+            return TextCommandResult.Success(msg.Trim());
+        }
+
+        string StatusText()
+        {
+            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Count} job(s) can be undone.";
+            string s = "";
+            if (current != null) s = ProgressLine(current) + (paused ? " (paused)" : "");
+            if (queue.Count > 0) s += $"\nQueued: " + string.Join(", ", queue.Select(j => $"#{j.Id} {j.Label}" + (j.Ready ? "" : " (reading)")));
+            if (loadFactor < 0.99) s += $"\nServer is busy: running at {(int)(loadFactor * 100)}% of the set speed.";
+            return s.Trim();
+        }
+
+        void RemoveFromQueue(Job job)
+        {
+            var rest = queue.Where(j => j != job).ToList();
+            queue.Clear();
+            foreach (var j in rest) queue.Enqueue(j);
+        }
+
+        // ------------------------------------------------------------------ WorldEdit marks (optional, by reflection)
+
+        (BlockPos start, BlockPos min, BlockPos max) GetWorldEditMarks(string uid)
+        {
+            try
+            {
+                var we = sapi.ModLoader.GetModSystem("Vintagestory.ServerMods.WorldEdit.WorldEdit");
+                if (we == null) return (null, null, null);
+                var ws = we.GetType().GetMethod("GetWorkSpace")?.Invoke(we, new object[] { uid });
+                if (ws == null) return (null, null, null);
+                var t = ws.GetType();
+                var start = t.GetProperty("StartMarker")?.GetValue(ws) as BlockPos;
+                var end = t.GetProperty("EndMarker")?.GetValue(ws) as BlockPos;
+                BlockPos min = null, max = null;
+                if (start != null && end != null)
+                {
+                    min = t.GetMethod("GetMarkedMinPos")?.Invoke(ws, null) as BlockPos;
+                    max = t.GetMethod("GetMarkedMaxPos")?.Invoke(ws, null) as BlockPos;
+                }
+                return (start, min, max);
+            }
+            catch (Exception e)
+            {
+                sapi.Logger.Warning("[vawe] Could not read WorldEdit marks: " + e.Message);
+                return (null, null, null);
+            }
+        }
+
+        // ------------------------------------------------------------------ work loop
+
+        double loadFactor = 1;
+
+        void OnTick(float dt)
+        {
+            if (cfg.ResumeAfterRestart && sapi.World.ElapsedMilliseconds - lastQueueSaveMs > 10000)
+            {
+                lastQueueSaveMs = sapi.World.ElapsedMilliseconds;
+                try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); }
+            }
+            if (Coords.MapSizeX == 0) { Coords.MapSizeX = sapi.WorldManager.MapSizeX; Coords.MapSizeZ = sapi.WorldManager.MapSizeZ; }
+            // Back off when the server is struggling (ticks arriving late), speed back up when it recovers
+            if (cfg.AdaptToServerLoad)
+            {
+                if (dt * 1000 > cfg.TickIntervalMs * 2.5) loadFactor = Math.Max(0.2, loadFactor * 0.7);
+                else loadFactor = Math.Min(1, loadFactor + 0.05);
+            }
+            else loadFactor = 1;
+
+            // Building comes first: if new building is queued while the lighting pass runs, put the lighting back on the waiting list
+            if (current != null && current.Kind == JobKind.Relight && current.Replay == null && queue.Any(j => j.Kind != JobKind.Relight))
+            {
+                for (int i = current.Next; i < current.Cells.Count; i++)
+                {
+                    var cl = current.Cells[i];
+                    pendingRelight[cl.ColumnKey] = pendingRelight.TryGetValue(cl.ColumnKey, out var r) ? (Math.Min(r.minY, cl.MinY), Math.Max(r.maxY, cl.MaxY)) : (cl.MinY, cl.MaxY);
+                }
+                Tell(current, "Lighting paused while the new building goes in; it carries on afterwards.");
+                current.Cells = null;
+                current = null;
+            }
+            if (current == null && queue.Count == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste && sapi.World.ElapsedMilliseconds >= relightDueMs)
+                QueuePendingRelight("lighting for everything just built");
+
+            if (current == null)
+            {
+                if (queue.Count == 0 || !queue.Peek().Ready) return;
+                current = queue.Dequeue();
+                StartJob(current);
+            }
+            if (paused) return;
+
+            var job = current;
+            double now = sapi.World.ElapsedMilliseconds;
+            var sw = Stopwatch.StartNew();
+            Prefetch(job);
+
+            double budget = Math.Max(1, cfg.MillisecondsPerTick * loadFactor);
+            int pieces = 0;
+            // Blocks-per-second cap: refill an allowance over time (only blocks really written count)
+            if (cfg.MaxBlocksPerSecond > 0)
+            {
+                blockAllowance = Math.Min(cfg.MaxBlocksPerSecond, blockAllowance + (now - lastAllowanceMs) / 1000.0 * cfg.MaxBlocksPerSecond);
+                lastAllowanceMs = now;
+            }
+            while (sw.ElapsedMilliseconds < budget && pieces < Math.Max(1, cfg.MaxPiecesPerTick))
+            {
+                // Relighting a column freezes the server for about a second, so space them out
+                if (job.Kind == JobKind.Relight && (pieces > 0 || now - lastRelightMs < 1000.0 * Math.Max(0.5, cfg.SecondsBetweenRelights))) break;
+                if (cfg.MaxBlocksPerSecond > 0 && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && blockAllowance <= 0) break;
+                if (job.Next >= job.Cells.Count) { FinishJob(job, cancelled: false); return; }
+                var cell = job.Cells[job.Next];
+
+                if (!ColumnReady(cell.CX, cell.CZ, cell.MinY / CS, now))
+                {
+                    if (job.WaitingSinceMs == 0) job.WaitingSinceMs = now;
+                    break;
+                }
+                job.WaitingSinceMs = 0;
+
+                blocksWritten = 0;
+                try { ProcessCell(job, cell); }
+                catch (Exception e) { sapi.Logger.Error($"[vawe] Job #{job.Id} piece at chunk {cell.CX},{cell.CZ} failed: {e}"); }
+                blockAllowance -= blocksWritten;
+                if (false) try { }
+                catch (Exception e) { sapi.Logger.Error($"[vawe] Job #{job.Id} piece at chunk {cell.CX},{cell.CZ} failed: {e}"); }
+                job.Next++;
+                pieces++;
+
+                if (job.ColumnCellsLeft.TryGetValue(cell.ColumnKey, out int left))
+                {
+                    if (left <= 1) { job.ColumnCellsLeft.Remove(cell.ColumnKey); columnRequested.Remove(cell.ColumnKey); columnLoaded.TryRemove(cell.ColumnKey, out _); }
+                    else job.ColumnCellsLeft[cell.ColumnKey] = left - 1;
+                }
+            }
+
+            if (now - job.LastMessageMs >= cfg.ProgressMessageSeconds * 1000)
+            {
+                job.LastMessageMs = now;
+                string extra = job.WaitingSinceMs > 0 && now - job.WaitingSinceMs > 5000 ? " (waiting for chunks to load)" : "";
+                Tell(job, ProgressLine(job) + extra);
+            }
+            if (cfg.SaveIntervalSeconds > 0 && now - job.LastSaveMs >= cfg.SaveIntervalSeconds * 1000)
+            {
+                job.LastSaveMs = now;
+                SaveWorld();
+            }
+        }
+
+        void StartJob(Job job)
+        {
+            double now = sapi.World.ElapsedMilliseconds;
+            job.Started = true;
+            if (job.ResumeAt > 0 && job.ResumeAt < job.Cells.Count)
+            {
+                job.Next = job.ResumeAt;
+                for (int i = 0; i < job.Next; i++) job.Done += job.Kind == JobKind.Paste ? job.Cells[i].Entries?.Count ?? 0 : job.Cells[i].Volume;
+            }
+            for (int i = job.Next; i < job.Cells.Count; i++) { var c = job.Cells[i]; job.ColumnCellsLeft[c.ColumnKey] = job.ColumnCellsLeft.TryGetValue(c.ColumnKey, out int n) ? n + 1 : 1; }
+            job.StartedMs = job.LastMessageMs = job.LastSaveMs = now;
+            if (cfg.UndoEnabled && job.Kind != JobKind.Undo && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && undoRoot != null)
+            {
+                job.Undo = new UndoRecord { JobId = job.Id, Label = job.Label, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Dir = Path.Combine(undoRoot, "job-" + job.Id) };
+                Directory.CreateDirectory(job.Undo.Dir);
+                WriteManifest(job.Undo);
+            }
+            Tell(job, $"Started job #{job.Id} {job.Label}: {job.Total:N0} blocks. /vawe status, /vawe pause, /vawe cancel.");
+        }
+
+        void Prefetch(Job job)
+        {
+            double now = sapi.World.ElapsedMilliseconds;
+            long last = long.MinValue;
+            int seen = 0;
+            var seenKeys = new HashSet<long>();
+            for (int i = job.Next; i < job.Cells.Count && seen <= cfg.LoadAheadColumns && i < job.Next + 20000; i++)
+            {
+                var c = job.Cells[i];
+                if (c.ColumnKey == last || !seenKeys.Add(c.ColumnKey)) continue;
+                last = c.ColumnKey;
+                seen++;
+                if (!columnLoaded.ContainsKey(c.ColumnKey)) RequestColumn(c.CX, c.CZ, now);
+            }
+        }
+
+        void RequestColumn(int cx, int cz, double now)
+        {
+            long key = ((long)cx << 32) | (uint)cz;
+            if (columnRequested.TryGetValue(key, out double t) && now - t < 30000) return;
+            columnRequested[key] = now;
+            sapi.WorldManager.LoadChunkColumnPriority(cx, cz, new ChunkLoadOptions { OnLoaded = () => columnLoaded[key] = true });
+        }
+
+        // Columns the game has told us are fully loaded (and generated). Writing into a column that is
+        // still being generated can be thrown away when generation finishes, so we wait for this.
+        readonly System.Collections.Concurrent.ConcurrentDictionary<long, bool> columnLoaded = new System.Collections.Concurrent.ConcurrentDictionary<long, bool>();
+
+        System.Reflection.PropertyInfo passProp;
+        bool passPropTried;
+
+        /// <summary>True when the game has finished generating this chunk column (all world generation passes done).</summary>
+        bool GenerationDone(int cx, int cz)
+        {
+            try
+            {
+                var mc = sapi.WorldManager.GetMapChunk(cx, cz);
+                if (mc == null) return false;
+                if (!passPropTried) { passPropTried = true; passProp = mc.GetType().GetProperty("CurrentIncompletePass"); }
+                if (passProp == null) return false;
+                return passProp.GetValue(mc)?.ToString() == "Done";
+            }
+            catch { return false; }
+        }
+
+        bool ColumnReady(int cx, int cz, int cy, double now)
+        {
+            long key = ((long)cx << 32) | (uint)cz;
+            bool here = sapi.WorldManager.GetChunk(cx, cy, cz) != null;
+            if (here && (columnLoaded.ContainsKey(key) || GenerationDone(cx, cz))) return true;
+            if (!here) columnLoaded.TryRemove(key, out _); // unloaded since: wait for a fresh load
+            RequestColumn(cx, cz, now);
+            // Safety net in case the game never calls back for a column that was already loaded:
+            // after 15 s, accept it if it is there and nothing is being generated.
+            if (here && columnRequested.TryGetValue(key, out double t) && now - t > 15000 && sapi.WorldManager.CurrentGeneratingChunkCount == 0)
+            {
+                columnLoaded[key] = true;
+                return true;
+            }
+            return false;
+        }
+
+        double blockAllowance, lastAllowanceMs, lastRelightMs;
+        long blocksWritten;
+
+        void ProcessCell(Job job, Cell cell)
+        {
+            if (job.Kind == JobKind.Count) { CountBox(job, cell); job.Done += cell.Volume; return; }
+            if (job.Kind == JobKind.Relight)
+            {
+                lastRelightMs = sapi.World.ElapsedMilliseconds;
+                // Relight without sending, then send each chunk of this column once (sending is what made it slow)
+                sapi.WorldManager.FullRelight(new BlockPos(cell.MinX, cell.MinY, cell.MinZ), new BlockPos(cell.MaxX - 1, cell.MaxY - 1, cell.MaxZ - 1), false);
+                for (int cy = cell.MinY / CS; cy <= (cell.MaxY - 1) / CS; cy++)
+                    sapi.WorldManager.BroadcastChunk(cell.CX, cy, cell.CZ, true);
+                job.Done += cell.Volume;
+                return;
+            }
+            if (job.Undo != null) Snapshot(job, cell);
+
+            var ba = sapi.World.GetBlockAccessorBulkUpdate(true, cfg.Relight);
+            var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
+
+            switch (job.Kind)
+            {
+                case JobKind.Paste:
+                    PlaceEntries(ba, job.Schem, job.Map, job.Origin, cell.Entries, blockEntities, job.Mask, job.SkipAir);
+                    job.Done += cell.Entries.Count;
+                    break;
+
+                case JobKind.Fill:
+                    FillBox(ba, cell, job.Pattern, job.Mask, job.Rand, job.Shape);
+                    job.Done += cell.Volume;
+                    break;
+
+                case JobKind.Undo:
+                    FillBox(ba, cell, AirPattern, null, null);
+                    if (cell.UndoFile != null && File.Exists(cell.UndoFile))
+                    {
+                        string err = null;
+                        var snap = BlockSchematic.LoadFromFile(cell.UndoFile, ref err);
+                        if (snap != null)
+                        {
+                            var map = new Dictionary<int, Block>();
+                            foreach (var kv in snap.BlockCodes) map[kv.Key] = sapi.World.GetBlock(kv.Value);
+                            PlaceEntries(ba, snap, map, new BlockPos(cell.MinX, cell.MinY, cell.MinZ), Enumerable.Range(0, snap.Indices.Count), blockEntities);
+                        }
+                        else sapi.Logger.Warning($"[vawe] Undo piece {cell.UndoFile} unreadable: {err}");
+                    }
+                    job.Done += cell.Volume;
+                    break;
+            }
+
+            ba.Commit();
+            ApplyBlockEntities(blockEntities);
+        }
+
+        void PlaceEntries(IBulkBlockAccessor ba, BlockSchematic schem, Dictionary<int, Block> map, BlockPos origin, IEnumerable<int> entries, List<(BlockPos, string, BlockSchematic)> bes, BlockMask pmask = null, bool skipAir = false)
+        {
+            uint mask = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            foreach (int i in entries)
+            {
+                if (!map.TryGetValue(schem.BlockIds[i], out Block b) || b == null) continue;
+                uint idx = schem.Indices[i];
+                var pos = new BlockPos(origin.X + (int)(idx & mask), origin.Y + (int)((idx >> 20) & mask), origin.Z + (int)((idx >> 10) & mask));
+                if (skipAir && b.BlockId == 0) continue;
+                if (pmask != null && !pmask.Matches(sapi.World.BlockAccessor, pos)) continue;
+                if (b.ForFluidsLayer)
+                {
+                    Put(ba, sapi.World.BlockAccessor, pos, -1, b.BlockId);
+                }
+                else
+                {
+                    Put(ba, sapi.World.BlockAccessor, pos, b.BlockId, b.BlockId == 0 ? 0 : -1); // air in the file also empties liquid
+                    if (schem.BlockEntities != null && schem.BlockEntities.TryGetValue(idx, out string data)) bes.Add((pos, data, schem));
+                }
+            }
+        }
+
+        void CountBox(Job job, Cell c)
+        {
+            var acc = sapi.World.BlockAccessor;
+            var pos = new BlockPos(0, 0, 0);
+            for (int x = c.MinX; x < c.MaxX; x++)
+                for (int y = c.MinY; y < c.MaxY; y++)
+                    for (int z = c.MinZ; z < c.MaxZ; z++)
+                    {
+                        pos.Set(x, y, z);
+                        var blk = acc.GetBlock(pos, BlockLayersAccess.Solid);
+                        if (job.Mask == null || job.Mask.Matches(acc, pos, blk))
+                        {
+                            job.Counted++;
+                            if (job.Distr != null) { int id = blk?.BlockId ?? 0; job.Distr[id] = job.Distr.TryGetValue(id, out long n) ? n + 1 : 1; }
+                        }
+                        if (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId > 0) job.CountedFluid++;
+                    }
+        }
+
+        bool loggedBoth;
+
+        /// <summary>Stage a change of the solid and/or liquid layer (-1 = leave that layer alone). The liquid layer is only touched when it really changes.</summary>
+        void Put(IBulkBlockAccessor ba, IBlockAccessor acc, BlockPos pos, int solid, int fluid)
+        {
+            bool fluidChange = fluid >= 0 && (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0) != fluid;
+            if (fluidChange) ba.SetBlock(fluid, pos, BlockLayersAccess.Fluid);
+            if (solid >= 0) ba.SetBlock(solid, pos);
+            blocksWritten++;
+            if (fluidChange && solid >= 0 && !loggedBoth && cfg.DebugLog)
+            {
+                loggedBoth = true;
+                if (ba.StagedBlocks.TryGetValue(pos, out var bu)) sapi.Logger.Notification($"[vawe] debug staged both layers at {pos}: solid {bu.NewSolidBlockId} fluid {bu.NewFluidBlockId} (wanted {solid}/{fluid})");
+            }
+        }
+
+        BlockPattern airPattern;
+        BlockPattern AirPattern => airPattern ??= BlockPattern.Parse(sapi.World, "air", out _);
+
+        void FillBox(IBulkBlockAccessor ba, Cell c, BlockPattern pattern, BlockMask mask, Random rnd, Shape shape = null)
+        {
+            var acc = sapi.World.BlockAccessor;
+            for (int x = c.MinX; x < c.MaxX; x++)
+                for (int y = c.MinY; y < c.MaxY; y++)
+                    for (int z = c.MinZ; z < c.MaxZ; z++)
+                    {
+                        if (shape != null && !shape.Contains(x, y, z)) continue;
+                        var pos = new BlockPos(x, y, z);
+                        if (mask != null && !mask.Matches(acc, pos)) continue;
+                        Block block = pattern.Pick(rnd);
+                        if (block.ForFluidsLayer) Put(ba, acc, pos, 0, block.BlockId);
+                        else Put(ba, acc, pos, block.BlockId, 0);
+                    }
+        }
+
+        void ApplyBlockEntities(List<(BlockPos pos, string data, BlockSchematic schem)> list)
+        {
+            foreach (var (pos, data, schem) in list)
+            {
+                try
+                {
+                    var be = sapi.World.BlockAccessor.GetBlockEntity(pos);
+                    if (be == null) continue;
+                    var tree = schem.DecodeBlockEntityData(data);
+                    tree.SetInt("posx", pos.X);
+                    tree.SetInt("posy", pos.Y);
+                    tree.SetInt("posz", pos.Z);
+                    be.FromTreeAttributes(tree, sapi.World);
+                    be.OnLoadCollectibleMappings(sapi.World, schem.BlockCodes, schem.ItemCodes, 0, true);
+                    be.Pos = pos.Copy();
+                    be.MarkDirty(true);
+                }
+                catch (Exception e)
+                {
+                    sapi.Logger.Warning($"[vawe] Block entity at {pos} not restored: {e.Message}");
+                }
+            }
+        }
+
+        /// <summary>Record the current blocks of a cell (solid + fluid layer + block entities) into a small schematic file.</summary>
+        void Snapshot(Job job, Cell cell)
+        {
+            var snap = new BlockSchematic { SizeX = cell.MaxX - cell.MinX, SizeY = cell.MaxY - cell.MinY, SizeZ = cell.MaxZ - cell.MinZ, GameVersion = GameVersion.ShortGameVersion };
+            snap.BlockCodes ??= new Dictionary<int, AssetLocation>();
+            snap.ItemCodes ??= new Dictionary<int, AssetLocation>();
+            snap.Indices ??= new List<uint>();
+            snap.BlockIds ??= new List<int>();
+            snap.BlockEntities ??= new Dictionary<uint, string>();
+            snap.DecorIndices ??= new List<uint>();
+            snap.DecorIds ??= new List<long>();
+            snap.Entities ??= new List<string>();
+
+            var acc = sapi.World.BlockAccessor;
+            var pos = new BlockPos(0, 0, 0);
+            for (int x = cell.MinX; x < cell.MaxX; x++)
+                for (int y = cell.MinY; y < cell.MaxY; y++)
+                    for (int z = cell.MinZ; z < cell.MaxZ; z++)
+                    {
+                        pos.Set(x, y, z);
+                        uint idx = (uint)((y - cell.MinY) << 20 | (z - cell.MinZ) << 10 | (x - cell.MinX));
+                        Block solid = acc.GetBlock(pos, BlockLayersAccess.Solid);
+                        if (solid != null && solid.BlockId != 0)
+                        {
+                            snap.Indices.Add(idx);
+                            snap.BlockIds.Add(solid.BlockId);
+                            snap.BlockCodes[solid.BlockId] = solid.Code;
+                            var be = acc.GetBlockEntity(pos);
+                            if (be != null)
+                            {
+                                be.OnStoreCollectibleMappings(snap.BlockCodes, snap.ItemCodes);
+                                snap.BlockEntities[idx] = snap.EncodeBlockEntityData(be);
+                            }
+                        }
+                        Block fluid = acc.GetBlock(pos, BlockLayersAccess.Fluid);
+                        if (fluid != null && fluid.BlockId != 0)
+                        {
+                            snap.Indices.Add(idx);
+                            snap.BlockIds.Add(fluid.BlockId);
+                            snap.BlockCodes[fluid.BlockId] = fluid.Code;
+                        }
+                    }
+
+            string file = $"c{job.Undo.Cells.Count:D6}.json";
+            job.Undo.Cells.Add(new UndoCell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, File = file });
+            string path = Path.Combine(job.Undo.Dir, file);
+            job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path, snap.ToJson())));
+            if (job.PendingWrites.Count > 64) job.PendingWrites.RemoveAll(t => t.IsCompleted);
+        }
+
+        void FinishJob(Job job, bool cancelled)
+        {
+            current = null;
+            paused = false;
+
+            if (job.Kind == JobKind.Paste && !cancelled && job.Schem?.DecorIndices?.Count > 0)
+            {
+                try { job.Schem.PlaceDecors(sapi.World.BlockAccessor, job.Origin); }
+                catch (Exception e) { sapi.Logger.Warning("[vawe] Decors not placed: " + e.Message); }
+            }
+
+            if (job.Undo != null)
+            {
+                try { Task.WaitAll(job.PendingWrites.ToArray(), 60000); } catch (Exception e) { sapi.Logger.Error("[vawe] Undo write failed: " + e); }
+                job.Undo.Complete = !cancelled;
+                if (job.Undo.Cells.Count > 0)
+                {
+                    WriteManifest(job.Undo);
+                    undoRecords.Add(job.Undo);
+                    PruneUndo();
+                }
+                else TryDeleteDir(job.Undo.Dir);
+            }
+
+            if (job.Kind == JobKind.Undo && !cancelled && job.Replays != null)
+            {
+                undoRecords.Remove(job.Replays);
+                TryDeleteDir(job.Replays.Dir);
+            }
+
+            // Lighting is done once, after all queued building is finished: remember which columns changed
+            if ((job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) && cfg.RelightAfterPaste && job.Cells != null && job.Done > 0)
+            {
+                foreach (var cl in job.Cells)
+                {
+                    long key = ((long)cl.CX << 32) | (uint)cl.CZ;
+                    if (pendingRelight.TryGetValue(key, out var r)) pendingRelight[key] = (Math.Min(r.minY, cl.MinY), Math.Max(r.maxY, cl.MaxY));
+                    else pendingRelight[key] = (cl.MinY, cl.MaxY);
+                }
+                relightOwner = job.OwnerUid;
+            }
+
+            job.Schem = null; job.Cells = null; job.Map = null; // let the memory go
+            double secs = (sapi.World.ElapsedMilliseconds - job.StartedMs) / 1000;
+            if (!cancelled && job.Kind == JobKind.Count && job.Distr != null) Tell(job, DistrText(job));
+            else if (!cancelled && job.Kind == JobKind.Count) Tell(job, $"Count #{job.Id}: {job.Counted:N0} blocks match '{job.Mask.Text}' ({job.CountedFluid:N0} liquid blocks) out of {job.Total:N0}.");
+            else if (!cancelled) Tell(job, $"Finished job #{job.Id} {job.Label}: {job.Done:N0} blocks in {Duration(secs)}." + (job.Undo != null ? " /vawe undo to take it back." : ""));
+            // Lighting waits until nothing new has been queued for a little while (see OnTick)
+            if (queue.Count == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste) relightDueMs = sapi.World.ElapsedMilliseconds + 10000;
+            else if (cfg.SaveWhenDone && queue.Count == 0) SaveWorld();
+        }
+
+        void PruneUndo()
+        {
+            while (undoRecords.Count > Math.Max(0, cfg.UndoJobsKept))
+            {
+                var old = undoRecords[0];
+                undoRecords.RemoveAt(0);
+                TryDeleteDir(old.Dir);
+            }
+        }
+
+        void WriteManifest(UndoRecord rec)
+        {
+            try { File.WriteAllText(Path.Combine(rec.Dir, "manifest.json"), JsonConvert.SerializeObject(rec)); }
+            catch (Exception e) { sapi.Logger.Error("[vawe] Could not write undo manifest: " + e.Message); }
+        }
+
+        void TryDeleteDir(string dir)
+        {
+            try { if (dir != null && Directory.Exists(dir) && dir.StartsWith(undoRoot)) Directory.Delete(dir, true); }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] Could not delete " + dir + ": " + e.Message); }
+        }
+
+        void SaveWorld()
+        {
+            try { sapi.InjectConsole("/autosavenow"); }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] Save request failed: " + e.Message); }
+        }
+
+        // ------------------------------------------------------------------ messages
+
+        static int Percent(Job j) => j.Total == 0 ? 100 : (int)(100 * j.Done / j.Total);
+
+        string ProgressLine(Job j)
+        {
+            if (!j.Started) return $"Job #{j.Id} {j.Label}: waiting";
+            double secs = (sapi.World.ElapsedMilliseconds - j.StartedMs) / 1000;
+            string eta = j.Done > 0 && j.Done < j.Total ? ", about " + Duration(secs * (j.Total - j.Done) / j.Done) + " left" : "";
+            return $"Job #{j.Id} {j.Label}: {Percent(j)}% ({j.Done:N0} of {j.Total:N0} blocks, piece {j.Next:N0} of {j.Cells?.Count ?? 0:N0}{eta})";
+        }
+
+        static string Duration(double s) => s < 60 ? $"{s:0}s" : s < 3600 ? $"{(int)(s / 60)}m {(int)(s % 60)}s" : $"{(int)(s / 3600)}h {(int)(s % 3600 / 60)}m";
+
+        string Show(BlockPos p)
+        {
+            // Same numbers the player sees on screen (relative to world spawn)
+            EntityPos sp = null;
+            try { sp = sapi.World.DefaultSpawnPosition; } catch { }
+            int dx = sp != null ? (int)sp.X : sapi.WorldManager.MapSizeX / 2;
+            int dz = sp != null ? (int)sp.Z : sapi.WorldManager.MapSizeZ / 2;
+            return $"{p.X - dx} {p.Y} {p.Z - dz}";
+        }
+
+        void Tell(Job job, string msg)
+        {
+            msg = "[VAWE] " + msg;
+            sapi.Logger.Notification(msg);
+            if (job.OwnerUid == null) return;
+            var pl = sapi.World.PlayerByUid(job.OwnerUid) as IServerPlayer;
+            if (pl?.ConnectionState == EnumClientState.Playing) pl.SendMessage(GlobalConstants.GeneralChatGroup, msg, EnumChatType.Notification);
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+

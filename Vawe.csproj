@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Vawe</AssemblyName>
+    <RootNamespace>Vawe</RootNamespace>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ModVersion>1.2.0</ModVersion>
+    <!-- Game install (read-only reference, never written to) -->
+    <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(APPDATA)\Vintagestory</VintageStoryPath>
+    <ModOutDir>$(MSBuildProjectDirectory)\bin\mod</ModOutDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the optional add-on in vawewand/ is its own project -->
+    <Compile Remove="vawewand/**" />
+    <None Remove="vawewand/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="VintagestoryAPI"><HintPath>$(VintageStoryPath)\VintagestoryAPI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(VintageStoryPath)\Lib\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <!-- After build: zip modinfo.json, dll, LICENSE, NOTICE and icon into bin\vawe_<version>.zip -->
+  <Target Name="PackageMod" AfterTargets="Build">
+    <RemoveDir Directories="$(ModOutDir)" />
+    <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)\modinfo.json;$(MSBuildProjectDirectory)\LICENSE;$(MSBuildProjectDirectory)\NOTICE;$(MSBuildProjectDirectory)\modicon.png" DestinationFolder="$(ModOutDir)" ContinueOnError="true" />
+    <ZipDirectory SourceDirectory="$(ModOutDir)" DestinationFile="$(MSBuildProjectDirectory)\bin\vawe_$(ModVersion).zip" Overwrite="true" />
+  </Target>
+</Project>
+

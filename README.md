@@ -1,0 +1,205 @@
+# VAWE - Vintage Async WorldEdit
+
+<!-- [IMAGE: logo / banner] -->
+
+> **A 3D printer for your Vintage Story.**
+
+VAWE pastes huge WorldEdit builds and clears, fills or replaces huge areas without freezing or crashing your server. It works a few chunk pieces per tick, bottom layer first, and slows down when the server is busy. Lighting is fixed once all the building is done, and unfinished work carries on after a restart.
+
+It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works alongside Vintage Story's built-in WorldEdit: VAWE reads your normal WorldEdit selection (or you type the corners).
+
+**Rule one: big builds must never crash your server.**
+
+- Game: Vintage Story 1.22.x (built and tested on 1.22.7)
+- Server side only. Players install nothing. Works in single player.
+- No other mods required.
+
+## Features
+
+- **Paste, pasteat, batch:** background pasting of VS WorldEdit `.json` builds, at your position or exact coordinates, or many pieces from one list file
+- **Fill, clear, replace** with % block mixes
+- **walls** and **outline** (alias `faces`) of a selection
+- **Shapes:** sphere, hsphere, cyl, hcyl, pyramid, hpyramid; spheres can be cut to the `top` or `bottom` half
+- **Masks:** `m:<mask>` on fills, shapes and pastes; terms `surface`, `exposed`, `>X` (on top of X), `<X` (under X), `existing`, combined with `&`; `/vawe gmask` sets a mask for all your edits; `pasteat -a` skips air
+- **Looking:** `count`, `distr` (block list for an area), `list`
+- **Scripts:** `/vawe run` plays a `.txt` file of VAWE commands
+- **Minecraft import:** `.schem`, `.schematic` and `.litematic`, with a mapping report and overridable block mapping
+- **Queue control:** status, pause, resume, cancel, speed, undo (saved to disk)
+- **Lighting after building:** one pass over everything touched, overlapping builds lit once, building jobs always take priority; `/vawe relight [area|pending]`
+- **Resume after restart:** the queue and waiting lighting are saved every 10 seconds and at shutdown
+- **Printer order:** big builds print in tiles, with chunks loaded 48 columns ahead
+
+Real numbers from testing: a 1.9-million-block solid paste took about 47 seconds; a radius-300 hollow sphere in never-loaded land took about 5 minutes (there the game's chunk generation is the limit).
+
+## Install
+
+1. Download `vawe_x.y.z.zip` from [Releases](https://github.com/Studio-0b10/VAWE/releases) or the [mod database](https://mods.vintagestory.at/vawe). Don't unzip it.
+2. Put it in the server's `Mods` folder (your own `Mods` folder for single player).
+3. Start the game and type `/vawe help`.
+
+## Commands
+
+Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivilege` (default `worldedit`). "The area" is your normal WorldEdit selection (`/we mark`, or the magic wand), or two corners `x y z x y z` typed at the end.
+
+### Building
+
+| Command | What it does |
+|---|---|
+| `/vawe paste <file> [rotation]` | Paste a schematic from the `WorldEdit` folder at your WorldEdit start mark (or where you stand). Rotation 0, 90, 180 or 270. |
+| `/vawe pasteat <file> <x> <y> <z> [rotation] [-a] [m:<mask>]` | Paste with the schematic's lowest corner at x y z. `-a` leaves the world alone where the file has air. |
+| `/vawe batch <listfile> [x y z]` | Paste several schematics from a list file. Each line: `<file> <dx> <dy> <dz> [rotation]`. |
+| `/vawe run <script> [x y z]` | Run a `.txt` of VAWE commands (one per line, `#` for comments). In the file, `~x ~y ~z` is relative to where you stand, or to the x y z you give. Everything is queued in order. |
+| `/vawe fill <blocks> [area] [m:<mask>]` | Fill the area. `<blocks>` is a block code or a mix like `70%rock-granite,30%cobblestone-granite`. |
+| `/vawe clear [area]` | Turn the area into air. |
+| `/vawe replace <mask> <blocks> [area]` | Change only blocks that match the mask. |
+| `/vawe walls <blocks> [area] [m:<mask>]` | The four walls around the area. |
+| `/vawe outline <blocks> [area] [m:<mask>]` | All six sides of the area: a hollow box. Alias `faces`. |
+| `/vawe sphere <blocks> <radius> [x y z] [top\|bottom] [m:<mask>]` | Solid sphere, centred on you or on x y z. `top`/`bottom` makes a half (a dome or a bowl). |
+| `/vawe hsphere <blocks> <radius> [thickness] [x y z] [top\|bottom] [m:<mask>]` | Hollow sphere. The shell is watertight. |
+| `/vawe cyl <blocks> <radius> <height> [x y z] [m:<mask>]` | Solid cylinder going up from x y z. |
+| `/vawe hcyl <blocks> <radius> <height> [thickness] [x y z] [m:<mask>]` | Hollow cylinder, open at both ends. |
+| `/vawe pyramid <blocks> <size> [x y z] [m:<mask>]` | Solid pyramid. |
+| `/vawe hpyramid <blocks> <size> [thickness] [x y z] [m:<mask>]` | Hollow pyramid. |
+
+### Looking
+
+| Command | What it does |
+|---|---|
+| `/vawe count <mask> [area]` | Count blocks that match the mask. |
+| `/vawe distr [area] [m:<mask>]` | List the blocks in the area, most common first. |
+| `/vawe list [filter]` | List schematic files in the `WorldEdit` folder. |
+
+### Control
+
+| Command | What it does |
+|---|---|
+| `/vawe status` | Progress of the running job and the queue. |
+| `/vawe pause`, `/vawe resume` | Pause and resume. |
+| `/vawe cancel [all]` | Stop the running job (and with `all`, the whole queue). What is done stays, and can be undone. |
+| `/vawe undo` | Put back what the last finished (or cancelled) job changed. |
+| `/vawe speed slow\|normal\|fast\|turbo\|<ms>` | How much of each tick VAWE may use (3, 8, 20 or 60 ms). |
+| `/vawe gmask <mask>\|off` | A mask for all your edits (fills, shapes, pastes) until you turn it off. |
+| `/vawe relight [area]` | Recalculate light in an area. |
+| `/vawe relight pending` | Start the lighting for everything built so far, now. |
+| `/vawe help` | Short help in game. |
+
+Jobs queue up, so you can type several in a row (or use `run`) and walk away.
+
+Jobs queue up, so you can type several in a row (or use `run`) and walk away.
+
+Coordinates:
+- `~n` is relative to you
+- a plain number is the on-screen coordinate (like `/tp`)
+- `=n` is absolute (small `=x`/`=z` values are read as on-screen)
+- `==n` is always raw absolute
+
+
+### Block mixes (patterns)
+
+`rock-granite` places only granite. `70%rock-granite,30%cobblestone-granite` places a random 70/30 mix. Entries without a percentage share what is left: `rock-granite,rock-andesite,rock-basalt` is a third each. `air` works in a mix too, e.g. `5%paperlantern-on,95%air`.
+
+### Masks
+
+A mask picks which existing blocks an edit may touch. Use it with `replace`, `count`, `m:<mask>` on shapes, fills and pastes, or for everything with `/vawe gmask`.
+
+| Mask | Matches |
+|---|---|
+| `rock-*` | any block whose code matches (`*` wildcards; several with commas = any of them) |
+| `!air`, `!rock-*` | anything except these |
+| `air` / `solid` (or `existing`) / `any` | empty space / any block / everything |
+| `surface` | a block with air right above it |
+| `exposed` | a block touching air on any side |
+| `>soil-*` | blocks sitting on soil (the block below matches) |
+| `<air` | blocks right under air (the block above matches) |
+| `rock-*&surface` | both must match |
+
+Examples: `/vawe fill glass-plain m:air` only fills the gaps. `/vawe replace surface&soil-* 80%soil-medium-normal,20%gravel-granite` changes only the top layer of soil.
+
+### Batch list format
+
+One piece per line: file, offset x y z, optional rotation.
+
+```
+citadel_a    0   0   0
+citadel_b   64   0   0
+citadel_c    0   0  64   90
+```
+
+## Files and folders
+
+All in the game's data folder.
+
+| Path | Use |
+|---|---|
+| `WorldEdit/` | Builds (`.json`, `.schem`, `.schematic`, `.litematic`), batch lists and `run` scripts (`.txt`) |
+| `ModConfig/vawe.json` | Settings |
+| `ModConfig/vawe-minecraft.json` | Minecraft block mapping overrides (written on first import) |
+| `VaweUndo/<world>/` | Undo snapshots, pruned to `UndoJobsKept` |
+| `VaweQueue/<world>.json` | Unfinished jobs and waiting lighting (deleted when empty) |
+| `VaweImport/<name>-mapping.txt` | What each Minecraft block became |
+
+## Settings (`ModConfig/vawe.json`)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `RequiredPrivilege` | `worldedit` | Privilege needed for /vawe |
+| `MillisecondsPerTick` | 8 | Time budget per tick (also set by `/vawe speed`) |
+| `AdaptToServerLoad` | true | Slow down automatically when ticks run late |
+| `BuildOrder` | `printer` | `printer` = thin layers bottom up (big builds in tiles). `columns` = one chunk column at a time |
+| `LayerHeight` | 4 | Blocks per layer piece (1-32) |
+| `MaxPiecesPerTick` | 8 | At most this many pieces per tick |
+| `TickIntervalMs` | 50 | How often the work loop runs |
+| `MaxBlocksPerSecond` | 200000 | Cap on blocks actually changed per second (0 = none) |
+| `LoadAheadColumns` | 48 | Chunk columns to load ahead of the build |
+| `PrinterTileColumns` | 6 | Tile size (in chunk columns) for printing big builds |
+| `ProgressMessageSeconds` | 5 | How often progress is shown in chat |
+| `UndoEnabled` | true | Save undo data |
+| `UndoJobsKept` | 3 | How many jobs can be undone |
+| `SaveIntervalSeconds` | 300 | Save the world this often during long jobs (0 = off) |
+| `SaveWhenDone` | true | Save the world when the queue is empty |
+| `Relight` | true | Let the game update light as blocks change |
+| `RelightAfterPaste` | true | Full lighting pass after all building is done |
+| `SecondsBetweenRelights` | 1 | Pause between relit chunk columns |
+| `ResumeAfterRestart` | true | Carry on unfinished jobs after a restart |
+| `MissingBlockReplacements` | a few | Swaps for block codes your game does not have (`*` at the end carries the rest over) |
+| `DebugLog` | false | Extra log lines for bug reports |
+
+`PrefetchColumns` is an old setting that no longer does anything.
+
+## Known limits
+
+- **Lighting hitches:** relighting one chunk column takes the game about 0.6 to 1.4 s. VAWE does one column at a time with a 1 s gap, so a huge build ends with a lighting phase that has short hitches. New building jobs go first.
+- **Fresh land** is limited by the game generating chunks, not by VAWE.
+- **Sizes:** Minecraft builds over 1024 blocks in any direction are refused; shapes can be at most 4 times the world height.
+- **After a restart:** a resumed job can only undo the part done after the restart; `count` and `distr` jobs aren't resumed; `~` jobs are saved with absolute coordinates.
+- **Schematics:** creatures in a schematic aren't spawned; blocks above the world height are skipped and counted.
+- **Missing block types** are swapped for the closest name match, or skipped, and listed in chat.
+- **Other mods' lighting patches** can crash the client relight thread during very fast mass edits. If that happens, lower `MaxBlocksPerSecond` and open an issue with your mod list.
+
+## Minecraft builds
+
+Only import builds you have the right to use, and keep the original creator's credit. VAWE ships no Minecraft content.
+
+## Roadmap
+
+Patterns everywhere, background stack and move, overlay and naturalize, admin limits with a job queue and log for big servers, import polish. Village, dungeon and temple generators will be a separate optional add-on (VAWEnilla Plus) so VAWE stays lean; its village layouts will be inspired by [minecraft-citygen](https://github.com/chengmarc/minecraft-citygen) by chengmarc (Apache-2.0).
+
+## Building from source
+
+Needs the .NET 10 SDK and a Vintage Story 1.22.x install.
+
+```
+dotnet build -c Release
+```
+
+The build reads the game's DLLs from `%APPDATA%\Vintagestory` (the default Windows install). If the game is somewhere else, pass `-p:VintageStoryPath="D:\Games\Vintagestory"`. The mod zip is written to `bin/vawe_<version>.zip`.
+
+## Credits
+
+Made by **Studio 0b10** with **Claude** (Anthropic's AI) as co-creator.
+Thanks to Anego Studios for Vintage Story and its WorldEdit, and to the WorldEdit and FastAsyncWorldEdit projects for the inspiration.
+Not affiliated with or endorsed by Anthropic or Anego Studios.
+
+## License
+
+Apache License 2.0, see `LICENSE` and `NOTICE`.

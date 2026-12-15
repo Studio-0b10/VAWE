@@ -1,0 +1,35 @@
+{
+	code: "therealwand",
+	class: "ItemMagicWand",
+	attributes: {
+		handbook: { exclude: true },
+		heldItemPitchFollow: 0.9
+	},
+	maxstacksize: 1,
+	shape: { base: "game:item/tool/axe/stone" },
+	textures: {
+		"material": { base: "game:block/wood/planks/oak1" },
+		"handle": { base: "game:block/wood/debarked/oak" }
+	},
+	creativeinventory: { "general": ["*"] },
+	materialDensity: 600,
+	heldTpHitAnimation: "axechop",
+	guiTransform: {
+		translation: { x: 0, y: 0, z: 0 },
+		rotation: { x: -89, y: 41, z: 33 },
+		origin: { x: 0.88, y: 0, z: 0.4 },
+		scale: 2.42
+	},
+	groundTransform: {
+		translation: { x: 0, y: 0, z: 0 },
+		rotation: { x: 0, y: 0, z: 0 },
+		origin: { x: 0.5, y: 0, z: 0.5 },
+		scale: 3.4
+	},
+	tpHandTransform: {
+		translation: { x: -0.45, y: 0.03, z: -0.66 },
+		rotation: { x: 90, y: 0, z: 0 },
+		origin: { x: 0.5, y: 0, z: 0.5 },
+		scale: 0.8
+	}
+}

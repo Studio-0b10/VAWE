@@ -1,0 +1,89 @@
+namespace Vawe
+{
+    /// <summary>Stored as ModConfig/vawe.json in the data folder.</summary>
+    public class VaweConfig
+    {
+        /// <summary>Privilege needed for every /vawe command.</summary>
+        public string RequiredPrivilege = "worldedit";
+
+        /// <summary>How many milliseconds of each server tick VAWE may use. Higher = faster but laggier. "/vawe speed" changes this.</summary>
+        public int MillisecondsPerTick = 8;
+
+        /// <summary>Slow down automatically when the server falls behind, so players do not feel lag.</summary>
+        public bool AdaptToServerLoad = true;
+
+        /// <summary>"printer" = thin layers from the bottom up across the whole build (default). "columns" = one chunk column at a time, bottom to top.</summary>
+        public string BuildOrder = "printer";
+
+        /// <summary>How many block layers one work piece covers (1-32). Smaller = smoother printing, a bit more overhead.</summary>
+        public int LayerHeight = 4;
+
+        /// <summary>At most this many work pieces (chunk-sized slices) per tick, even when there is time left.</summary>
+        public int MaxPiecesPerTick = 8;
+
+        /// <summary>How often the work loop runs, in milliseconds.</summary>
+        public int TickIntervalMs = 50;
+
+        /// <summary>Seconds between progress messages in chat.</summary>
+        public int ProgressMessageSeconds = 5;
+
+        /// <summary>Save what was replaced to disk, so "/vawe undo" can put it back.</summary>
+        public bool UndoEnabled = true;
+
+        /// <summary>How many finished jobs can be undone (older undo data is deleted).</summary>
+        public int UndoJobsKept = 3;
+
+        /// <summary>During long jobs, save the world every this many seconds (0 = only at the end).</summary>
+        public int SaveIntervalSeconds = 300;
+
+        /// <summary>Save the world when a job finishes or is cancelled.</summary>
+        public bool SaveWhenDone = true;
+
+        /// <summary>Recalculate light for changed chunks (turn off only if you relight yourself).</summary>
+        public bool Relight = true;
+
+        /// <summary>How many chunk columns ahead to ask the server to load.</summary>
+        public int PrefetchColumns = 3; // old setting, not used any more
+
+        /// <summary>How many chunk columns ahead of the build to ask the game to load (or generate).</summary>
+        public int LoadAheadColumns = 48;
+
+        /// <summary>"printer" order on a big build works in square tiles of this many chunk columns a side, each printed bottom to top,
+        /// so the game does not have to load the whole footprint again for every layer.</summary>
+        public int PrinterTileColumns = 6;
+
+        /// <summary>Remember unfinished jobs and waiting lighting work, and carry on after a server restart.</summary>
+        public bool ResumeAfterRestart = true;
+
+        /// <summary>When a schematic names a block this game does not have, use this one instead. Key = missing code (may use * at the end, the matching part is carried over), value = replacement. Blocks still missing after this get the closest name match in the game.</summary>
+        public System.Collections.Generic.Dictionary<string, string> MissingBlockReplacements = new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["game:lantern-up"] = "game:lantern-large-up",
+            ["game:lantern-down"] = "game:lantern-large-down",
+            ["game:water-still-0"] = "game:water-still-7",
+            ["game:rockpolishedslab-*"] = "game:polishedrockslab-*",
+            ["materialneeds:plaster-blue-plain"] = "materialneeds:plaster-cobalt-plain",
+            ["materialneeds:plaster-plain"] = "materialneeds:plaster-ashen-plain",
+            ["materialneeds:plaster-white-plain"] = "materialneeds:plaster-ashen-plain",
+        };
+
+        /// <summary>At most this many blocks actually changed per second (0 = no limit). Keeps the game's lighting (and lighting mods) from being flooded. Empty space inside a hollow shape does not count.</summary>
+        public int MaxBlocksPerSecond = 200000;
+
+        /// <summary>Recalculate light over everything pasted or filled, once the whole queue of building is finished (fixes dark or wrongly lit patches). Overlapping builds are relit only once.</summary>
+        public bool RelightAfterPaste = true;
+
+        /// <summary>Relighting one chunk column stalls the server for about a second; wait this long between columns.</summary>
+        public double SecondsBetweenRelights = 1;
+
+        /// <summary>Extra lines in the server log, for bug reports.</summary>
+        public bool DebugLog = false;
+    }
+}
+
+
+
+
+
+
+
