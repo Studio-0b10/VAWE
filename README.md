@@ -18,6 +18,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 
 - **Paste, pasteat, batch:** background pasting of VS WorldEdit `.json` builds, at your position or exact coordinates, or many pieces from one list file
 - **The whole build comes along:** support beams (and the game's beam support map that stops cave-ins), decor such as moss and cave art, chest and sign contents, water and lava, and armor stands, creatures and boats from the file. Turned and mirrored pastes keep beams, decor faces and armor stands lined up, and undo takes all of it back
+- **VS Siding panels that share a block:** `/vawe export` saves a build like `/we export` plus the VS Siding panels that sit inside fences, slabs, ladders and other blocks (VS Siding keeps those outside the block). VAWE pastes, turns, mirrors and undoes them with the rest. The file still opens with `/we import`, which just leaves those panels out
 - **Fill, clear, replace** with % block mixes
 - **walls** and **outline** (alias `faces`) of a selection
 - **Shapes:** sphere, hsphere, cyl, hcyl, pyramid, hpyramid; spheres can be cut to the `top` or `bottom` half
@@ -49,6 +50,7 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | Command | What it does |
 |---|---|
 | `/vawe paste <file> [rotation]` | Paste a schematic from the `WorldEdit` folder at your WorldEdit start mark (or where you stand). Rotation 0, 90, 180 or 270. |
+| `/vawe export <file> [x1 y1 z1 x2 y2 z2]` | Save your WorldEdit selection (or the box between two corners) to the WorldEdit folder, with support beams, decor, contents, armor stands and the VS Siding panels that share a block. |
 | `/vawe pasteat <file> <x> <y> <z> [rotation] [mirror:x\|z] [-a] [m:<mask>]` | Paste with the schematic's lowest corner at x y z. `mirror:x` or `mirror:z` mirrors the build first (then it is turned). `-a` leaves the world alone where the file has air. |
 | `/vawe batch <listfile> [x y z]` | Paste several schematics from a list file. Each line: `<file> <dx> <dy> <dz> [rotation]`. |
 | `/vawe run <script> [x y z]` | Run a `.txt` of VAWE commands (one per line, `#` for comments). In the file, `~x ~y ~z` is relative to where you stand, or to the x y z you give. Everything is queued in order. |
@@ -185,7 +187,7 @@ All in the game's data folder.
 - **Sizes:** Minecraft builds over 1024 blocks in any direction are refused; shapes can be at most 4 times the world height.
 - **After a restart:** a resumed job can only undo the part done after the restart; `count` and `distr` jobs aren't resumed; `~` jobs are saved with absolute coordinates.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.
-- **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block (its "guest walls") are kept outside the blocks and are not copied by any WorldEdit yet.
+- **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block only come along with `/vawe export` and a VAWE paste; `/we export`, `/we paste` and worldgen structures leave them out. Like VS Siding's own walls, a panel keeps its little offsets (step, gap) when turned; only the side it faces turns.
 - **Missing block types** are swapped for the closest name match, or skipped, and listed in chat.
 - **Other mods' lighting patches** can crash the client relight thread during very fast mass edits. If that happens, lower `MaxBlocksPerSecond` and open an issue with your mod list.
 

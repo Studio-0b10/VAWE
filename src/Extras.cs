@@ -268,6 +268,39 @@ namespace Vawe
             s.Pack(world, new BlockPos(0, 0, 0), true);
         }
 
+        /// <summary>
+        /// Where a relative position lands after TransformWhilePacked(BottomCenter, angle): the game turns every block
+        /// around the middle and then packs the result so the lowest (non-liquid) block corner is 0,0,0. Call before turning.
+        /// </summary>
+        public static System.Func<int, int, int, (int x, int y, int z)> RotationMap(IWorldAccessor world, BlockSchematic s, int angle)
+        {
+            uint m = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            int minX = int.MaxValue, minY = int.MaxValue, minZ = int.MaxValue;
+            var fluid = new Dictionary<int, bool?>();
+            for (int i = 0; i < s.Indices.Count; i++)
+            {
+                int id = s.BlockIds[i];
+                if (!fluid.TryGetValue(id, out var f))
+                    fluid[id] = f = s.BlockCodes.TryGetValue(id, out var code) ? world.GetBlock(code)?.ForFluidsLayer : null;
+                if (f != false) continue; // unknown blocks are dropped by the game, liquids are not counted
+                uint idx = s.Indices[i];
+                var p = s.GetRotatedPos(EnumOrigin.BottomCenter, angle, (int)(idx & m), (int)((idx >> 20) & m), (int)((idx >> 10) & m));
+                minX = Math.Min(minX, p.X); minY = Math.Min(minY, p.Y); minZ = Math.Min(minZ, p.Z);
+            }
+            if (minX == int.MaxValue) { minX = minY = minZ = 0; }
+            int sx = minX, sy = minY, sz = minZ;
+            return (x, y, z) => { var p = s.GetRotatedPos(EnumOrigin.BottomCenter, angle, x, y, z); return (p.X - sx, p.Y - sy, p.Z - sz); };
+        }
+
+        /// <summary>Largest x, y, z in the packed schematic (what Mirror flips around).</summary>
+        public static (int x, int y, int z) MaxIndex(BlockSchematic s)
+        {
+            uint m = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            int maxX = 0, maxY = 0, maxZ = 0;
+            foreach (uint idx in s.Indices) { maxX = Math.Max(maxX, (int)(idx & m)); maxY = Math.Max(maxY, (int)((idx >> 20) & m)); maxZ = Math.Max(maxZ, (int)((idx >> 10) & m)); }
+            return (maxX, maxY, maxZ);
+        }
+
         public static bool TryParseAxis(string s, out EnumAxis axis)
         {
             axis = EnumAxis.X;

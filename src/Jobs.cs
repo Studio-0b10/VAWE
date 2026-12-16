@@ -21,6 +21,8 @@ namespace Vawe
         public string UndoFile;
         // Paste: support beams anchored in this cell (world coordinates), put on the game's support map ahead of the blocks
         public List<(Vec3d start, Vec3d end)> Beams;
+        // Paste: VS Siding panels that share a block with another block, world coordinates
+        public List<SidingGuest> Guests;
 
         public long ColumnKey => ((long)CX << 32) | (uint)CZ;
         public long Volume => (long)(MaxX - MinX) * (MaxY - MinY) * (MaxZ - MinZ);

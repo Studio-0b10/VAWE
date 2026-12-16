@@ -185,6 +185,11 @@ namespace Vawe
                     .HandleWith(OnRun)
                 .EndSubCommand()
 
+                .BeginSubCommand("export")
+                    .WithDescription("Save your WorldEdit selection (or a box x y z x y z) to the WorldEdit folder like /we export, plus the VS Siding panels that share a block with something else. /we import still reads the file.")
+                    .WithArgs(p.Word("file"), p.OptionalAll("corners"))
+                    .HandleWith(OnExport)
+                .EndSubCommand()
                 .BeginSubCommand("pasteat")
                     .WithDescription("Paste a schematic with its lowest corner at x y z. Optional rotation 0/90/180/270.")
                     .WithArgs(p.Word("file"), p.All("x y z [rotation]"))
@@ -307,6 +312,7 @@ namespace Vawe
             "VAWE commands (the area is your /we selection, or add two corners x y z x y z):\n" +
             "/vawe paste <file> [rotation] - paste at your /we start mark, or where you stand\n" +
             "/vawe pasteat <file> <x y z> [rotation] [mirror:x|z] - also brings support beams, decor and armor stands\n" +
+            "/vawe export <file> [x y z x y z] - save your selection like /we export, plus VS Siding panels that share a block\n" +
             "/vawe batch <listfile> [x y z] - paste many pieces in a row (lines: file dx dy dz [rotation])\n" +
             "/vawe run <script> [x y z] - queue every VAWE command in a .txt (~x ~y ~z = from where you stand)\n" +
             "/vawe clear - make the area air\n" +
@@ -527,6 +533,32 @@ namespace Vawe
             return QueuePaste(args, file, at, rot, ws.start != null ? "your WorldEdit start mark" : "your feet");
         }
 
+        TextCommandResult OnExport(TextCommandCallingArgs args)
+        {
+            string name = (string)args[0];
+            if (string.IsNullOrWhiteSpace(name) || name.Contains("..") || Path.IsPathRooted(name)) return TextCommandResult.Error("Give a file name for the WorldEdit folder, e.g. /vawe export mytower");
+            if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) name += ".json";
+            string corners = args.Parsers[1].IsMissing ? null : (string)args[1];
+            if (!GetArea(args, corners, out BlockPos a, out BlockPos b, out string err)) return TextCommandResult.Error(err);
+            var start = new BlockPos(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z));
+            var end = new BlockPos(Math.Max(a.X, b.X) + 1, Math.Max(a.Y, b.Y) + 1, Math.Max(a.Z, b.Z) + 1);
+            if (end.X - start.X > 1024 || end.Y - start.Y > 1024 || end.Z - start.Z > 1024) return TextCommandResult.Error("The export format holds at most 1024 blocks in each direction.");
+
+            var sch = new VaweSchematic();
+            sch.AddArea(sapi.World, start, end);
+            if (!sch.Pack(sapi.World, start)) return TextCommandResult.Error("Could not pack the area (too big?).");
+            var guests = SidingGuests.In(sapi, start.X, start.Y, start.Z, end.X, end.Y, end.Z);
+            var off = sch.PackedOffset;
+            if (guests.Count > 0)
+                sch.VaweSidingGuests = guests.Select(g => new SidingGuest { X = g.X - start.X - off.X, Y = g.Y - start.Y - off.Y, Z = g.Z - start.Z - off.Z, Code = g.Code, Data = g.Data }).ToList();
+
+            string path = Path.Combine(WorldEditFolder(), name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, sch.ToJson());
+            int beams = VaweExtras.BeamsInSchematic(sch).Count;
+            return TextCommandResult.Success($"VAWE: saved {name}: {sch.SizeX}x{sch.SizeY}x{sch.SizeZ}, {sch.Indices.Count:N0} blocks, {sch.BlockEntities.Count} block entities ({beams} support beam(s)), {sch.DecorIndices.Count} decor, {sch.Entities.Count} creature(s)/armor stand(s)" + (guests.Count > 0 ? $", {guests.Count} VS Siding panel(s) sharing a block." : "."));
+        }
+
         TextCommandResult OnPasteAt(TextCommandCallingArgs args)
         {
             var t = ((string)args[1]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -627,10 +659,37 @@ namespace Vawe
             string error = null;
             BlockSchematic schem;
             if (Mc.McReader.IsMinecraftFile(path)) schem = Mc.McImport.Convert(sapi, path, out job.McNote);
-            else schem = BlockSchematic.LoadFromFile(path, ref error);
+            else
+            {
+                // read as a VAWE schematic, so the extras from /vawe export come along (plain WorldEdit files read the same)
+                try { schem = JsonConvert.DeserializeObject<VaweSchematic>(File.ReadAllText(path)); }
+                catch (Exception e) { schem = null; error = "Failed loading " + path + " : " + e.Message; }
+            }
             if (schem == null) { job.LoadError = error ?? "could not read file"; return; }
-            if (job.Mirror != null) VaweExtras.Mirror(sapi.World, schem, job.Mirror.Value);
-            if (rot != 0) schem.TransformWhilePacked(sapi.World, EnumOrigin.BottomCenter, rot, null);
+
+            // VS Siding panels sharing a block: turned and mirrored the same way as the blocks
+            var guests = (schem as VaweSchematic)?.VaweSidingGuests?.Where(g => g?.Code != null).Select(g => new SidingGuest { X = g.X, Y = g.Y, Z = g.Z, Code = g.Code, Data = g.Data }).ToList();
+            if (guests?.Count > 0 && !SidingGuests.Available(sapi)) { job.McNote = (job.McNote == null ? "" : job.McNote + " ") + $"{guests.Count} VS Siding panel(s) in the file are skipped (VS Siding is not installed)."; guests = null; }
+
+            if (job.Mirror != null)
+            {
+                var max = VaweExtras.MaxIndex(schem);
+                VaweExtras.Mirror(sapi.World, schem, job.Mirror.Value);
+                var off = schem.PackedOffset;
+                if (guests != null)
+                    foreach (var g in guests)
+                    {
+                        if (job.Mirror == EnumAxis.X) g.X = max.x - g.X; else if (job.Mirror == EnumAxis.Y) g.Y = max.y - g.Y; else g.Z = max.z - g.Z;
+                        g.X -= off.X; g.Y -= off.Y; g.Z -= off.Z;
+                    }
+            }
+            if (rot != 0)
+            {
+                var map = guests != null ? VaweExtras.RotationMap(sapi.World, schem, rot) : null;
+                if (guests != null) foreach (var g in guests) (g.X, g.Y, g.Z) = map(g.X, g.Y, g.Z);
+                schem.TransformWhilePacked(sapi.World, EnumOrigin.BottomCenter, rot, null);
+            }
+            if (guests != null) foreach (var g in guests) g.Code = SidingGuests.Transform(sapi.World, g.Code, job.Mirror, rot);
 
             job.Schem = schem;
             job.Map = new Dictionary<int, Block>();
@@ -673,6 +732,15 @@ namespace Vawe
                 if (!cells.TryGetValue((bx / CS, bz / CS, by / CellHeight), out var bc)) continue;
                 (bc.Beams ??= new List<(Vec3d, Vec3d)>()).Add((start.AddCopy(bx, by, bz), end.AddCopy(bx, by, bz)));
             }
+
+            // VS Siding panels, by the cell their host block is in
+            if (guests != null)
+                foreach (var g in guests)
+                {
+                    int gx = ox + g.X, gy = oy + g.Y, gz = oz + g.Z;
+                    if (!cells.TryGetValue((gx / CS, gz / CS, gy / CellHeight), out var gc)) continue;
+                    (gc.Guests ??= new List<SidingGuest>()).Add(new SidingGuest { X = gx, Y = gy, Z = gz, Code = g.Code, Data = g.Data });
+                }
 
             // Shrink each cell box to the schematic's footprint, so undo snapshots stay small
             int maxX = ox + schem.SizeX, maxY = oy + schem.SizeY, maxZ = oz + schem.SizeZ;
@@ -1368,7 +1436,15 @@ namespace Vawe
                 return;
             }
             if (job.Kind == JobKind.Liquids) { PlaceHeld(job, cell); return; }
-            if (job.Undo != null) Snapshot(job, cell);
+            // VS Siding panels sharing a block live outside the blocks: record them for undo, and take away the ones this
+            // piece overwrites before writing (otherwise VS Siding would drop them as items or turn them into walls)
+            var oldGuests = SidingGuests.Available(sapi) ? SidingGuests.In(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ) : new List<SidingGuest>();
+            if (job.Undo != null) Snapshot(job, cell, oldGuests);
+            if (oldGuests.Count > 0)
+            {
+                if (job.Kind == JobKind.Undo) SidingGuests.Clear(sapi, oldGuests);
+                else if (job.Kind == JobKind.Paste) SidingGuests.Clear(sapi, oldGuests.Where(g => PasteWrites(job, cell, g)).ToList());
+            }
 
             var ba = sapi.World.GetBlockAccessorBulkUpdate(true, cfg.Relight);
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
@@ -1420,6 +1496,37 @@ namespace Vawe
                 catch (Exception e) { sapi.Logger.Warning("[vawe] Undo decors not put back: " + e.Message); }
             }
             if (cfg.KeepBeamSupportMap) VaweExtras.RegisterBeams(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ);
+
+            // VS Siding panels: the file's ones after a paste, the old ones after an undo
+            if (job.Kind == JobKind.Paste && cell.Guests != null)
+                foreach (var g in cell.Guests)
+                    if (job.Mask == null || PasteWrites(job, cell, g)) SidingGuests.Put(sapi, new BlockPos(g.X, g.Y, g.Z), g.Code, g.Data);
+            if (job.Kind == JobKind.Undo && cell.UndoFile != null && File.Exists(cell.UndoFile + ".guests"))
+            {
+                try
+                {
+                    var back = JsonConvert.DeserializeObject<List<SidingGuest>>(File.ReadAllText(cell.UndoFile + ".guests"));
+                    foreach (var g in back ?? new List<SidingGuest>()) SidingGuests.Put(sapi, new BlockPos(g.X, g.Y, g.Z), g.Code, g.Data);
+                }
+                catch (Exception e) { sapi.Logger.Warning("[vawe] Undo siding panels not put back: " + e.Message); }
+            }
+        }
+
+        /// <summary>True when this paste piece writes a block where the guest wall is (file has a block there, not skipped).</summary>
+        bool PasteWrites(Job job, Cell cell, SidingGuest g)
+        {
+            uint mask = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            var pos = new BlockPos(g.X, g.Y, g.Z);
+            foreach (int i in cell.Entries)
+            {
+                uint idx = job.Schem.Indices[i];
+                if (job.Origin.X + (int)(idx & mask) != g.X || job.Origin.Y + (int)((idx >> 20) & mask) != g.Y || job.Origin.Z + (int)((idx >> 10) & mask) != g.Z) continue;
+                if (!job.Map.TryGetValue(job.Schem.BlockIds[i], out Block b) || b == null || b.ForFluidsLayer) continue;
+                if (job.SkipAir && b.BlockId == 0) continue;
+                if (job.Mask != null && !job.Mask.Matches(sapi.World.BlockAccessor, pos)) continue;
+                return true;
+            }
+            return false;
         }
 
         void PlaceEntries(IBulkBlockAccessor ba, BlockSchematic schem, Dictionary<int, Block> map, BlockPos origin, IEnumerable<int> entries, List<(BlockPos, string, BlockSchematic)> bes, BlockMask pmask = null, bool skipAir = false)
@@ -1563,7 +1670,7 @@ namespace Vawe
         }
 
         /// <summary>Record the current blocks of a cell (solid + fluid layer + block entities) into a small schematic file.</summary>
-        void Snapshot(Job job, Cell cell)
+        void Snapshot(Job job, Cell cell, List<SidingGuest> guests = null)
         {
             var snap = new BlockSchematic { SizeX = cell.MaxX - cell.MinX, SizeY = cell.MaxY - cell.MinY, SizeZ = cell.MaxZ - cell.MinZ, GameVersion = GameVersion.ShortGameVersion };
             snap.BlockCodes ??= new Dictionary<int, AssetLocation>();
@@ -1617,6 +1724,7 @@ namespace Vawe
             string file = $"c{job.Undo.Cells.Count:D6}.json";
             job.Undo.Cells.Add(new UndoCell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, File = file });
             string path = Path.Combine(job.Undo.Dir, file);
+            if (guests?.Count > 0) { var gj = JsonConvert.SerializeObject(guests); job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path + ".guests", gj))); }
             job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path, snap.ToJson())));
             if (job.PendingWrites.Count > 64) job.PendingWrites.RemoveAll(t => t.IsCompleted);
         }

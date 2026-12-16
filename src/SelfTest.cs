@@ -91,12 +91,14 @@ namespace Vawe
             var andesite = Marker;
 
             // clear the test lane, then the floor
-            for (int x = -2; x < 14; x++) for (int z = -2; z < 6 * 24; z++) for (int dy = -1; dy < 10; dy++)
+            for (int x = -2; x < 14; x++) for (int z = -2; z < 7 * 24; z++) for (int dy = -1; dy < 10; dy++)
             {
                 var p = tBase.AddCopy(x, dy, z);
                 ba.SetBlock(0, p);
                 ba.SetBlock(0, p, BlockLayersAccess.Fluid);
             }
+            // and armor stands left from an earlier run in the same world
+            foreach (var old in sapi.World.GetEntitiesInsideCuboid(tBase.AddCopy(-2, -1, -2), tBase.AddCopy(14, 10, 7 * 24), e => e.Code?.Path == "armorstand")) old.Die(EnumDespawnReason.Removed);
             for (int x = 0; x < 10; x++) for (int z = 0; z < 10; z++) ba.SetBlock(granite.BlockId, tBase.AddCopy(x, 0, z));
 
             // a support beam from (1,1,1) to the centre of the andesite marker at (5,3,3)
@@ -145,12 +147,13 @@ namespace Vawe
 
         void ExportSource()
         {
-            var sch = new BlockSchematic();
-            sch.AddArea(sapi.World, tBase, tBase.AddCopy(10, 6, 10));
-            sch.Pack(sapi.World, tBase);
-            File.WriteAllText(Path.Combine(WorldEditFolder(), TestFile + ".json"), sch.ToJson());
+            // export with /vawe export, so the VS Siding panels go in the file too
+            var res = Vawe($"export {TestFile} {At(tBase)} {At(tBase.AddCopy(9, 5, 9))}");
+            TLog("/vawe export: " + res?.StatusMessage);
+            string lerr = null;
+            var sch = BlockSchematic.LoadFromFile(Path.Combine(WorldEditFolder(), TestFile + ".json"), ref lerr) ?? throw new Exception("export not readable by the game's loader: " + lerr);
             tSrc = Measure(tBase, 10, 10, "source");
-            TLog($"source: beams {tSrc.Beams}, decors {tSrc.Decors}, sticks {tSrc.Sticks}, water {tSrc.Fluids}, armor stands {tSrc.Stands} ({lastDetail})");
+            TLog($"source: beams {tSrc.Beams}, decors {tSrc.Decors}, sticks {tSrc.Sticks}, water {tSrc.Fluids}, armor stands {tSrc.Stands}, siding guests {tSrc.Guests} ({lastDetail})");
             TLog($"exported: {sch.Indices.Count} blocks, {sch.BlockEntities.Count} block entities, {sch.DecorIndices.Count} decors, {sch.Entities.Count} entities");
             Case1();
         }
@@ -265,6 +268,7 @@ namespace Vawe
             var andesite = Marker.BlockId;
             int beamEndsOnMarker = 0, indexed = 0, decorOnAir = 0;
             var sigs = new List<string>();
+            guestDetail = "";
             for (int x = -1; x <= sx + 1; x++) for (int y = 0; y <= 7; y++) for (int z = -1; z <= sz + 1; z++)
             {
                 var p = at.AddCopy(x, y, z);
@@ -298,7 +302,7 @@ namespace Vawe
             m.Stands = sapi.World.GetEntitiesInsideCuboid(at.AddCopy(-1, 0, -1), at.AddCopy(sx + 2, 8, sz + 2), e => e.Code?.Path == "armorstand").Length;
             lastDetail = $"beam ends on marker {beamEndsOnMarker}/{m.Beams}, in support map {indexed}/{m.Beams}, decors facing air {decorOnAir}/{m.Decors}";
             m.DecorSig = string.Join(" ", sigs.OrderBy(q => q));
-            lastDetail += $", decor sides {m.DecorSig}";
+            lastDetail += $", decor sides {m.DecorSig}" + (m.Guests > 0 ? ", guests" + guestDetail : "");
             beamOk = beamEndsOnMarker == m.Beams; indexOk = indexed == m.Beams; decorOk = tSrc == null || m.DecorSig == tSrc.DecorSig;
             return m;
         }
