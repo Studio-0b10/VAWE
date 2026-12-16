@@ -268,12 +268,12 @@ namespace Vawe.Mc
             // Light blocks: DJK Compat glow blocks when that mod is there, else paper lanterns
             string glow = name switch
             {
-                "glowstone" => "djk45:glowblock-crystal-amber",
-                "shroomlight" => "djk45:glowblock-glowshroom",
-                "sea_lantern" => "djk45:glowblock-crystal-blue",
-                "ochre_froglight" or "pearlescent_froglight" or "verdant_froglight" => "djk45:glowblock-lanternglass",
-                "jack_o_lantern" or "magma_block" => "djk45:glowblock-emberrock",
-                "end_rod" or "beacon" => "djk45:glowblock-crystal-white",
+                "glowstone" => "djmb:glowblock-crystal-amber",
+                "shroomlight" => "djmb:glowblock-glowshroom",
+                "sea_lantern" => "djmb:glowblock-crystal-blue",
+                "ochre_froglight" or "pearlescent_froglight" or "verdant_froglight" => "djmb:glowblock-lanternglass",
+                "jack_o_lantern" or "magma_block" => "djmb:glowblock-emberrock",
+                "end_rod" or "beacon" => "djmb:glowblock-crystal-white",
                 _ => null,
             };
             if (glow != null) return Pick(p, "rule", glow, "paperlantern-on");
