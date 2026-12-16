@@ -49,6 +49,7 @@ namespace Vawe
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
             api.Event.GameWorldSave += RestoreFalling;
             api.Event.RegisterGameTickListener(OnTick, Math.Max(10, cfg.TickIntervalMs));
+            if (cfg.KeepBeamSupportMap) api.Event.ChunkColumnLoaded += (col, chunks) => VaweExtras.OnColumnLoaded(sapi, col, chunks);
         }
 
         void OnRunGame()
@@ -68,6 +69,7 @@ namespace Vawe
             }
             undoRecords.Sort((a, b) => a.JobId.CompareTo(b.JobId));
             if (cfg.ResumeAfterRestart) sapi.Event.RegisterCallback(_ => ResumeQueue(), 5000); else resumeChecked = true;
+            if (Environment.GetEnvironmentVariable("VAWE_SELFTEST") == "1") sapi.Event.RegisterCallback(_ => StartSelfTest(), 6000);
         }
 
         // ------------------------------------------------------------------ carry on after a restart
@@ -304,7 +306,7 @@ namespace Vawe
         string HelpText() =>
             "VAWE commands (the area is your /we selection, or add two corners x y z x y z):\n" +
             "/vawe paste <file> [rotation] - paste at your /we start mark, or where you stand\n" +
-            "/vawe pasteat <file> <x y z> [rotation]\n" +
+            "/vawe pasteat <file> <x y z> [rotation] [mirror:x|z] - also brings support beams, decor and armor stands\n" +
             "/vawe batch <listfile> [x y z] - paste many pieces in a row (lines: file dx dy dz [rotation])\n" +
             "/vawe run <script> [x y z] - queue every VAWE command in a .txt (~x ~y ~z = from where you stand)\n" +
             "/vawe clear - make the area air\n" +
@@ -529,10 +531,18 @@ namespace Vawe
         {
             var t = ((string)args[1]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (!TakeFlags(ref t, out BlockMask fm, out bool skipAir, out string ferr)) return TextCommandResult.Error(ferr);
-            if (!Coords.TryParse(t, 0, args.Caller.Pos, SpawnOffset(), out BlockPos pos, out string err)) return TextCommandResult.Error(err + " Usage: /vawe pasteat <file> <x> <y> <z> [rotation] [-a] [m:mask]");
+            EnumAxis? mirror = null;
+            var mw = t.FirstOrDefault(w => w.StartsWith("mirror:", StringComparison.OrdinalIgnoreCase));
+            if (mw != null)
+            {
+                if (!VaweExtras.TryParseAxis(mw[7..], out var ax)) return TextCommandResult.Error("mirror: takes x, y or z, e.g. mirror:x");
+                mirror = ax;
+                t = t.Where(w => w != mw).ToArray();
+            }
+            if (!Coords.TryParse(t, 0, args.Caller.Pos, SpawnOffset(), out BlockPos pos, out string err)) return TextCommandResult.Error(err + " Usage: /vawe pasteat <file> <x> <y> <z> [rotation] [mirror:x|z] [-a] [m:mask]");
             int rot = 0;
             if (t.Length > 3 && !int.TryParse(t[3], out rot)) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
-            return QueuePaste(args, (string)args[0], pos, ((rot % 360) + 360) % 360, null, fm, skipAir);
+            return QueuePaste(args, (string)args[0], pos, ((rot % 360) + 360) % 360, null, fm, skipAir, mirror);
         }
 
         /// <summary>Takes "m:&lt;mask&gt;" and "-a" (skip air) out of the word list.</summary>
@@ -555,7 +565,7 @@ namespace Vawe
             return true;
         }
 
-        TextCommandResult QueuePaste(TextCommandCallingArgs args, string file, BlockPos at, int rot, string where, BlockMask pmask = null, bool skipAir = false)
+        TextCommandResult QueuePaste(TextCommandCallingArgs args, string file, BlockPos at, int rot, string where, BlockMask pmask = null, bool skipAir = false, EnumAxis? mirror = null)
         {
             if (rot % 90 != 0) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
             string path = ResolveSchematic(file, out string err);
@@ -569,8 +579,9 @@ namespace Vawe
                 Kind = JobKind.Paste,
                 Mask = BlockMask.And(pmask, GlobalMask(args)),
                 SkipAir = skipAir,
-                Replay = $"pasteat {file} =={at.X} =={at.Y} =={at.Z} {rot}" + (skipAir ? " -a" : ""),
-                Label = Path.GetFileNameWithoutExtension(path) + (rot != 0 ? $" (rotated {rot})" : ""),
+                Replay = $"pasteat {file} =={at.X} =={at.Y} =={at.Z} {rot}" + (mirror != null ? $" mirror:{mirror.ToString().ToLowerInvariant()}" : "") + (skipAir ? " -a" : ""),
+                Label = Path.GetFileNameWithoutExtension(path) + (rot != 0 ? $" (rotated {rot})" : "") + (mirror != null ? $" (mirrored {mirror.ToString().ToLowerInvariant()})" : ""),
+                Mirror = mirror,
                 OwnerUid = args.Caller.Player?.PlayerUID,
                 Origin = at,
             };
@@ -618,6 +629,7 @@ namespace Vawe
             if (Mc.McReader.IsMinecraftFile(path)) schem = Mc.McImport.Convert(sapi, path, out job.McNote);
             else schem = BlockSchematic.LoadFromFile(path, ref error);
             if (schem == null) { job.LoadError = error ?? "could not read file"; return; }
+            if (job.Mirror != null) VaweExtras.Mirror(sapi.World, schem, job.Mirror.Value);
             if (rot != 0) schem.TransformWhilePacked(sapi.World, EnumOrigin.BottomCenter, rot, null);
 
             job.Schem = schem;
@@ -652,6 +664,14 @@ namespace Vawe
                     cells[key] = cell;
                 }
                 cell.Entries.Add(i);
+            }
+
+            // Support beams the file brings, by the cell their anchor block is in
+            foreach (var (bidx, start, end) in VaweExtras.BeamsInSchematic(schem))
+            {
+                int bx = ox + (int)(bidx & mask), by = oy + (int)((bidx >> 20) & mask), bz = oz + (int)((bidx >> 10) & mask);
+                if (!cells.TryGetValue((bx / CS, bz / CS, by / CellHeight), out var bc)) continue;
+                (bc.Beams ??= new List<(Vec3d, Vec3d)>()).Add((start.AddCopy(bx, by, bz), end.AddCopy(bx, by, bz)));
             }
 
             // Shrink each cell box to the schematic's footprint, so undo snapshots stay small
@@ -745,7 +765,7 @@ namespace Vawe
             if (job.Replaced.Count > 0) msg += $" {job.Replaced.Count} block type(s) this game does not have were swapped for the closest match: {string.Join(", ", job.Replaced.Take(4))}" + (job.Replaced.Count > 4 ? ", ..." : "") + ".";
             if (job.MissingCodes.Count > 0) msg += $" {job.MissingCodes.Count} unknown block type(s) skipped, e.g. {string.Join(", ", job.MissingCodes.Take(4))}.";
             if (job.McNote != null) msg += " " + job.McNote;
-            if (s.Entities?.Count > 0) msg += $" {s.Entities.Count} creature(s)/entities in the file are not placed.";
+            if (s.Entities?.Count > 0) msg += cfg.PasteEntities ? $" {s.Entities.Count} creature(s)/armor stand(s) in the file are placed when the paste is done." : $" {s.Entities.Count} creature(s)/entities in the file are not placed (PasteEntities is off in the config).";
             Tell(job, msg);
             job.Ready = true;
         }
@@ -1255,6 +1275,9 @@ namespace Vawe
                 for (int i = 0; i < job.Next; i++) job.Done += job.Kind == JobKind.Paste ? job.Cells[i].Entries?.Count ?? 0 : job.Cells[i].Volume;
             }
             for (int i = job.Next; i < job.Cells.Count; i++) { var c = job.Cells[i]; job.ColumnCellsLeft[c.ColumnKey] = job.ColumnCellsLeft.TryGetValue(c.ColumnKey, out int n) ? n + 1 : 1; }
+            // Beams in the file go on the support map before any block lands, so raw rock they hold up does not cave in mid-paste
+            if (cfg.KeepBeamSupportMap && job.Kind == JobKind.Paste)
+                for (int i = job.Next; i < job.Cells.Count; i++) VaweExtras.AddBeams(sapi, job.Cells[i].Beams);
             job.StartedMs = job.LastMessageMs = job.LastSaveMs = now;
             if (job.Kind == JobKind.Undo && job.Replays != null && heldCount > 0) foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) ForgetHeldOfJob(r.JobId);
             if (cfg.UndoEnabled && job.Kind != JobKind.Undo && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && job.Kind != JobKind.Liquids && undoRoot != null)
@@ -1349,6 +1372,12 @@ namespace Vawe
 
             var ba = sapi.World.GetBlockAccessorBulkUpdate(true, cfg.Relight);
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
+            BlockSchematic undoSnap = null;
+            if (cfg.KeepBeamSupportMap)
+            {
+                VaweExtras.UnregisterBeams(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ);
+                VaweExtras.AddBeams(sapi, cell.Beams); // the file's beams for this piece stay on the map while it is written
+            }
             placingJob = (cfg.LiquidsLast || cfg.GravityBlocksLast) && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) ? job : null;
             try {
             switch (job.Kind)
@@ -1371,6 +1400,7 @@ namespace Vawe
                         var snap = BlockSchematic.LoadFromFile(cell.UndoFile, ref err);
                         if (snap != null)
                         {
+                            undoSnap = snap;
                             var map = new Dictionary<int, Block>();
                             foreach (var kv in snap.BlockCodes) map[kv.Key] = sapi.World.GetBlock(kv.Value);
                             PlaceEntries(ba, snap, map, new BlockPos(cell.MinX, cell.MinY, cell.MinZ), Enumerable.Range(0, snap.Indices.Count), blockEntities);
@@ -1384,6 +1414,12 @@ namespace Vawe
 
             CommitStill(ba);
             ApplyBlockEntities(blockEntities);
+            if (undoSnap?.DecorIndices?.Count > 0)
+            {
+                try { undoSnap.PlaceDecors(sapi.World.BlockAccessor, new BlockPos(cell.MinX, cell.MinY, cell.MinZ)); }
+                catch (Exception e) { sapi.Logger.Warning("[vawe] Undo decors not put back: " + e.Message); }
+            }
+            if (cfg.KeepBeamSupportMap) VaweExtras.RegisterBeams(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ);
         }
 
         void PlaceEntries(IBulkBlockAccessor ba, BlockSchematic schem, Dictionary<int, Block> map, BlockPos origin, IEnumerable<int> entries, List<(BlockPos, string, BlockSchematic)> bes, BlockMask pmask = null, bool skipAir = false)
@@ -1559,6 +1595,15 @@ namespace Vawe
                                 be.OnStoreCollectibleMappings(snap.BlockCodes, snap.ItemCodes);
                                 snap.BlockEntities[idx] = snap.EncodeBlockEntityData(be);
                             }
+                            var decors = acc.GetSubDecors(pos);
+                            if (decors != null)
+                                foreach (var dk in decors)
+                                {
+                                    if (dk.Value == null || dk.Value.BlockId == 0) continue;
+                                    snap.DecorIndices.Add(idx);
+                                    snap.DecorIds.Add(((long)dk.Key << 24) + dk.Value.BlockId);
+                                    snap.BlockCodes[dk.Value.BlockId] = dk.Value.Code;
+                                }
                         }
                         Block fluid = acc.GetBlock(pos, BlockLayersAccess.Fluid);
                         if (fluid != null && fluid.BlockId != 0)
@@ -1581,6 +1626,10 @@ namespace Vawe
             current = null;
             paused = false;
 
+            // A cancelled paste: take the beams it never got to off the support map again
+            if (cancelled && job.Kind == JobKind.Paste && job.Started && job.Cells != null && cfg.KeepBeamSupportMap)
+                for (int i = job.Next; i < job.Cells.Count; i++) VaweExtras.RemoveBeams(sapi, job.Cells[i].Beams);
+
             // Cancelling the liquid pass drops the liquids still waiting (otherwise it would just start again)
             if (cancelled && job.Kind == JobKind.Liquids)
             {
@@ -1593,6 +1642,20 @@ namespace Vawe
             {
                 try { job.Schem.PlaceDecors(sapi.World.BlockAccessor, job.Origin); }
                 catch (Exception e) { sapi.Logger.Warning("[vawe] Decors not placed: " + e.Message); }
+            }
+
+            if (job.Kind == JobKind.Paste && !cancelled && cfg.PasteEntities && job.Schem?.Entities?.Count > 0)
+            {
+                var ids = VaweExtras.PlaceEntities(sapi, job.Schem, job.Origin);
+                if (job.Undo != null) job.Undo.Entities = ids;
+                if (ids.Count > 0) Tell(job, $"Placed {ids.Count} creature(s)/armor stand(s) from the file.");
+            }
+
+            if (job.Kind == JobKind.Undo && !cancelled && job.Replays != null)
+            {
+                int gone = 0;
+                foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) gone += VaweExtras.RemoveEntities(sapi, r.Entities);
+                if (gone > 0) Tell(job, $"Removed {gone} creature(s)/armor stand(s) that the paste had placed.");
             }
 
             if (job.Undo != null)

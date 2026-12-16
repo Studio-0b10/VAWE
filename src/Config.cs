@@ -90,6 +90,13 @@ namespace Vawe
 
         /// <summary>Extra lines in the server log, for bug reports.</summary>
         public bool DebugLog = false;
+
+        /// <summary>Place the creatures, armor stands and boats saved in a schematic when its paste finishes (undo removes them again).</summary>
+        public bool PasteEntities = true;
+
+        /// <summary>Keep the game's support beam map right: after VAWE pastes and undoes, and whenever a chunk loads
+        /// (that also fixes beams that came in with vanilla /we paste or worldgen structures). The map is what stops cave-ins.</summary>
+        public bool KeepBeamSupportMap = true;
     }
 }
 

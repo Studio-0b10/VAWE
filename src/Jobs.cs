@@ -19,6 +19,8 @@ namespace Vawe
         public List<int> Entries;
         // Undo: snapshot file for this cell
         public string UndoFile;
+        // Paste: support beams anchored in this cell (world coordinates), put on the game's support map ahead of the blocks
+        public List<(Vec3d start, Vec3d end)> Beams;
 
         public long ColumnKey => ((long)CX << 32) | (uint)CZ;
         public long Volume => (long)(MaxX - MinX) * (MaxY - MinY) * (MaxZ - MinZ);
@@ -56,6 +58,7 @@ namespace Vawe
         public BlockMask Mask;        // null = every block
         public Shape Shape;           // null = the whole box
         public string McNote;         // Minecraft import summary
+        public EnumAxis? Mirror;      // paste: mirror the file along this axis before turning it
         public Random Rand = new Random();
 
         // Undo data being recorded for this job
@@ -84,6 +87,7 @@ namespace Vawe
         public int Group;
         public string GroupLabel;
         public List<UndoCell> Cells = new List<UndoCell>();
+        public List<long> Entities;   // creatures/armor stands this paste spawned (older undo folders have none)
         [Newtonsoft.Json.JsonIgnore] public string Dir;
     }
 

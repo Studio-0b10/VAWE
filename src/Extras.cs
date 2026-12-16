@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Datastructures;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+using Vintagestory.API.Util;
+using Vintagestory.GameContent;
+
+namespace Vawe
+{
+    /// <summary>
+    /// The parts of a build that are not plain blocks: support beams (kept in the anchor block's data, plus a
+    /// per-chunk "support map" the game uses for cave-ins), creatures/armor stands, and mirroring.
+    /// </summary>
+    public static class VaweExtras
+    {
+        // ------------------------------------------------------------------ support beams
+
+        static ModSystemSupportBeamPlacer sbp;
+        static bool sbpTried;
+
+        static ModSystemSupportBeamPlacer Placer(ICoreServerAPI sapi)
+        {
+            if (!sbpTried) { sbpTried = true; try { sbp = sapi.ModLoader.GetModSystem<ModSystemSupportBeamPlacer>(); } catch { sbp = null; } }
+            return sbp;
+        }
+
+        /// <summary>Every block entity in the box (min inclusive, max exclusive) that holds support beams.</summary>
+        static IEnumerable<(BlockPos pos, PlacedBeam[] beams)> BeamsIn(ICoreServerAPI sapi, int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+        {
+            var list = new List<(BlockPos, PlacedBeam[])>();
+            for (int cx = minX >> 5; cx <= (maxX - 1) >> 5; cx++)
+                for (int cz = minZ >> 5; cz <= (maxZ - 1) >> 5; cz++)
+                    for (int cy = minY >> 5; cy <= (maxY - 1) >> 5; cy++)
+                    {
+                        var chunk = sapi.WorldManager.GetChunk(cx, cy, cz);
+                        if (chunk?.BlockEntities == null) continue;
+                        foreach (var be in chunk.BlockEntities.Values)
+                        {
+                            var p = be?.Pos;
+                            if (p == null || p.X < minX || p.X >= maxX || p.Y < minY || p.Y >= maxY || p.Z < minZ || p.Z >= maxZ) continue;
+                            var beams = be.GetBehavior<BEBehaviorSupportBeam>()?.Beams;
+                            if (beams != null && beams.Length > 0) list.Add((p.Copy(), beams));
+                        }
+                    }
+            return list;
+        }
+
+        /// <summary>Take the beams in this box off the support map (before VAWE overwrites the box).</summary>
+        public static void UnregisterBeams(ICoreServerAPI sapi, int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+        {
+            var placer = Placer(sapi);
+            if (placer == null) return;
+            try
+            {
+                foreach (var (pos, beams) in BeamsIn(sapi, minX, minY, minZ, maxX, maxY, maxZ))
+                    foreach (var b in beams) placer.OnBeamRemoved(b.Start.ToVec3d().Add(pos), b.End.ToVec3d().Add(pos));
+            }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] support map update failed: " + e.Message); }
+        }
+
+        /// <summary>Put every beam in this box on the support map (after a paste, an undo, a chunk load). Safe to repeat.</summary>
+        public static int RegisterBeams(ICoreServerAPI sapi, int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
+        {
+            var placer = Placer(sapi);
+            if (placer == null) return 0;
+            int n = 0;
+            try
+            {
+                foreach (var (pos, beams) in BeamsIn(sapi, minX, minY, minZ, maxX, maxY, maxZ))
+                    foreach (var b in beams) { placer.OnBeamAdded(b.Start.ToVec3d().Add(pos), b.End.ToVec3d().Add(pos)); n++; }
+            }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] support map update failed: " + e.Message); }
+            return n;
+        }
+
+        /// <summary>The support beams stored in a (turned/mirrored) schematic: block entity index, start and end relative to that block.</summary>
+        public static List<(uint idx, Vec3d start, Vec3d end)> BeamsInSchematic(BlockSchematic s)
+        {
+            var list = new List<(uint, Vec3d, Vec3d)>();
+            if (s?.BlockEntities == null) return list;
+            foreach (var kv in s.BlockEntities)
+            {
+                // only decode block entities that can hold beams (the attribute name is in the encoded data)
+                if (kv.Value == null || kv.Value.Length < 8) continue;
+                try
+                {
+                    var bytes = s.DecodeBlockEntityData(kv.Value).GetBytes("beams");
+                    if (bytes == null) continue;
+                    var beams = SerializerUtil.Deserialize<PlacedBeam[]>(bytes);
+                    if (beams == null) continue;
+                    foreach (var b in beams) list.Add((kv.Key, b.Start.ToVec3d(), b.End.ToVec3d()));
+                }
+                catch { /* not readable: the beam itself still comes with the block entity */ }
+            }
+            return list;
+        }
+
+        public static void AddBeams(ICoreServerAPI sapi, List<(Vec3d start, Vec3d end)> beams)
+        {
+            var placer = Placer(sapi);
+            if (placer == null || beams == null) return;
+            try { foreach (var (s, e) in beams) placer.OnBeamAdded(s, e); }
+            catch (Exception ex) { sapi.Logger.Warning("[vawe] support map update failed: " + ex.Message); }
+        }
+
+        public static void RemoveBeams(ICoreServerAPI sapi, List<(Vec3d start, Vec3d end)> beams)
+        {
+            var placer = Placer(sapi);
+            if (placer == null || beams == null) return;
+            try { foreach (var (s, e) in beams) placer.OnBeamRemoved(s, e); }
+            catch (Exception ex) { sapi.Logger.Warning("[vawe] support map update failed: " + ex.Message); }
+        }
+
+        /// <summary>A chunk column was loaded: make sure its beams are on the support map. Fixes beams that came in
+        /// with vanilla /we paste or a worldgen structure, which only copy the beam itself.</summary>
+        public static void OnColumnLoaded(ICoreServerAPI sapi, Vec2i col, IWorldChunk[] chunks)
+        {
+            var placer = Placer(sapi);
+            if (placer == null || chunks == null) return;
+            try
+            {
+                foreach (var chunk in chunks)
+                {
+                    if (chunk?.BlockEntities == null || chunk.BlockEntities.Count == 0) continue;
+                    foreach (var be in chunk.BlockEntities.Values)
+                    {
+                        var beams = be?.GetBehavior<BEBehaviorSupportBeam>()?.Beams;
+                        if (beams == null || be.Pos == null) continue;
+                        foreach (var b in beams) placer.OnBeamAdded(b.Start.ToVec3d().Add(be.Pos), b.End.ToVec3d().Add(be.Pos));
+                    }
+                }
+            }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] support map check on load failed: " + e.Message); }
+        }
+
+        // ------------------------------------------------------------------ creatures, armor stands, boats
+
+        /// <summary>Spawn the schematic's entities (already turned/mirrored with it) at origin. Returns their ids, for undo.</summary>
+        public static List<long> PlaceEntities(ICoreServerAPI sapi, BlockSchematic schem, BlockPos origin)
+        {
+            var ids = new List<long>();
+            if (schem?.Entities == null) return ids;
+            int seed = sapi.World.Rand.Next();
+            foreach (var data in schem.Entities)
+            {
+                string cls = "?";
+                try
+                {
+                    using var ms = new MemoryStream(Ascii85.Decode(data));
+                    var reader = new BinaryReader(ms);
+                    cls = reader.ReadString();
+                    var e = sapi.World.ClassRegistry.CreateEntity(cls);
+                    e.FromBytes(reader, false, ((IServerWorldAccessor)sapi.World).RemappedEntities);
+                    e.DidImportOrExport(origin);
+                    if (sapi.World.GetEntityType(e.Code) == null) { sapi.Logger.Warning($"[vawe] entity {e.Code} is not in this game, skipped"); continue; }
+                    sapi.World.SpawnEntity(e);
+                    e.OnLoadCollectibleMappings(sapi.World, schem.BlockCodes, schem.ItemCodes, seed, true);
+                    ids.Add(e.EntityId);
+                }
+                catch (Exception ex) { sapi.Logger.Warning($"[vawe] entity ({cls}) not placed: {ex.Message}"); }
+            }
+            return ids;
+        }
+
+        public static int RemoveEntities(ICoreServerAPI sapi, IEnumerable<long> ids)
+        {
+            int n = 0;
+            if (ids == null) return 0;
+            foreach (var id in ids)
+            {
+                var e = sapi.World.GetEntityById(id);
+                if (e == null || !e.Alive) continue;
+                e.Die(EnumDespawnReason.Removed);
+                n++;
+            }
+            return n;
+        }
+
+        // ------------------------------------------------------------------ mirror
+
+        /// <summary>
+        /// Mirror a packed schematic along x, y or z: blocks (with their mirrored variants), liquids, decor (faces
+        /// turned), block entities (beams, chiseled blocks and other turnable ones get told) and entities.
+        /// The game's own TransformWhilePacked skips mirroring when the turn is 0, and turnable block entities
+        /// often ignore the mirror when there is also a turn, so VAWE mirrors first, then turns.
+        /// </summary>
+        public static void Mirror(IWorldAccessor world, BlockSchematic s, EnumAxis axis)
+        {
+            uint m = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            int maxX = 0, maxY = 0, maxZ = 0;
+            foreach (uint idx in s.Indices) { maxX = Math.Max(maxX, (int)(idx & m)); maxY = Math.Max(maxY, (int)((idx >> 20) & m)); maxZ = Math.Max(maxZ, (int)((idx >> 10) & m)); }
+            BlockPos Flip(uint idx)
+            {
+                int x = (int)(idx & m), y = (int)((idx >> 20) & m), z = (int)((idx >> 10) & m);
+                if (axis == EnumAxis.X) x = maxX - x; else if (axis == EnumAxis.Y) y = maxY - y; else z = maxZ - z;
+                return new BlockPos(x, y, z);
+            }
+            Block FlipBlock(Block b)
+            {
+                var code = axis == EnumAxis.Y ? b.GetVerticallyFlippedBlockCode() : b.GetHorizontallyFlippedBlockCode(axis);
+                return (code == null ? null : world.GetBlock(code)) ?? b;
+            }
+
+            s.BlocksUnpacked.Clear(); s.FluidsLayerUnpacked.Clear(); s.BlockEntitiesUnpacked.Clear(); s.DecorsUnpacked.Clear(); s.EntitiesUnpacked.Clear();
+            for (int i = 0; i < s.Indices.Count; i++)
+            {
+                if (!s.BlockCodes.TryGetValue(s.BlockIds[i], out var code)) continue;
+                var b = world.GetBlock(code);
+                if (b == null) continue;
+                b = FlipBlock(b);
+                var p = Flip(s.Indices[i]);
+                if (b.ForFluidsLayer) s.FluidsLayerUnpacked[p] = b.BlockId; else s.BlocksUnpacked[p] = b.BlockId;
+            }
+            for (int j = 0; j < s.DecorIndices.Count; j++)
+            {
+                long v = s.DecorIds[j];
+                int faceAndSub = (int)(v >> 24);
+                if (!s.BlockCodes.TryGetValue((int)(v & 0xFFFFFF), out var code)) continue;
+                var b = world.GetBlock(code);
+                if (b == null) continue;
+                b = FlipBlock(b);
+                var face = BlockFacing.ALLFACES[faceAndSub % 6];
+                if (face.Axis == axis) face = face.Opposite;
+                var p = Flip(s.DecorIndices[j]);
+                if (!s.DecorsUnpacked.TryGetValue(p, out var d)) s.DecorsUnpacked[p] = d = new Dictionary<int, Block>();
+                d[faceAndSub / 6 * 6 + face.Index] = b;
+            }
+            using (var ms = new FastMemoryStream())
+                foreach (var kv in s.BlockEntities)
+                {
+                    var p = Flip(kv.Key);
+                    string data = kv.Value;
+                    if (s.BlocksUnpacked.TryGetValue(p, out int bid))
+                    {
+                        var block = world.GetBlock(bid);
+                        if (block?.EntityClass != null)
+                        {
+                            var tree = s.DecodeBlockEntityData(data);
+                            var be = world.ClassRegistry.CreateBlockEntity(block.EntityClass);
+                            if (be is IRotatable rot)
+                            {
+                                be.Pos = p.Copy();
+                                be.CreateBehaviors(block, world);
+                                rot.OnTransformed(world, tree, 0, s.BlockCodes, s.ItemCodes, axis);
+                            }
+                            tree.SetString("blockCode", block.Code.ToShortString());
+                            data = s.StringEncodeTreeAttribute(tree, ms);
+                        }
+                    }
+                    s.BlockEntitiesUnpacked[p] = data;
+                }
+            foreach (var data in s.Entities)
+            {
+                using var ems = new MemoryStream(Ascii85.Decode(data));
+                var reader = new BinaryReader(ems);
+                var e = world.ClassRegistry.CreateEntity(reader.ReadString());
+                e.FromBytes(reader, false);
+                var pos = e.Pos;
+                if (axis == EnumAxis.X) { pos.X = maxX + 1 - pos.X; e.PositionBeforeFalling.X = maxX + 1 - e.PositionBeforeFalling.X; pos.Yaw = -pos.Yaw; }
+                else if (axis == EnumAxis.Z) { pos.Z = maxZ + 1 - pos.Z; e.PositionBeforeFalling.Z = maxZ + 1 - e.PositionBeforeFalling.Z; pos.Yaw = GameMath.PI - pos.Yaw; }
+                else { pos.Y = maxY + 1 - pos.Y; e.PositionBeforeFalling.Y = maxY + 1 - e.PositionBeforeFalling.Y; }
+                s.EntitiesUnpacked.Add(e);
+            }
+            s.Pack(world, new BlockPos(0, 0, 0), true);
+        }
+
+        public static bool TryParseAxis(string s, out EnumAxis axis)
+        {
+            axis = EnumAxis.X;
+            switch (s?.ToLowerInvariant())
+            {
+                case "x": axis = EnumAxis.X; return true;
+                case "y": axis = EnumAxis.Y; return true;
+                case "z": axis = EnumAxis.Z; return true;
+            }
+            return false;
+        }
+    }
+}
