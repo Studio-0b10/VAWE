@@ -75,6 +75,7 @@ namespace Vawe
         public string GroupLabel;
         public List<UndoRecord> ReplaysAll;   // undo of a whole group
 
+        public bool Held, HoldChecked;   // /vawe preview: waiting at the head of the queue for /vawe confirm
         public double StartedMs, LastMessageMs, LastSaveMs, WaitingSinceMs;
         public bool Started;
     }

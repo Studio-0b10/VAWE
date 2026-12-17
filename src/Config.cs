@@ -88,6 +88,12 @@ namespace Vawe
         /// <summary>Easter egg: the WorldEdit magic wand looks like a wooden builder's axe, and //therealwand hands one out (needs the worldedit privilege). Server-side only; players need nothing installed.</summary>
         public bool EnableTheRealWand = true;
 
+        /// <summary>Allow /vawe preview (show a job's box and wait for /vawe confirm).</summary>
+        public bool PreviewEnabled = true;
+
+        /// <summary>Light up the box of a running job, and the piece being printed, for the player who started it.</summary>
+        public bool HighlightRunningJob = true;
+
         /// <summary>Extra lines in the server log, for bug reports.</summary>
         public bool DebugLog = false;
 

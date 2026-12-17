@@ -96,6 +96,7 @@ namespace Vawe
                     for (int i = j.Next; i < (j.Cells?.Count ?? 0); i++) st.Relight.Add(new long[] { j.Cells[i].ColumnKey, j.Cells[i].MinY, j.Cells[i].MaxY });
                     continue;
                 }
+                if (j.Held) continue; // a preview nobody confirmed is not built after a restart
                 if (j.Replay == null) continue; // includes the liquid pass: what it has not placed yet is saved below
                 st.Jobs.Add(new SavedJob { Cmd = j.Replay, Owner = j.OwnerUid, Next = j.Started ? j.Next : j.ResumeAt, Mask = j.Mask?.Text, Group = j.Group, GroupLabel = j.GroupLabel });
             }
@@ -293,6 +294,18 @@ namespace Vawe
                 .BeginSubCommand("pause").WithDescription("Pause the running job").HandleWith(_ => { paused = true; return TextCommandResult.Success("VAWE paused. /vawe resume to go on."); }).EndSubCommand()
                 .BeginSubCommand("resume").WithDescription("Resume after /vawe pause").HandleWith(_ => { paused = false; return TextCommandResult.Success("VAWE resumed."); }).EndSubCommand()
 
+                .BeginSubCommand("preview")
+                    .WithDescription("Show the box of your next paste, fill or shape and wait for /vawe confirm: /vawe preview [on|off]")
+                    .WithArgs(p.OptionalWord("on|off"))
+                    .HandleWith(OnPreview)
+                .EndSubCommand()
+                .BeginSubCommand("confirm").WithDescription("Build the job shown by /vawe preview").HandleWith(OnConfirm).EndSubCommand()
+                .BeginSubCommand("size")
+                    .WithDescription("Width, height, length and block count of your selection (or a box x y z x y z)")
+                    .WithArgs(p.OptionalAll("corners"))
+                    .HandleWith(OnSize)
+                .EndSubCommand()
+
                 .BeginSubCommand("status").WithDescription("Show the running job and the queue").HandleWith(_ => TextCommandResult.Success(StatusText())).EndSubCommand()
 
                 .BeginSubCommand("speed")
@@ -325,6 +338,7 @@ namespace Vawe
             "/vawe sphere|hsphere <blocks> <radius> [thickness] [x y z] - centred where you stand\n" +
             "/vawe cyl|hcyl <blocks> <radius> <height> [thickness] [x y z], pyramid|hpyramid <blocks> <size> [thickness] [x y z]\n" +
             "/vawe relight [x y z x y z | pending] - fix dark or wrongly lit patches (done by itself once all queued building is finished)\n" +
+            "/vawe preview [on|off] - see the box first, then /vawe confirm; /vawe size - size of your selection\n" +
             "/vawe status, pause, resume, cancel [all|batch], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
             "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.";
 
@@ -1122,6 +1136,7 @@ namespace Vawe
             string word = args.Parsers[0].IsMissing ? "" : ((string)args[0]).Trim();
             if (word.Equals("batch", StringComparison.OrdinalIgnoreCase)) return CancelBatch(args);
             bool all = word.Equals("all", StringComparison.OrdinalIgnoreCase);
+            ClearHeldPreview();
             int dropped = 0;
             if (all) { dropped = queue.Count; queue.Clear(); }
             if (current == null && dropped == 0)
@@ -1255,13 +1270,16 @@ namespace Vawe
             if (current == null)
             {
                 if (queue.Count == 0 || !queue.Peek().Ready) return;
+                if (HoldForPreview(queue.Peek())) return;
                 current = queue.Dequeue();
                 StartJob(current);
+                ShowJobArea(current);
             }
             if (paused) return;
 
             var job = current;
             double now = sapi.World.ElapsedMilliseconds;
+            UpdateJobPiece(job, now);
             var sw = Stopwatch.StartNew();
             Prefetch(job);
 
@@ -1731,6 +1749,7 @@ namespace Vawe
 
         void FinishJob(Job job, bool cancelled)
         {
+            ClearJobArea(job);
             current = null;
             paused = false;
 
