@@ -37,6 +37,7 @@ namespace Vawe
         public string Label;
         public string OwnerUid;       // null = console
         public bool Ready;            // false while loading in the background
+        public Action PrepareStart;   // paste: starts reading the file; run by PumpPrepare when the job is near the head of the queue
         public string LoadError;
 
         public List<Cell> Cells = new List<Cell>();

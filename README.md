@@ -185,6 +185,7 @@ All in the game's data folder.
 | `DebugLog` | false | Extra log lines for bug reports |
 | `PasteEntities` | true | Place the armor stands, creatures and boats saved in the file when its paste finishes; undo removes them |
 | `PasteLiquids` | "all" | Liquids in pasted files: `all`, `nolava`, `nowater` or `none`. A paste's `-liquids`, `-nolava`, `-nowater` or `-noliquids` overrides it. |
+| `ReadAheadPastes` | 2 | How many queued pastes have their file read into memory ahead of time. A long batch or script reads the rest as it goes, so it does not hold every file at once. |
 | `LiquidFlow` | "now" | When pasted liquids go in: `now` (still, with sand and gravel, before the lighting), `afterlighting` (held, then placed flowing once everything is built and lit) or `manual` (held until `/vawe flow`). Kept across restarts; undo drops them. |
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |
 | `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install). Set false to turn it off. |

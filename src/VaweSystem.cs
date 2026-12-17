@@ -666,14 +666,19 @@ namespace Vawe
             };
             queue.Enqueue(job);
 
-            // Read + sort the schematic off the main thread, so even a 25 MB file does not stall the server
-            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
-            Task.Run(() =>
+            // Read + sort the schematic off the main thread, so even a 25 MB file does not stall the server. Only the
+            // next few pastes are read ahead (PumpPrepare): a long batch or script would otherwise hold every file in memory.
+            job.PrepareStart = () =>
             {
-                try { PrepareSchematic(job, path, rot, mapX, mapY, mapZ); }
-                catch (Exception e) { job.LoadError = e.Message; sapi.Logger.Error("[vawe] " + e); }
-                sapi.Event.EnqueueMainThreadTask(() => OnPrepared(job), "vawe");
-            });
+                int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+                Task.Run(() =>
+                {
+                    try { PrepareSchematic(job, path, rot, mapX, mapY, mapZ); }
+                    catch (Exception e) { job.LoadError = e.Message; sapi.Logger.Error("[vawe] " + e); }
+                    sapi.Event.EnqueueMainThreadTask(() => OnPrepared(job), "vawe");
+                });
+            };
+            PumpPrepare();
 
             string w = where != null ? $" at {where}" : "";
             return TextCommandResult.Success($"VAWE: reading {Path.GetFileName(path)}{w} ({Show(at)}). Job #{job.Id}" + (queue.Count > 1 || current != null ? $", {queue.Count - 1 + (current != null ? 1 : 0)} job(s) ahead." : ".") + LightingNote());
@@ -1319,7 +1324,7 @@ namespace Vawe
             if (current != null) s = ProgressLine(current) + (paused ? " (paused)" : "");
             if (heldCount > 0) s += $"\n{heldCount:N0} blocks wait to go in last: sand and gravel, then liquids, after the building and before the lighting.";
             if (flowCount > 0) s += "\n" + FlowStatus().Trim();
-            if (queue.Count > 0) s += $"\nQueued: " + string.Join(", ", queue.Select(j => $"#{j.Id} {j.Label}" + (j.Ready ? "" : " (reading)")));
+            if (queue.Count > 0) s += $"\nQueued: " + string.Join(", ", queue.Select(j => $"#{j.Id} {j.Label}" + (j.Ready ? "" : j.PrepareStart != null ? " (read when its turn is near)" : " (reading)")));
             if (loadFactor < 0.99) s += $"\nServer is busy: running at {(int)(loadFactor * 100)}% of the set speed.";
             return s.Trim();
         }
@@ -1418,6 +1423,7 @@ namespace Vawe
             if (current == null && queue.Count == 0 && heldCount == 0 && (pendingRelight.Count == 0 || !cfg.RelightAfterPaste) && flowCount > 0 && sapi.World.ElapsedMilliseconds >= relightDueMs)
                 MaybeStartFlow();
 
+            PumpPrepare(); // read the next paste's file while this one builds
             if (current == null)
             {
                 if (queue.Count == 0 || !queue.Peek().Ready) return;

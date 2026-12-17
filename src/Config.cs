@@ -113,6 +113,9 @@ namespace Vawe
         public bool PasteEntities = true;
 
         /// <summary>Liquids in pasted files: "all", "nolava", "nowater" or "none". A paste can say otherwise with -liquids, -nolava, -nowater or -noliquids.</summary>
+        /// <summary>How many queued pastes have their file read into memory ahead of time (a big batch or script reads the rest as it goes).</summary>
+        public int ReadAheadPastes = 2;
+
         public string PasteLiquids = "all";
 
         /// <summary>When pasted liquids flow: "now" (placed still with the late pass, as before), "afterlighting" (held back,
