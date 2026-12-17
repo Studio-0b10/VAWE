@@ -32,6 +32,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Lighting after building:** one pass over everything touched, overlapping builds lit once, building jobs always take priority; `/vawe relight [area|pending]`
 - **Resume after restart:** the queue and waiting lighting are saved every 10 seconds and at shutdown
 - **Printer order:** big builds print in tiles, with chunks loaded 48 columns ahead
+- **Optional VAWE CUI add-on:** players who want more can add a small client mod for a HUD job bar, queue and undo panel, speed slider, selection grid, true shape outlines, a see-through paste ghost and hotkeys. See [VAWE CUI](#vawe-cui-optional-client-add-on). VAWE never needs it
 
 Real numbers from testing: a 1.9-million-block solid paste took about 47 seconds; a radius-300 hollow sphere in never-loaded land took about 5 minutes (there the game's chunk generation is the limit).
 
@@ -81,6 +82,7 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | `/vawe status` | Progress of the running job and the queue. |
 | `/vawe pause`, `/vawe resume` | Pause and resume. |
 | `/vawe cancel [all]` | Stop the running job (and with `all`, the whole queue). What is done stays, and can be undone. |
+| `/vawe cancel <id>` | Stop job `<id>` if it is running, or take it out of the queue. `#12` works too. |
 | `/vawe cancel batch` | Stop the running batch or script, drop the rest of it, and take back everything it built. |
 | `/vawe undo` | Put back what the last finished (or cancelled) job changed. A whole batch or script is undone in one go. |
 | `/vawe speed slow\|normal\|fast\|turbo\|<ms>` | How much of each tick VAWE may use (3, 8, 20 or 60 ms). |
@@ -175,11 +177,15 @@ All in the game's data folder.
 | `MissingBlockReplacements` | a few | Swaps for block codes your game does not have (`*` at the end carries the rest over) |
 | `MaxSpeedMs` | 60 | Top speed (ms per tick) players without `controlserver` may set with `/vawe speed`. 0 = no cap |
 | `PreviewEnabled` | true | Allow `/vawe preview` |
-| `HighlightRunningJob` | true | Light up a running job's box (blue) and the piece being printed (yellow) for the player who started it. No client mod needed |
+| `HighlightRunningJob` | true | Light up a running job's box (blue) and the piece being printed (yellow) for the player who started it. No client mod needed. Players with VAWE CUI get its own boxes instead |
 | `DebugLog` | false | Extra log lines for bug reports |
 | `PasteEntities` | true | Place the armor stands, creatures and boats saved in the file when its paste finishes; undo removes them |
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |
 | `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install). Set false to turn it off. |
+| `CuiEnabled` | true | Talk to the optional VAWE CUI add-on. Only players whose client has it get anything |
+| `CuiUpdateMs` | 500 | How often VAWE CUI players get an update (only when something changed) |
+| `CuiQueueShown` | 12 | Queued jobs listed in the VAWE CUI panel |
+| `CuiGhostMaxBlocks` | 30000 | Most surface blocks sent for the see-through ghost of a held paste |
 
 `PrefetchColumns` is an old setting that no longer does anything.
 
@@ -194,6 +200,14 @@ All in the game's data folder.
 - **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block only come along with `/vawe export` and a VAWE paste; `/we export`, `/we paste` and worldgen structures leave them out. Like VS Siding's own walls, a panel keeps its little offsets (step, gap) when turned; only the side it faces turns.
 - **Missing block types** are swapped for the closest name match, or skipped, and listed in chat.
 - **Other mods' lighting patches** can crash the client relight thread during very fast mass edits. If that happens, lower `MaxBlocksPerSecond` and open an issue with your mod list.
+
+## VAWE CUI (optional client add-on)
+
+VAWE CUI is a small client mod (`vawecui_x.y.z.zip`) for players who build with VAWE. It only does something on servers running VAWE 1.7.0 or newer, and only for players with the VAWE privilege. Nobody needs it to join or to use VAWE; without it you get the server's own boxes and chat messages.
+
+It adds a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, and hotkeys. Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
+
+Full list of features, hotkeys and settings: [vawecui/README.md](vawecui/README.md).
 
 ## Minecraft builds
 
@@ -211,7 +225,7 @@ Needs the .NET 10 SDK and a Vintage Story 1.22.x install.
 dotnet build -c Release
 ```
 
-The build reads the game's DLLs from `%APPDATA%\Vintagestory` (the default Windows install). If the game is somewhere else, pass `-p:VintageStoryPath="D:\Games\Vintagestory"`. The mod zip is written to `bin/vawe_<version>.zip`.
+The build reads the game's DLLs from `%APPDATA%\Vintagestory` (the default Windows install). If the game is somewhere else, pass `-p:VintageStoryPath="D:\Games\Vintagestory"`. The mod zip is written to `bin/vawe_<version>.zip`. For the add-on, run the same command in `vawecui/`; it writes `vawecui/bin/vawecui_<version>.zip`. For the add-on, run the same command in `vawecui/`; it writes `vawecui/bin/vawecui_<version>.zip`.
 
 ## Credits
 

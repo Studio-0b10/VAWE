@@ -1,0 +1,82 @@
+# VAWE CUI
+
+An optional client add-on for [VAWE](../README.md) (Vintage Async WorldEdit): it shows what VAWE is doing, on your screen and in the world.
+
+- Client side only. Install it in your own `Mods` folder; the server needs VAWE 1.7.0 or newer.
+- VAWE never needs it. Players without it see the server's own boxes and chat messages.
+- It only does something for players with the VAWE privilege (default `worldedit`).
+- Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
+
+## Features
+
+| Feature | What you get |
+|---|---|
+| HUD job bar | The running job, a progress bar, %, blocks per second and time left; shows paused or waiting for chunks |
+| HUD queue | Jobs queued, your held preview, and sand, liquids or lighting still to come |
+| HUD selection | Your WorldEdit selection: width x height x length, block count and corners (on-screen coordinates) |
+| HUD speed | VAWE's speed, how busy the server is, the top speed you may set, and whether preview is on |
+| Panel | Pause or resume, cancel, build or drop a held preview, the speed slider, the queue, the undo history, preview on/off, status, settings |
+| Queue list | Show a queued job's box in the world, or drop it (`/vawe cancel <id>`) |
+| Undo history | The last steps, newest first, and a button for `/vawe undo` |
+| Speed slider and hotkeys | Sets `/vawe speed` live, from 1 ms to the server's cap (`MaxSpeedMs`; 200 for admins) |
+| Selection edges and grid | Lines on your selection's edges, and a grid every 1, 4 or 16 blocks on its faces |
+| Chunk borders | Lines every 32 blocks on your selection's faces |
+| Job box and printer trail | The running job's box (blue), the piece being printed (yellow), and a fading trail of the last pieces |
+| True shape outlines | A held sphere, cylinder or pyramid shows its real shell and rings, not just a box |
+| Paste ghost | A held paste shows a see-through copy of its outer blocks, turned and mirrored like the job |
+
+Hold a job with `/vawe preview on`: your next paste, fill or shape waits with its box, outline or ghost until you build or drop it.
+
+## Hotkeys
+
+All are Ctrl+Shift plus a key, and can be changed in the game's Controls settings (look for "VAWE").
+
+| Keys | Does |
+|---|---|
+| Ctrl+Shift+V | Open or close the VAWE panel |
+| Ctrl+Shift+Enter | Build the held preview (`/vawe confirm`) |
+| Ctrl+Shift+Backspace | Cancel the running job, or drop the held preview (`/vawe cancel`) |
+| Ctrl+Shift+P | Pause or resume (`/vawe pause`, `/vawe resume`) |
+| Ctrl+Shift+Page Up / Page Down | Faster or slower, by `SpeedStep` ms (`/vawe speed`) |
+| Ctrl+Shift+H | Show or hide the HUD |
+| Ctrl+Shift+O | Open the settings |
+
+## Settings
+
+Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or in `ModConfig/vawecui.json` in your game data folder.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ShowHud` | true | Show the HUD at all |
+| `HudJob` | true | HUD: job bar, blocks per second, time left |
+| `HudQueue` | true | HUD: queue, held preview, blocks still to come |
+| `HudSelection` | true | HUD: selection size and corners |
+| `HudSpeed` | true | HUD: speed and server load |
+| `HudOffsetX`, `HudOffsetY` | 0 | Move the HUD from the top-right corner |
+| `SelectionBox` | true | Lines on the selection's edges |
+| `SelectionGrid` | false | Grid on the selection's faces |
+| `GridSpacing` | 4 | Grid every 1, 4 or 16 blocks |
+| `ChunkBorders` | false | Chunk borders on the selection's faces |
+| `JobBox` | true | Running job's box and the printed piece |
+| `PrinterTrail` | true | Fading trail of the last pieces printed |
+| `ShapeOutlines` | true | True outlines of held shapes |
+| `PasteGhost` | true | See-through ghost of held pastes |
+| `GhostAlpha` | 90 | Ghost opacity (10-200) |
+| `ShapeMaxBlocks` | 40000 | Bigger shapes are drawn with rings of lines only |
+| `BoxesInsteadOfLines` | false | Draw boxes as highlighted blocks, if lines don't show on your graphics card |
+| `LineWidth` | 2 | Line width |
+| `MaxLines` | 3000 | Most lines drawn per frame; grids on huge selections get wider spacing |
+| `SpeedStep` | 4 | Speed change per hotkey press (ms per tick) |
+
+## How it works
+
+On joining, the add-on says hello on the `vawecui` network channel. A server with VAWE 1.7.0+ then sends it, only when something changed and at most twice a second: the running job, the queue, speed and load, undo steps, your selection, and your held shape or paste. It sends the ghost once per held paste, capped at `CuiGhostMaxBlocks` (server setting). Vanilla clients and players who never said hello get nothing.
+
+## Building
+
+In this folder: `dotnet build -c Release`. It shares `CuiProtocol.cs` and `Shapes.cs` with VAWE, and writes `bin/vawecui_<version>.zip`.
+
+## Credits and license
+
+Made by Jason and Claude (Anthropic's AI) at Studio 0b10. Not affiliated with or endorsed by Anthropic or Anego Studios.
+Apache License 2.0, see `../LICENSE` and `NOTICE`.

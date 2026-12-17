@@ -69,6 +69,7 @@ namespace Vawe.Cui
 
         void OnState(CuiState st)
         {
+            if (State == null) Capi.Logger.Notification($"[vawecui] Connected to VAWE {st.ServerVersion} on this server.");
             State = st;
             StateMs = Capi.World.ElapsedMilliseconds;
             if (State.Queue == null) State.Queue = new List<CuiJob>();
