@@ -38,6 +38,7 @@ namespace Vawe
         public string OwnerUid;       // null = console
         public bool Ready;            // false while loading in the background
         public Action PrepareStart;   // paste: starts reading the file; run by PumpPrepare when the job is near the head of the queue
+        public SpreadCleanup Spread;  // liquids job, slice 3: liquid that spread from undone pastes
         public string LoadError;
 
         public List<Cell> Cells = new List<Cell>();
@@ -79,6 +80,9 @@ namespace Vawe
         // A /vawe batch or /vawe run: its jobs are undone (and can be cancelled) as one unit. 0 = on its own.
         public int Group;
         public string GroupLabel;
+        // A /vawe run script around it: the whole script undoes as one step; /vawe cancel batch still stops just the batch. 0 = none.
+        public int Script;
+        public string ScriptLabel;
         public List<UndoRecord> ReplaysAll;   // undo of a whole group
 
         public bool Held, HoldChecked;   // /vawe preview: waiting at the head of the queue for /vawe confirm
@@ -97,10 +101,15 @@ namespace Vawe
         public bool Complete;
         public int Group;
         public string GroupLabel;
+        public int Script;
+        public string ScriptLabel;
         public List<UndoCell> Cells = new List<UndoCell>();
         public List<long> Entities;   // creatures/armor stands this paste spawned (older undo folders have none)
         public List<int[]> Fillers;     // multiblock filler spots this paste caused (the game adds them): cleared on undo
         public List<string> FillersBack; // "x,y,z,code" fillers this job cleared next to a controller it overwrote: put back on undo
+        public List<long> FlowColumns;  // chunk columns where /vawe flow let this paste's liquids run: undo also clears what spread from them
+        public List<string> FlowKinds;  // their liquid codes (water, lava, ...)
+        public int FlowMaxY;
         [Newtonsoft.Json.JsonIgnore] public string Dir;
     }
 

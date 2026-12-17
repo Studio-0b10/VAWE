@@ -98,7 +98,7 @@ namespace Vawe.Cui
         {
             var lines = Lines(out bool bar, out float percent);
             if (lines.Count == 0) { if (IsOpened()) TryClose(); layout = ""; return; }
-            string lay = string.Join(",", lines.Select(x => x.key)) + (bar ? "+bar" : "") + $"@{sys.Cfg.HudOffsetX},{sys.Cfg.HudOffsetY}";
+            string lay = string.Join(",", lines.Select(x => x.key)) + (bar ? "+bar" : "") + $"@{sys.Cfg.HudPosition}{sys.Cfg.HudOffsetX},{sys.Cfg.HudOffsetY}";
             if (lay != layout || SingleComposer == null) { layout = lay; Compose(lines, bar); }
             foreach (var (key, text) in lines) SingleComposer.GetDynamicText(key)?.SetNewText(text);
             if (bar) SingleComposer.GetStatbar("bar")?.SetValues(percent, 0, 100);
@@ -110,8 +110,12 @@ namespace Vawe.Cui
         {
             var font = CairoFont.WhiteSmallText();
             const int lineH = 20;
-            var dialog = ElementStdBounds.AutosizedMainDialog.WithAlignment(EnumDialogArea.RightTop)
-                .WithFixedAlignmentOffset(-10 + sys.Cfg.HudOffsetX, 60 + sys.Cfg.HudOffsetY);
+            // corner: top-left by default, so it does not cover the minimap (top right)
+            string corner = (sys.Cfg.HudPosition ?? "topleft").Trim().ToLowerInvariant();
+            var area = corner == "topright" ? EnumDialogArea.RightTop : corner == "bottomleft" ? EnumDialogArea.LeftBottom : corner == "bottomright" ? EnumDialogArea.RightBottom : EnumDialogArea.LeftTop;
+            double ox = corner.EndsWith("right") ? -10 : 10, oy = corner == "topright" ? 60 : corner.StartsWith("bottom") ? -90 : 10;
+            var dialog = ElementStdBounds.AutosizedMainDialog.WithAlignment(area)
+                .WithFixedAlignmentOffset(ox + sys.Cfg.HudOffsetX, oy + sys.Cfg.HudOffsetY);
             var bg = ElementBounds.Fill.WithFixedPadding(8);
             bg.BothSizing = ElementSizing.FitToChildren;
             var compo = capi.Gui.CreateCompo("vawecui-hud", dialog).AddGameOverlay(bg).BeginChildElements(bg);

@@ -17,7 +17,9 @@ namespace Vawe.Cui
         public bool HudWandHint = true;
         /// <summary>HUD: while the lighting stage runs or waits, say that more VAWE commands are not recommended.</summary>
         public bool HudLightingWarning = true;
-        /// <summary>Move the HUD from its top-right corner (pixels, before GUI scale).</summary>
+        /// <summary>Which screen corner the HUD sits in: topleft (default, clear of the minimap), topright, bottomleft or bottomright.</summary>
+        public string HudPosition = "topleft";
+        /// <summary>Move the HUD from its corner (pixels, before GUI scale; + is right and down).</summary>
         public int HudOffsetX = 0, HudOffsetY = 0;
 
         /// <summary>Lines along the edges of your WorldEdit selection.</summary>

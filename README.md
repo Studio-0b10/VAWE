@@ -84,9 +84,10 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | `/vawe pause`, `/vawe resume` | Pause and resume. |
 | `/vawe cancel [all]` | Stop the running job (and with `all`, the whole queue). What is done stays, and can be undone. |
 | `/vawe cancel <id>` | Stop job `<id>` if it is running, or take it out of the queue. `#12` works too. |
-| `/vawe cancel batch` | Stop the running batch or script, drop the rest of it, and take back everything it built. |
-| `/vawe undo` | Put back what the last finished (or cancelled) job changed. A whole batch or script is undone in one go. |
+| `/vawe cancel batch` | Stop the running batch, drop the rest of it, and take back what it built. Inside a script it stops just that batch; the script's other jobs carry on. With no batch running it stops the script. |
+| `/vawe undo [#job]` | Put back what the last finished (or cancelled) job changed. A whole batch or script is undone in one go (a script with batches in it too). `#job` names an older step. An undo still running when the server stops carries on after the restart. |
 | `/vawe speed slow\|normal\|fast\|turbo\|<ms>` | How much of each tick VAWE may use (3, 8, 20 or 60 ms). |
+| `/vawe reload` | Read `ModConfig/vawe.json` again; the settings apply right away, no restart. |
 | `/vawe gmask <mask>\|off` | A mask for all your edits (fills, shapes, pastes) until you turn it off. |
 | `/vawe relight [area]` | Recalculate light in an area. |
 | `/vawe relight pending` | Start the lighting for everything built so far, now. |
@@ -187,6 +188,7 @@ All in the game's data folder.
 | `PasteLiquids` | "all" | Liquids in pasted files: `all`, `nolava`, `nowater` or `none`. A paste's `-liquids`, `-nolava`, `-nowater` or `-noliquids` overrides it. |
 | `ReadAheadPastes` | 2 | How many queued pastes have their file read into memory ahead of time. A long batch or script reads the rest as it goes, so it does not hold every file at once. |
 | `LiquidFlow` | "now" | When pasted liquids go in: `now` (still, with sand and gravel, before the lighting), `afterlighting` (held, then placed flowing once everything is built and lit) or `manual` (held until `/vawe flow`). Kept across restarts; undo drops them. |
+| `FlowUndoMargin` | 8 | After `/vawe flow`, undoing the paste also clears that liquid where it ran out of the build: this many blocks around it, down to the ground. Outside the build it removes any liquid of those kinds, inside only flowing liquid. 0 = off. |
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |
 | `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install). Set false to turn it off. |
 | `CuiEnabled` | true | Talk to the optional VAWE CUI add-on. Only players whose client has it get anything |
@@ -211,7 +213,7 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Fresh land** is limited by the game generating chunks, not by VAWE. Big clears of empty sky are limited by the game loading chunk columns.
 - **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in.
 - **Sizes:** Minecraft builds over 1024 blocks in any direction are refused; shapes can be at most 4 times the world height.
-- **After a restart:** a resumed job can only undo the part done after the restart; `count` and `distr` jobs aren't resumed; `~` jobs are saved with absolute coordinates.
+- **After a restart:** a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.
 - **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block only come along with `/vawe export` and a VAWE paste; `/we export`, `/we paste` and worldgen structures leave them out. Like VS Siding's own walls, a panel keeps its little offsets (step, gap) when turned; only the side it faces turns.
 - **Missing block types** are swapped for the closest name match, or skipped, and listed in chat.

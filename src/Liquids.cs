@@ -26,6 +26,7 @@ namespace Vawe
         readonly Dictionary<long, Dictionary<int, HeldBlock>> heldBlocks = new Dictionary<long, Dictionary<int, HeldBlock>>();
         long heldCount;   // positions with something waiting
         bool heldDirty;
+        readonly ColumnSaveCache heldSave = new ColumnSaveCache();
         Job placingJob;   // the paste or fill whose late blocks are being held back right now
         bool[] fallsCache;
 
@@ -55,7 +56,7 @@ namespace Vawe
             if (fluid >= 0) h.Fluid = fluid;
             h.JobId = jobId;
             d[k] = h;
-            heldDirty = true;
+            heldDirty = true; heldSave.Touch(col);
         }
 
         /// <summary>A later edit writes this layer here: forget what was still waiting for it at this spot.</summary>
@@ -69,7 +70,7 @@ namespace Vawe
             if (fluid) h.Fluid = -1;
             if (h.Solid < 0 && h.Fluid < 0) { d.Remove(k); heldCount--; if (d.Count == 0) heldBlocks.Remove(col); }
             else d[k] = h;
-            heldDirty = true;
+            heldDirty = true; heldSave.Touch(col);
         }
 
         /// <summary>An undo puts the old world back: the job's held blocks must not come back afterwards.</summary>
@@ -81,14 +82,14 @@ namespace Vawe
                 foreach (var k in d.Where(kv => kv.Value.JobId == jobId).Select(kv => kv.Key).ToList()) { d.Remove(k); heldCount--; }
                 if (d.Count == 0) heldBlocks.Remove(col);
             }
-            heldDirty = true;
+            heldDirty = true; heldSave.TouchAll();
         }
 
         void ClearHeld()
         {
             heldBlocks.Clear();
             heldCount = 0;
-            heldDirty = true;
+            heldDirty = true; heldSave.Reset();
         }
 
         /// <summary>Called from Put for pastes and fills. Returns the layers that still go in now (-1 = held back).</summary>
@@ -167,7 +168,7 @@ namespace Vawe
             CommitStill(ba); // no PostCommitCleanup: that would wake liquids up and let them flow
             if (d.Count == 0) heldBlocks.Remove(cell.ColumnKey);
             job.Done += n;
-            heldDirty = true;
+            heldDirty = true; heldSave.Touch(cell.ColumnKey);
         }
 
         /// <summary>Commit with falling blocks switched off for the moment of the write, so sand and gravel stay where the build puts them.</summary>
@@ -258,42 +259,15 @@ namespace Vawe
             if (!heldDirty) return;
             heldDirty = false;
             string file = HeldFile();
-            if (heldCount == 0) { if (File.Exists(file)) File.Delete(file); return; }
-            // Block codes, not ids, so the file survives mod changes
-            var codes = new List<string>();
-            var codeIndex = new Dictionary<int, int>();
-            int Code(int id)
+            if (heldCount == 0) { if (File.Exists(file)) File.Delete(file); heldSave.Reset(); return; }
+            // Block codes, not ids, so the file survives mod changes. Only changed columns are rebuilt (SaveCache.cs).
+            heldSave.Save(file, heldBlocks, w => w.Write(2), (w, key, h) =>
             {
-                if (id < 0) return -1;
-                if (!codeIndex.TryGetValue(id, out int ci)) { ci = codes.Count; codeIndex[id] = ci; codes.Add(sapi.World.GetBlock(id)?.Code?.ToString() ?? "air"); }
-                return ci;
-            }
-            var ms = new MemoryStream();
-            using (var w = new BinaryWriter(ms))
-            {
-                w.Write(2); // format
-                w.Write(heldBlocks.Count);
-                foreach (var col in heldBlocks)
-                {
-                    w.Write(col.Key);
-                    w.Write(col.Value.Count);
-                    foreach (var kv in col.Value)
-                    {
-                        w.Write(kv.Key);
-                        w.Write(Code(kv.Value.Solid));
-                        w.Write(Code(kv.Value.Fluid));
-                        w.Write(kv.Value.JobId);
-                    }
-                }
-                w.Write(codes.Count);
-                foreach (var c in codes) w.Write(c);
-            }
-            byte[] bytes = ms.ToArray();
-            Task.Run(() =>
-            {
-                try { File.WriteAllBytes(file + ".tmp", bytes); File.Copy(file + ".tmp", file, true); File.Delete(file + ".tmp"); }
-                catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the blocks waiting for the late pass: " + e.Message); }
-            });
+                w.Write(key);
+                w.Write(heldSave.Code(sapi, h.Solid));
+                w.Write(heldSave.Code(sapi, h.Fluid));
+                w.Write(h.JobId);
+            }, msg => sapi.Logger.Warning("[vawe] could not save the blocks waiting for the late pass: " + msg));
         }
 
         void LoadHeld()
@@ -333,6 +307,7 @@ namespace Vawe
                 }
             }
             catch (Exception e) { sapi.Logger.Warning("[vawe] saved late-pass blocks unreadable, ignored: " + e.Message); }
+            heldSave.TouchAll();
         }
     }
 }

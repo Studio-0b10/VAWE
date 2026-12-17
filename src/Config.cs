@@ -122,6 +122,9 @@ namespace Vawe
         /// placed and woken once all building and lighting is done) or "manual" (held until /vawe flow). -flownow, -flowlater, -flowmanual on a paste.</summary>
         public string LiquidFlow = "now";
 
+        /// <summary>After /vawe flow, undo also clears that liquid where it ran out of the build: up to this many blocks around it, down to the ground. 0 = off.</summary>
+        public int FlowUndoMargin = 8;
+
         /// <summary>Keep the game's support beam map right: after VAWE pastes and undoes, and whenever a chunk loads
         /// (that also fixes beams that came in with vanilla /we paste or worldgen structures). The map is what stops cave-ins.</summary>
         public bool KeepBeamSupportMap = true;

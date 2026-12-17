@@ -26,6 +26,7 @@ namespace Vawe
         readonly Dictionary<long, Dictionary<int, FlowBlock>> flowBlocks = new Dictionary<long, Dictionary<int, FlowBlock>>();
         long flowCount, flowAuto; // flowAuto: the ones that go by themselves after lighting
         bool flowDirty, flowReleased; // flowReleased: /vawe flow asked for the manual ones too
+        readonly ColumnSaveCache flowSave = new ColumnSaveCache();
 
         int DefaultFlow()
         {
@@ -71,14 +72,14 @@ namespace Vawe
             if (d.TryGetValue(k, out var old)) { if (old.Mode == FlowAfterLighting) flowAuto--; } else flowCount++;
             if (mode == FlowAfterLighting) flowAuto++;
             d[k] = new FlowBlock { Fluid = fluid, JobId = jobId, Mode = mode };
-            flowDirty = true;
+            flowDirty = true; flowSave.Touch(col);
         }
 
         void ForgetFlow(BlockPos pos)
         {
             long col = ColKey(pos);
             if (!flowBlocks.TryGetValue(col, out var d)) return;
-            if (d.Remove(LocalKey(pos), out var old)) { flowCount--; if (old.Mode == FlowAfterLighting) flowAuto--; flowDirty = true; if (d.Count == 0) flowBlocks.Remove(col); }
+            if (d.Remove(LocalKey(pos), out var old)) { flowCount--; if (old.Mode == FlowAfterLighting) flowAuto--; flowDirty = true; flowSave.Touch(col); if (d.Count == 0) flowBlocks.Remove(col); }
         }
 
         void ForgetFlowOfJob(int jobId)
@@ -89,7 +90,7 @@ namespace Vawe
                 foreach (var k in d.Where(kv => kv.Value.JobId == jobId).Select(kv => kv.Key).ToList()) { if (d[k].Mode == FlowAfterLighting) flowAuto--; d.Remove(k); flowCount--; }
                 if (d.Count == 0) flowBlocks.Remove(col);
             }
-            flowDirty = true;
+            flowDirty = true; flowSave.TouchAll();
         }
 
         long FlowWaiting(bool manualToo) => manualToo ? flowCount : flowAuto;
@@ -128,19 +129,27 @@ namespace Vawe
             // flows. relight=true: the game's own lighting thread lights the lava glow.
             var ba = sapi.World.GetBlockAccessorBulkUpdate(true, true);
             int baseX = cell.CX * CS, baseZ = cell.CZ * CS, n = 0;
+            // per paste: where its liquids were let go, so its undo can clear what spreads (SpreadCleanup.cs)
+            var touched = new Dictionary<int, (HashSet<long> cols, HashSet<string> kinds, int maxY)>();
             foreach (var kv in d.OrderBy(kv => kv.Key >> 10).ToList())
             {
                 if (!manualToo && kv.Value.Mode != FlowAfterLighting) continue;
                 var pos = new BlockPos(baseX + (kv.Key & 31), kv.Key >> 10, baseZ + ((kv.Key >> 5) & 31));
                 ba.SetBlock(kv.Value.Fluid, pos, BlockLayersAccess.Fluid);
+                if (!touched.TryGetValue(kv.Value.JobId, out var t)) t = (new HashSet<long>(), new HashSet<string>(), 0);
+                t.cols.Add(cell.ColumnKey);
+                var lb = sapi.World.GetBlock(kv.Value.Fluid);
+                if (lb?.LiquidCode != null) t.kinds.Add(lb.LiquidCode);
+                touched[kv.Value.JobId] = (t.cols, t.kinds, Math.Max(t.maxY, pos.Y));
                 if (kv.Value.Mode == FlowAfterLighting) flowAuto--;
                 d.Remove(kv.Key); flowCount--; n++;
             }
             ba.Commit();
             if (d.Count == 0) flowBlocks.Remove(cell.ColumnKey);
+            NoteFlowFor(touched);
             blocksWritten += n;
             job.Done += n;
-            flowDirty = true;
+            flowDirty = true; flowSave.Touch(cell.ColumnKey);
         }
 
         TextCommandResult OnFlow(TextCommandCallingArgs args)
@@ -149,7 +158,7 @@ namespace Vawe
             if (word != null && word.Equals("cancel", StringComparison.OrdinalIgnoreCase))
             {
                 long n = flowCount;
-                flowBlocks.Clear(); flowCount = 0; flowAuto = 0; flowDirty = true; flowReleased = false;
+                flowBlocks.Clear(); flowCount = 0; flowAuto = 0; flowDirty = true; flowSave.Reset(); flowReleased = false;
                 return TextCommandResult.Success(n > 0 ? $"VAWE: dropped {n:N0} liquid blocks that were waiting to flow. They will not be placed." : "No liquids are waiting to flow.");
             }
             if (flowCount == 0) return TextCommandResult.Success("No liquids are waiting to flow.");
@@ -182,34 +191,13 @@ namespace Vawe
             if (!flowDirty) return;
             flowDirty = false;
             string file = FlowFile();
-            if (flowCount == 0) { try { if (File.Exists(file)) File.Delete(file); } catch { } return; }
-            var codes = new List<string>();
-            var codeIndex = new Dictionary<int, int>();
-            var ms = new MemoryStream();
-            using (var w = new BinaryWriter(ms))
+            if (flowCount == 0) { try { if (File.Exists(file)) File.Delete(file); } catch { } flowSave.Reset(); return; }
+            // only changed columns are rebuilt (SaveCache.cs)
+            bool released = flowReleased;
+            flowSave.Save(file, flowBlocks, w => { w.Write(1); w.Write(released); }, (w, key, fb) =>
             {
-                w.Write(1); // format
-                w.Write(flowReleased);
-                w.Write(flowBlocks.Count);
-                foreach (var col in flowBlocks)
-                {
-                    w.Write(col.Key);
-                    w.Write(col.Value.Count);
-                    foreach (var kv in col.Value)
-                    {
-                        if (!codeIndex.TryGetValue(kv.Value.Fluid, out int ci)) { ci = codes.Count; codeIndex[kv.Value.Fluid] = ci; codes.Add(sapi.World.GetBlock(kv.Value.Fluid)?.Code?.ToString() ?? "air"); }
-                        w.Write(kv.Key); w.Write(ci); w.Write(kv.Value.JobId); w.Write(kv.Value.Mode);
-                    }
-                }
-                w.Write(codes.Count);
-                foreach (var c in codes) w.Write(c);
-            }
-            byte[] bytes = ms.ToArray();
-            Task.Run(() =>
-            {
-                try { File.WriteAllBytes(file + ".tmp", bytes); File.Copy(file + ".tmp", file, true); File.Delete(file + ".tmp"); }
-                catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the liquids waiting to flow: " + e.Message); }
-            });
+                w.Write(key); w.Write(flowSave.Code(sapi, fb.Fluid)); w.Write(fb.JobId); w.Write(fb.Mode);
+            }, msg => sapi.Logger.Warning("[vawe] could not save the liquids waiting to flow: " + msg));
         }
 
         void LoadFlow()
@@ -241,6 +229,7 @@ namespace Vawe
                 }
             }
             catch (Exception e) { sapi.Logger.Warning("[vawe] saved liquids waiting to flow unreadable, ignored: " + e.Message); }
+            flowSave.TouchAll();
         }
     }
 }

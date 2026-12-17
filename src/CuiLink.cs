@@ -157,7 +157,7 @@ namespace Vawe
             foreach (var g in undoRecords.GroupBy(UndoUnit).OrderByDescending(g => g.Max(r => r.JobId)).Take(10))
             {
                 var r = g.OrderBy(x => x.JobId).First();
-                st.UndoSteps.Add(r.Group != 0 ? $"{r.GroupLabel ?? "batch"} ({g.Count()} jobs)" : $"#{r.JobId} {r.Label}" + (r.Complete ? "" : " (cancelled part way)"));
+                st.UndoSteps.Add(r.Group != 0 || r.Script != 0 ? $"{UnitLabel(r)} ({g.Count()} jobs)" : $"#{r.JobId} {r.Label}" + (r.Complete ? "" : " (cancelled part way)"));
             }
 
             var ws = GetWorldEditMarks(uid);
