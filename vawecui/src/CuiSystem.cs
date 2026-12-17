@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+
+namespace Vawe.Cui
+{
+    /// <summary>
+    /// VAWE CUI: the optional client add-on for VAWE. It says Hello on the "vawecui" channel when the server runs
+    /// VAWE 1.7.0+, then shows what the server sends. Every button and hotkey just types a /vawe command.
+    /// </summary>
+    public class CuiSystem : ModSystem
+    {
+        public const string ConfigFile = "vawecui.json";
+
+        public ICoreClientAPI Capi;
+        public CuiConfig Cfg;
+        public CuiState State;            // null until the server answers
+        public CuiGhost Ghost;            // last ghost received
+        public double StateMs;            // when State arrived
+        public readonly HashSet<int> ShownJobs = new HashSet<int>(); // queued jobs whose box is shown from the panel
+        public event Action StateChanged;
+
+        IClientNetworkChannel channel;
+        HudJob hud;
+        PanelDialog panel;
+        SettingsDialog settings;
+        WorldOverlay overlay;
+        bool helloSent;
+
+        public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Client;
+
+        public override void StartClientSide(ICoreClientAPI api)
+        {
+            Capi = api;
+            try { Cfg = api.LoadModConfig<CuiConfig>(ConfigFile); } catch (Exception e) { api.Logger.Warning("[vawecui] Bad config, using defaults: " + e.Message); }
+            Cfg ??= new CuiConfig();
+            SaveConfig();
+
+            channel = api.Network.RegisterChannel(CuiProtocol.Channel)
+                .RegisterMessageType<CuiHello>()
+                .RegisterMessageType<CuiBox>()
+                .RegisterMessageType<CuiJob>()
+                .RegisterMessageType<CuiShape>()
+                .RegisterMessageType<CuiState>()
+                .RegisterMessageType<CuiGhost>()
+                .SetMessageHandler<CuiState>(OnState)
+                .SetMessageHandler<CuiGhost>(OnGhost);
+
+            hud = new HudJob(api, this);
+            panel = new PanelDialog(api, this);
+            settings = new SettingsDialog(api, this);
+            overlay = new WorldOverlay(api, this);
+            api.Event.RegisterRenderer(overlay, EnumRenderStage.Opaque, "vawecui");
+
+            RegisterHotkeys();
+            api.Event.LevelFinalize += SayHello;
+            // In case the channel connects a little after the level is ready
+            api.Event.RegisterGameTickListener(_ => { if (!helloSent) SayHello(); }, 2000);
+        }
+
+        void SayHello()
+        {
+            if (helloSent || channel == null || !channel.Connected) return;
+            helloSent = true;
+            channel.SendPacket(new CuiHello { Version = CuiProtocol.Version, DrawsBoxes = true });
+            hud.TryOpen();
+        }
+
+        void OnState(CuiState st)
+        {
+            State = st;
+            StateMs = Capi.World.ElapsedMilliseconds;
+            if (State.Queue == null) State.Queue = new List<CuiJob>();
+            if (State.UndoSteps == null) State.UndoSteps = new List<string>();
+            ShownJobs.RemoveWhere(id => !State.Queue.Exists(j => j.Id == id));
+            StateChanged?.Invoke();
+        }
+
+        void OnGhost(CuiGhost g)
+        {
+            Ghost = g;
+            StateChanged?.Invoke();
+        }
+
+        public void SaveConfig() => Capi.StoreModConfig(Cfg, ConfigFile);
+
+        /// <summary>Everything the add-on does on the server goes through here: a /vawe chat command, as if typed.</summary>
+        public void Command(string args) => Capi.SendChatMessage("/vawe " + args);
+
+        public bool Active => State != null;
+
+        // ------------------------------------------------------------------ hotkeys (rebindable in the game's controls menu)
+
+        void RegisterHotkeys()
+        {
+            var inp = Capi.Input;
+            void Key(string code, string name, GlKeys key, Func<bool> handler)
+            {
+                inp.RegisterHotKey(code, name, key, HotkeyType.GUIOrOtherControls, false, true, true); // Ctrl+Shift+key
+                inp.SetHotKeyHandler(code, _ => handler());
+            }
+            Key("vawecui-panel", "VAWE: open the VAWE panel", GlKeys.V, () => { if (panel.IsOpened()) panel.TryClose(); else panel.TryOpen(); return true; });
+            Key("vawecui-confirm", "VAWE: build the held preview (/vawe confirm)", GlKeys.Enter, () => { if (Active) Command("confirm"); return Active; });
+            Key("vawecui-cancel", "VAWE: cancel the running job or held preview (/vawe cancel)", GlKeys.BackSpace, () => { if (Active) Command("cancel"); return Active; });
+            Key("vawecui-pause", "VAWE: pause or resume (/vawe pause, /vawe resume)", GlKeys.P, () => { if (Active) Command(State.Paused ? "resume" : "pause"); return Active; });
+            Key("vawecui-hud", "VAWE: show or hide the HUD", GlKeys.H, () => { Cfg.ShowHud = !Cfg.ShowHud; SaveConfig(); StateChanged?.Invoke(); return true; });
+            Key("vawecui-faster", "VAWE: faster (/vawe speed)", GlKeys.PageUp, () => ChangeSpeed(+1));
+            Key("vawecui-slower", "VAWE: slower (/vawe speed)", GlKeys.PageDown, () => ChangeSpeed(-1));
+            Key("vawecui-settings", "VAWE: open VAWE CUI settings", GlKeys.O, () => { if (settings.IsOpened()) settings.TryClose(); else settings.TryOpen(); return true; });
+        }
+
+        bool ChangeSpeed(int dir)
+        {
+            if (!Active) return false;
+            int ms = State.SpeedMs + dir * Math.Max(1, Cfg.SpeedStep);
+            SetSpeed(ms);
+            return true;
+        }
+
+        public void SetSpeed(int ms)
+        {
+            if (!Active) return;
+            ms = Math.Clamp(ms, 1, Math.Max(1, State.MaxSpeedMs));
+            if (ms == State.SpeedMs) return;
+            State.SpeedMs = ms; // show it right away; the server confirms on the next update
+            Command("speed " + ms);
+            StateChanged?.Invoke();
+        }
+
+        public void OpenSettings() => settings.TryOpen();
+        public void RaiseChanged() => StateChanged?.Invoke();
+
+        public override void Dispose()
+        {
+            overlay?.Dispose();
+            hud?.Dispose();
+            base.Dispose();
+        }
+
+        // ------------------------------------------------------------------ text helpers shared by the HUD and the panel
+
+        public static string Duration(double s) => s < 0 ? "?" : s < 60 ? $"{s:0}s" : s < 3600 ? $"{(int)(s / 60)}m {(int)(s % 60)}s" : $"{(int)(s / 3600)}h {(int)(s % 3600 / 60)}m";
+
+        public static string Rate(float bps) => bps >= 1e6 ? $"{bps / 1e6:0.0}M" : bps >= 1e4 ? $"{bps / 1e3:0}k" : bps >= 1e3 ? $"{bps / 1e3:0.0}k" : $"{bps:0}";
+
+        public static string SpeedName(int ms) => ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
+
+        /// <summary>Coordinates as the game shows them on screen (x and z relative to the world spawn).</summary>
+        public string Show(int x, int y, int z)
+        {
+            int sx = 0, sz = 0;
+            try { var sp = Capi.World.DefaultSpawnPosition; if (sp != null) { sx = (int)sp.X; sz = (int)sp.Z; } } catch { }
+            return $"{x - sx} {y} {z - sz}";
+        }
+
+        public string JobLine(CuiJob j)
+        {
+            if (j == null) return "";
+            string state = j.Paused ? " - paused" : j.WaitingForChunks ? " - waiting for chunks" : "";
+            string rate = j.BlocksPerSecond > 0 ? $" - {Rate(j.BlocksPerSecond)} blocks/s" : "";
+            string left = j.SecondsLeft >= 0 ? $" - {Duration(j.SecondsLeft)} left" : "";
+            return $"#{j.Id} {j.Label}: {j.Percent:0}%{rate}{left}{state}";
+        }
+
+        public static string Bar(float percent, int width = 24)
+        {
+            int n = (int)Math.Round(Math.Clamp(percent, 0, 100) / 100 * width);
+            return "[" + new string('|', n) + new string('.', width - n) + "]";
+        }
+    }
+}
