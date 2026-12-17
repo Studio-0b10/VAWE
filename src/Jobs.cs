@@ -57,6 +57,8 @@ namespace Vawe
         public long Counted, CountedFluid;
         public Dictionary<int, long> Distr;   // block id -> count, for /vawe distr
         public bool SkipAir;                  // paste: leave the world alone where the file has air
+        public int Liquids;                   // paste: SkipLava / SkipWater bits (-nolava, -nowater, -noliquids)
+        public long WaterInFile, LavaInFile, LiquidsSkipped;
         public string Replay;                 // the /vawe command (absolute coords) that recreates this job after a restart
         public int ResumeAt;                  // after a restart: pieces already done
         public BlockMask Mask;        // null = every block

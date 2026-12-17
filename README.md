@@ -50,11 +50,11 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 
 | Command | What it does |
 |---|---|
-| `/vawe paste <file> [rotation]` | Paste a schematic from the `WorldEdit` folder at your WorldEdit start mark (or where you stand). Rotation 0, 90, 180 or 270. |
+| `/vawe paste <file> [rotation] [-nolava\|-nowater\|-noliquids]` | Paste a schematic from the `WorldEdit` folder at your WorldEdit start mark (or where you stand). Rotation 0, 90, 180 or 270. |
 | `/vawe export <file> [x1 y1 z1 x2 y2 z2]` | Save your WorldEdit selection (or the box between two corners) to the WorldEdit folder, with support beams, decor, contents, armor stands and the VS Siding panels that share a block. |
-| `/vawe pasteat <file> <x> <y> <z> [rotation] [mirror:x\|z] [-a] [m:<mask>]` | Paste with the schematic's lowest corner at x y z. `mirror:x` or `mirror:z` mirrors the build first (then it is turned). `-a` leaves the world alone where the file has air. |
-| `/vawe batch <listfile> [x y z]` | Paste several schematics from a list file. Each line: `<file> <dx> <dy> <dz> [rotation]`. |
-| `/vawe run <script> [x y z]` | Run a `.txt` of VAWE commands (one per line, `#` for comments). In the file, `~x ~y ~z` is relative to where you stand, or to the x y z you give. Everything is queued in order. |
+| `/vawe pasteat <file> <x> <y> <z> [rotation] [mirror:x\|z] [-a] [m:<mask>] [-nolava\|-nowater\|-noliquids]` | Paste with the schematic's lowest corner at x y z. `mirror:x` or `mirror:z` mirrors the build first (then it is turned). `-a` leaves the world alone where the file has air. `-nolava`, `-nowater` (water and other non-lava liquids) or `-noliquids` leave the file's liquids out; `-liquids` keeps them all. The paste and preview messages count the water and lava in the file. |
+| `/vawe batch <listfile> [x y z] [-nolava\|-nowater\|-noliquids]` | Paste several schematics from a list file. Each line: `<file> <dx> <dy> <dz> [rotation] [liquid option]`; a liquid option after the list file goes for every piece. |
+| `/vawe run <script> [x y z]` | Run a `.txt` of VAWE commands (one per line, `#` for comments). In the file, `~x ~y ~z` is relative to where you stand, or to the x y z you give. Everything is queued in order. A liquid option (`-nolava`, `-nowater`, `-noliquids`) after the script name goes for every paste, pasteat and batch line that has none. |
 | `/vawe fill <blocks> [area] [m:<mask>]` | Fill the area. `<blocks>` is a block code or a mix like `70%rock-granite,30%cobblestone-granite`. |
 | `/vawe clear [area]` | Turn the area into air. |
 | `/vawe replace <mask> <blocks> [area]` | Change only blocks that match the mask. |
@@ -183,6 +183,7 @@ All in the game's data folder.
 | `HighlightRunningJob` | true | Light up a running job's box (blue) and the piece being printed (yellow) for the player who started it. No client mod needed. Players with VAWE CUI get its own boxes instead |
 | `DebugLog` | false | Extra log lines for bug reports |
 | `PasteEntities` | true | Place the armor stands, creatures and boats saved in the file when its paste finishes; undo removes them |
+| `PasteLiquids` | "all" | Liquids in pasted files: `all`, `nolava`, `nowater` or `none`. A paste's `-liquids`, `-nolava`, `-nowater` or `-noliquids` overrides it. |
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |
 | `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install). Set false to turn it off. |
 | `CuiEnabled` | true | Talk to the optional VAWE CUI add-on. Only players whose client has it get anything |

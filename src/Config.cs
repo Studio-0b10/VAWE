@@ -112,6 +112,9 @@ namespace Vawe
         /// <summary>Place the creatures, armor stands and boats saved in a schematic when its paste finishes (undo removes them again).</summary>
         public bool PasteEntities = true;
 
+        /// <summary>Liquids in pasted files: "all", "nolava", "nowater" or "none". A paste can say otherwise with -liquids, -nolava, -nowater or -noliquids.</summary>
+        public string PasteLiquids = "all";
+
         /// <summary>Keep the game's support beam map right: after VAWE pastes and undoes, and whenever a chunk loads
         /// (that also fixes beams that came in with vanilla /we paste or worldgen structures). The map is what stops cave-ins.</summary>
         public bool KeepBeamSupportMap = true;

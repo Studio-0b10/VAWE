@@ -87,7 +87,7 @@ namespace Vawe
                     if (pl != null && JobBounds(job, out var min, out var max))
                     {
                         Box(pl, SlotPreview, min, max, Rgba(80, 255, 120, 70));
-                        Tell(job, $"Preview of job #{job.Id} ({job.Label}): {SizeText(min, max)}, from {Show(min)} to {Show(max)}. /vawe confirm to build it, /vawe cancel to drop it.");
+                        Tell(job, $"Preview of job #{job.Id} ({job.Label}): {SizeText(min, max)}, from {Show(min)} to {Show(max)}.{LiquidText(job)} /vawe confirm to build it, /vawe cancel to drop it.");
                     }
                     else Tell(job, $"Job #{job.Id} ({job.Label}) is waiting for /vawe confirm.");
                 }
