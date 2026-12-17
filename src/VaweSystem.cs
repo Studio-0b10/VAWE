@@ -104,6 +104,7 @@ namespace Vawe
             }
             foreach (var kv in pendingRelight) st.Relight.Add(new long[] { kv.Key, kv.Value.minY, kv.Value.maxY });
             SaveHeld();
+            SaveFlow();
             string file = QueueFile();
             if (st.Jobs.Count == 0 && st.Relight.Count == 0) { if (File.Exists(file)) File.Delete(file); return; }
             File.WriteAllText(file + ".tmp", JsonConvert.SerializeObject(st, Formatting.Indented));
@@ -114,6 +115,8 @@ namespace Vawe
         void ResumeQueue()
         {
             try { LoadHeld(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not read the waiting liquids: " + e.Message); }
+            try { LoadFlow(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not read the liquids waiting to flow: " + e.Message); }
+            if (flowCount > 0) sapi.Logger.Notification($"[vawe] {flowCount:N0} liquid blocks are waiting to flow (/vawe flow, /vawe flow cancel).");
             try { ResumeQueueInner(); } finally { resumeChecked = true; }
             if (heldCount > 0) sapi.Logger.Notification($"[vawe] {heldCount:N0} blocks (sand, gravel, liquids) are still waiting to be placed after the building.");
         }
@@ -180,6 +183,12 @@ namespace Vawe
                     .WithDescription("Paste several schematics in a row from a list file in the WorldEdit folder. Each line: <file> <dx> <dy> <dz> [rotation]. Offsets are from your start mark, your feet, or x y z.")
                     .WithArgs(p.Word("listfile"), p.OptionalAll("x y z"))
                     .HandleWith(OnBatch)
+                .EndSubCommand()
+
+                .BeginSubCommand("flow")
+                    .WithDescription("Place the liquids held back by -flowlater, -flowmanual or the LiquidFlow setting, and let them flow (after the building and lighting now queued). /vawe flow cancel drops them.")
+                    .WithArgs(p.OptionalWord("cancel"))
+                    .HandleWith(OnFlow)
                 .EndSubCommand()
 
                 .BeginSubCommand("run")
@@ -329,6 +338,7 @@ namespace Vawe
             "/vawe pasteat <file> <x y z> [rotation] [mirror:x|z] [-a] [-nolava|-nowater|-noliquids] - also brings support beams, decor and armor stands\n" +
             "/vawe export <file> [x y z x y z] - save your selection like /we export, plus VS Siding panels that share a block\n" +
             "/vawe batch <listfile> [x y z] - paste many pieces in a row (lines: file dx dy dz [rotation])\n" +
+            "/vawe flow [cancel] - let held-back liquids (-flowlater, -flowmanual) flow now, or drop them\n" +
             "/vawe run <script> [x y z] - queue every VAWE command in a .txt (~x ~y ~z = from where you stand)\n" +
             "/vawe clear - make the area air\n" +
             "/vawe fill <blocks> - e.g. rock-granite or 70%rock-granite,30%cobblestone-granite\n" +
@@ -428,8 +438,8 @@ namespace Vawe
             BlockPos basePos;
             string rest = args.Parsers[1].IsMissing ? null : (string)args[1];
             // -nolava / -nowater / -noliquids after the script name: for every paste, pasteat and batch line that does not say otherwise
-            int runLiq = DefaultLiquids(); bool runLiqGiven = false;
-            if (rest != null) { var rw = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries); runLiqGiven = TakeLiquidFlags(ref rw, ref runLiq); rest = string.Join(" ", rw); }
+            int runLiq = DefaultLiquids(), runFlow = DefaultFlow(); bool runLiqGiven = false, runFlowGiven = false;
+            if (rest != null) { var rw = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries); runLiqGiven = TakeLiquidFlags(ref rw, ref runLiq); runFlowGiven = TakeFlowFlags(ref rw, ref runFlow); rest = string.Join(" ", rw); }
             if (!string.IsNullOrWhiteSpace(rest))
             {
                 if (!Coords.TryParse(rest.Split(' ', StringSplitOptions.RemoveEmptyEntries), 0, args.Caller.Pos, SpawnOffset(), out basePos, out string cerr)) return TextCommandResult.Error(cerr);
@@ -469,8 +479,8 @@ namespace Vawe
                     i += 2;
                 }
                 string extra = "";
-                if (runLiqGiven && (t[0].Equals("paste", StringComparison.OrdinalIgnoreCase) || t[0].Equals("pasteat", StringComparison.OrdinalIgnoreCase) || t[0].Equals("batch", StringComparison.OrdinalIgnoreCase)))
-                { var probe = t.ToArray(); int pm = 0; if (!TakeLiquidFlags(ref probe, ref pm)) extra = LiquidFlag(runLiq); }
+                if ((runLiqGiven || runFlowGiven) && (t[0].Equals("paste", StringComparison.OrdinalIgnoreCase) || t[0].Equals("pasteat", StringComparison.OrdinalIgnoreCase) || t[0].Equals("batch", StringComparison.OrdinalIgnoreCase)))
+                { var probe = t.ToArray(); int pm = 0; if (runLiqGiven && !TakeLiquidFlags(ref probe, ref pm)) extra += LiquidFlag(runLiq); probe = t.ToArray(); if (runFlowGiven && !TakeFlowFlags(ref probe, ref pm)) extra += FlowFlag(runFlow); }
                 lines.Add((lineNo, "/vawe " + string.Join(" ", t) + extra));
             }
             if (lines.Count == 0) return TextCommandResult.Error("The script has no commands.");
@@ -514,8 +524,8 @@ namespace Vawe
             BlockPos basePos;
             string rest = args.Parsers[1].IsMissing ? null : (string)args[1];
             // -nolava / -nowater / -noliquids after the list file: for every piece (a piece line can also say it)
-            int batchLiq = DefaultLiquids();
-            if (rest != null) { var rw = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries); TakeLiquidFlags(ref rw, ref batchLiq); rest = string.Join(" ", rw); }
+            int batchLiq = DefaultLiquids(), batchFlow = DefaultFlow();
+            if (rest != null) { var rw = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries); TakeLiquidFlags(ref rw, ref batchLiq); TakeFlowFlags(ref rw, ref batchFlow); rest = string.Join(" ", rw); }
             if (!string.IsNullOrWhiteSpace(rest))
             {
                 if (!Coords.TryParse(rest.Split(' ', StringSplitOptions.RemoveEmptyEntries), 0, args.Caller.Pos, SpawnOffset(), out basePos, out string cerr)) return TextCommandResult.Error(cerr);
@@ -527,7 +537,7 @@ namespace Vawe
                 if (basePos == null) return TextCommandResult.Error("No position: set a WorldEdit start mark, stand somewhere, or add x y z.");
             }
 
-            var pieces = new List<(string file, BlockPos at, int rot, int liq)>();
+            var pieces = new List<(string file, BlockPos at, int rot, int liq, int flow)>();
             int lineNo = 0;
             foreach (string raw in File.ReadAllLines(path))
             {
@@ -535,17 +545,17 @@ namespace Vawe
                 string line = raw.Trim();
                 if (line.Length == 0 || line.StartsWith("#")) continue;
                 var t = line.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
-                int lineLiq = batchLiq; TakeLiquidFlags(ref t, ref lineLiq);
+                int lineLiq = batchLiq, lineFlow = batchFlow; TakeLiquidFlags(ref t, ref lineLiq); TakeFlowFlags(ref t, ref lineFlow);
                 if (t.Length < 4 || !int.TryParse(t[1], out int dx) || !int.TryParse(t[2], out int dy) || !int.TryParse(t[3], out int dz))
                     return TextCommandResult.Error($"Line {lineNo} of {Path.GetFileName(path)} should be: <file> <dx> <dy> <dz> [rotation]");
                 int rot = 0;
                 if (t.Length > 4 && (!int.TryParse(t[4], out rot) || rot % 90 != 0)) return TextCommandResult.Error($"Line {lineNo}: rotation must be 0, 90, 180 or 270.");
                 if (ResolveSchematic(t[0], out string ferr) == null) return TextCommandResult.Error($"Line {lineNo}: {ferr}");
-                pieces.Add((t[0], basePos.AddCopy(dx, dy, dz), ((rot % 360) + 360) % 360, lineLiq));
+                pieces.Add((t[0], basePos.AddCopy(dx, dy, dz), ((rot % 360) + 360) % 360, lineLiq, lineFlow));
             }
             if (pieces.Count == 0) return TextCommandResult.Error("The list file has no pieces.");
             int first = nextJobId;
-            foreach (var pc in pieces) QueuePaste(args, pc.file, pc.at, pc.rot, null, liquids: pc.liq);
+            foreach (var pc in pieces) QueuePaste(args, pc.file, pc.at, pc.rot, null, liquids: pc.liq, flow: pc.flow);
             GroupJobsFrom(first, "batch " + Path.GetFileName(path));
             return TextCommandResult.Success($"VAWE: queued {pieces.Count} pieces from {Path.GetFileName(path)} (jobs #{first} to #{nextJobId - 1}), starting at {Show(basePos)}. They print one after another. /vawe status to watch. /vawe undo takes back the whole batch; /vawe cancel batch stops it and takes it back.");
         }
@@ -555,6 +565,7 @@ namespace Vawe
             string file = (string)args[0];
             var t = args.Parsers[1].IsMissing ? new string[0] : ((string)args[1]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             int liq = -1; { int m = DefaultLiquids(); if (TakeLiquidFlags(ref t, ref m)) liq = m; }
+            int flo = -1; { int m = DefaultFlow(); if (TakeFlowFlags(ref t, ref m)) flo = m; }
             int rot = 0;
             if (t.Length > 0 && (!int.TryParse(t[0], out rot) || rot % 90 != 0)) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270. Options: -nolava, -nowater, -noliquids.");
             BlockPos at = null;
@@ -562,7 +573,7 @@ namespace Vawe
             if (ws.start != null) at = ws.start.Copy();
             else if (args.Caller.Pos != null) at = args.Caller.Pos.AsBlockPos;
             if (at == null) return TextCommandResult.Error("No position: set a WorldEdit start mark, stand somewhere, or use /vawe pasteat.");
-            return QueuePaste(args, file, at, ((rot % 360) + 360) % 360, ws.start != null ? "your WorldEdit start mark" : "your feet", liquids: liq);
+            return QueuePaste(args, file, at, ((rot % 360) + 360) % 360, ws.start != null ? "your WorldEdit start mark" : "your feet", liquids: liq, flow: flo);
         }
 
         TextCommandResult OnExport(TextCommandCallingArgs args)
@@ -596,6 +607,7 @@ namespace Vawe
             var t = ((string)args[1]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (!TakeFlags(ref t, out BlockMask fm, out bool skipAir, out string ferr)) return TextCommandResult.Error(ferr);
             int liq = -1; { int m = DefaultLiquids(); if (TakeLiquidFlags(ref t, ref m)) liq = m; }
+            int flo = -1; { int m = DefaultFlow(); if (TakeFlowFlags(ref t, ref m)) flo = m; }
             EnumAxis? mirror = null;
             var mw = t.FirstOrDefault(w => w.StartsWith("mirror:", StringComparison.OrdinalIgnoreCase));
             if (mw != null)
@@ -607,7 +619,7 @@ namespace Vawe
             if (!Coords.TryParse(t, 0, args.Caller.Pos, SpawnOffset(), out BlockPos pos, out string err)) return TextCommandResult.Error(err + " Usage: /vawe pasteat <file> <x> <y> <z> [rotation] [mirror:x|z] [-a] [m:mask] [-nolava|-nowater|-noliquids]");
             int rot = 0;
             if (t.Length > 3 && !int.TryParse(t[3], out rot)) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
-            return QueuePaste(args, (string)args[0], pos, ((rot % 360) + 360) % 360, null, fm, skipAir, mirror, liq);
+            return QueuePaste(args, (string)args[0], pos, ((rot % 360) + 360) % 360, null, fm, skipAir, mirror, liq, flo);
         }
 
         /// <summary>Takes "m:&lt;mask&gt;" and "-a" (skip air) out of the word list.</summary>
@@ -630,7 +642,7 @@ namespace Vawe
             return true;
         }
 
-        TextCommandResult QueuePaste(TextCommandCallingArgs args, string file, BlockPos at, int rot, string where, BlockMask pmask = null, bool skipAir = false, EnumAxis? mirror = null, int liquids = -1)
+        TextCommandResult QueuePaste(TextCommandCallingArgs args, string file, BlockPos at, int rot, string where, BlockMask pmask = null, bool skipAir = false, EnumAxis? mirror = null, int liquids = -1, int flow = -1)
         {
             if (rot % 90 != 0) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
             string path = ResolveSchematic(file, out string err);
@@ -645,7 +657,8 @@ namespace Vawe
                 Mask = BlockMask.And(pmask, GlobalMask(args)),
                 SkipAir = skipAir,
                 Liquids = liquids < 0 ? DefaultLiquids() : liquids,
-                Replay = $"pasteat {file} =={at.X} =={at.Y} =={at.Z} {rot}" + (mirror != null ? $" mirror:{mirror.ToString().ToLowerInvariant()}" : "") + (skipAir ? " -a" : "") + LiquidFlag(liquids < 0 ? DefaultLiquids() : liquids),
+                Flow = flow < 0 ? DefaultFlow() : flow,
+                Replay = $"pasteat {file} =={at.X} =={at.Y} =={at.Z} {rot}" + (mirror != null ? $" mirror:{mirror.ToString().ToLowerInvariant()}" : "") + (skipAir ? " -a" : "") + LiquidFlag(liquids < 0 ? DefaultLiquids() : liquids) + FlowFlag(flow < 0 ? DefaultFlow() : flow),
                 Label = Path.GetFileNameWithoutExtension(path) + (rot != 0 ? $" (rotated {rot})" : "") + (mirror != null ? $" (mirrored {mirror.ToString().ToLowerInvariant()})" : ""),
                 Mirror = mirror,
                 OwnerUid = args.Caller.Player?.PlayerUID,
@@ -876,7 +889,7 @@ namespace Vawe
             if (job.Replaced.Count > 0) msg += $" {job.Replaced.Count} block type(s) this game does not have were swapped for the closest match: {string.Join(", ", job.Replaced.Take(4))}" + (job.Replaced.Count > 4 ? ", ..." : "") + ".";
             if (job.MissingCodes.Count > 0) msg += $" {job.MissingCodes.Count} unknown block type(s) skipped, e.g. {string.Join(", ", job.MissingCodes.Take(4))}.";
             if (job.McNote != null) msg += " " + job.McNote;
-            msg += LiquidText(job);
+            msg += LiquidText(job) + FlowText(job);
             if (s.Entities?.Count > 0) msg += cfg.PasteEntities ? $" {s.Entities.Count} creature(s)/armor stand(s) in the file are placed when the paste is done." : $" {s.Entities.Count} creature(s)/entities in the file are not placed (PasteEntities is off in the config).";
             Tell(job, msg);
             job.Ready = true;
@@ -1295,15 +1308,17 @@ namespace Vawe
             var rec = undoRecords.LastOrDefault(r => r.Group == group);
             if (rec == null) return TextCommandResult.Success($"Cancelled {label}: removed {dropped} queued job(s). Nothing had been built yet.");
             if (heldCount > 0) foreach (var r in undoRecords.Where(r => r.Group == group)) ForgetHeldOfJob(r.JobId);
+            if (flowCount > 0) foreach (var r in undoRecords.Where(r => r.Group == group)) ForgetFlowOfJob(r.JobId);
             return TextCommandResult.Success($"Cancelled {label} and removed {dropped} queued job(s). " + QueueUndo(rec, args.Caller.Player?.PlayerUID));
         }
 
         string StatusText()
         {
-            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Select(UndoUnit).Distinct().Count()} undo step(s) kept (a batch or script is one step)." + (heldCount > 0 ? $" {heldCount:N0} blocks (sand, gravel, liquids) wait to go in last." : "");
+            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Select(UndoUnit).Distinct().Count()} undo step(s) kept (a batch or script is one step)." + (heldCount > 0 ? $" {heldCount:N0} blocks (sand, gravel, liquids) wait to go in last." : "") + FlowStatus();
             string s = "";
             if (current != null) s = ProgressLine(current) + (paused ? " (paused)" : "");
             if (heldCount > 0) s += $"\n{heldCount:N0} blocks wait to go in last: sand and gravel, then liquids, after the building and before the lighting.";
+            if (flowCount > 0) s += "\n" + FlowStatus().Trim();
             if (queue.Count > 0) s += $"\nQueued: " + string.Join(", ", queue.Select(j => $"#{j.Id} {j.Label}" + (j.Ready ? "" : " (reading)")));
             if (loadFactor < 0.99) s += $"\nServer is busy: running at {(int)(loadFactor * 100)}% of the set speed.";
             return s.Trim();
@@ -1390,6 +1405,7 @@ namespace Vawe
             // Liquids last: the liquid pass also steps aside for new building (what is left stays held)
             if (current != null && current.Kind == JobKind.Liquids && queue.Any(j => j.Kind != JobKind.Relight && j.Kind != JobKind.Liquids))
             {
+                if (current.Flow == FlowManual) flowReleased = true; // the rest still goes once the new building is done
                 Tell(current, "Placing sand, gravel and liquids paused while the new building goes in; it carries on afterwards.");
                 current.Cells = null;
                 current = null;
@@ -1398,6 +1414,9 @@ namespace Vawe
                 QueueLatePass();
             if (current == null && queue.Count == 0 && heldCount == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste && sapi.World.ElapsedMilliseconds >= relightDueMs)
                 QueuePendingRelight("lighting for everything just built");
+            // liquids that flow later: once all building, the late pass and the lighting are done
+            if (current == null && queue.Count == 0 && heldCount == 0 && (pendingRelight.Count == 0 || !cfg.RelightAfterPaste) && flowCount > 0 && sapi.World.ElapsedMilliseconds >= relightDueMs)
+                MaybeStartFlow();
 
             if (current == null)
             {
@@ -1515,6 +1534,7 @@ namespace Vawe
                 for (int i = job.Next; i < job.Cells.Count; i++) VaweExtras.AddBeams(sapi, job.Cells[i].Beams);
             job.StartedMs = job.LastMessageMs = job.LastSaveMs = now;
             if (job.Kind == JobKind.Undo && job.Replays != null && heldCount > 0) foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) ForgetHeldOfJob(r.JobId);
+            if (job.Kind == JobKind.Undo && job.Replays != null && flowCount > 0) foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) ForgetFlowOfJob(r.JobId);
             if (cfg.UndoEnabled && job.Kind != JobKind.Undo && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && job.Kind != JobKind.Liquids && undoRoot != null)
             {
                 job.Undo = new UndoRecord { JobId = job.Id, Label = job.Label, Group = job.Group, GroupLabel = job.GroupLabel, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Dir = Path.Combine(undoRoot, "job-" + job.Id) };
@@ -1653,7 +1673,7 @@ namespace Vawe
                 job.Done += cell.Volume;
                 return;
             }
-            if (job.Kind == JobKind.Liquids) { PlaceHeld(job, cell); return; }
+            if (job.Kind == JobKind.Liquids) { if (cell.Slice == 2) PlaceFlowing(job, cell); else PlaceHeld(job, cell); return; }
             // VS Siding panels sharing a block live outside the blocks: record them for undo, and take away the ones this
             // piece overwrites before writing (otherwise VS Siding would drop them as items or turn them into walls)
             var oldGuests = SidingGuests.Available(sapi) ? SidingGuests.In(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ) : new List<SidingGuest>();
@@ -1673,7 +1693,7 @@ namespace Vawe
                 VaweExtras.UnregisterBeams(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ);
                 VaweExtras.AddBeams(sapi, cell.Beams); // the file's beams for this piece stay on the map while it is written
             }
-            placingJob = (cfg.LiquidsLast || cfg.GravityBlocksLast) && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) ? job : null;
+            placingJob = (cfg.LiquidsLast || cfg.GravityBlocksLast || job.Flow != FlowNow) && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) ? job : null;
             try {
             switch (job.Kind)
             {
@@ -1802,7 +1822,11 @@ namespace Vawe
                 HoldLateBlocks(pos, ref solid, ref fluid);
                 if (any && solid < 0 && fluid < 0) { blocksWritten++; return; }
             }
-            else if (heldCount > 0 && (solid >= 0 || fluid >= 0)) Forget(pos, solid >= 0, fluid >= 0);
+            else
+            {
+                if (heldCount > 0 && (solid >= 0 || fluid >= 0)) Forget(pos, solid >= 0, fluid >= 0);
+                if (flowCount > 0 && fluid >= 0) ForgetFlow(pos);
+            }
             bool fluidChange = fluid >= 0 && (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0) != fluid;
             if (fluidChange) ba.SetBlock(fluid, pos, BlockLayersAccess.Fluid);
             if (solid >= 0) ba.SetBlock(solid, pos);
@@ -1961,7 +1985,7 @@ namespace Vawe
                 for (int i = job.Next; i < job.Cells.Count; i++) VaweExtras.RemoveBeams(sapi, job.Cells[i].Beams);
 
             // Cancelling the liquid pass drops the liquids still waiting (otherwise it would just start again)
-            if (cancelled && job.Kind == JobKind.Liquids)
+            if (cancelled && job.Kind == JobKind.Liquids && job.Flow == FlowNow)
             {
                 ClearHeld();
                 heldCount = 0;

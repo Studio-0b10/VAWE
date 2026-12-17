@@ -94,6 +94,14 @@ namespace Vawe
         /// <summary>Called from Put for pastes and fills. Returns the layers that still go in now (-1 = held back).</summary>
         void HoldLateBlocks(BlockPos pos, ref int solid, ref int fluid)
         {
+            if (fluid > 0 && placingJob.Flow != FlowNow)
+            {
+                // liquids that flow later: kept apart, placed after everything else (LiquidFlow.cs)
+                HoldFlow(pos, fluid, placingJob.Id, placingJob.Flow);
+                if (heldCount > 0) Forget(pos, false, true);
+                fluid = -1;
+            }
+            else if (fluid >= 0 && flowCount > 0) ForgetFlow(pos);
             bool holdSolid = cfg.GravityBlocksLast && solid > 0 && Falls(solid);
             bool holdFluid = cfg.LiquidsLast && fluid > 0;
             if (holdSolid || holdFluid) Hold(pos, holdSolid ? solid : -1, holdFluid ? fluid : -1, placingJob.Id);

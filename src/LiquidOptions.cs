@@ -54,7 +54,7 @@ namespace Vawe
             if (job.Liquids == (SkipLava | SkipWater)) s += " Skipping all liquids.";
             else if (job.Liquids == SkipLava) s += job.LavaInFile > 0 ? " Skipping the lava." : "";
             else if (job.Liquids == SkipWater) s += job.WaterInFile > 0 ? " Skipping the water." : "";
-            else s += " All go in last, after the building; add -nolava, -nowater or -noliquids to leave them out.";
+            else if (job.Flow == FlowNow) s += " All go in last, after the building, and stay still; add -nolava, -nowater or -noliquids to leave them out, or -flowlater to let them flow once everything is built and lit.";
             return s;
         }
     }

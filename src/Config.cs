@@ -115,6 +115,10 @@ namespace Vawe
         /// <summary>Liquids in pasted files: "all", "nolava", "nowater" or "none". A paste can say otherwise with -liquids, -nolava, -nowater or -noliquids.</summary>
         public string PasteLiquids = "all";
 
+        /// <summary>When pasted liquids flow: "now" (placed still with the late pass, as before), "afterlighting" (held back,
+        /// placed and woken once all building and lighting is done) or "manual" (held until /vawe flow). -flownow, -flowlater, -flowmanual on a paste.</summary>
+        public string LiquidFlow = "now";
+
         /// <summary>Keep the game's support beam map right: after VAWE pastes and undoes, and whenever a chunk loads
         /// (that also fixes beams that came in with vanilla /we paste or worldgen structures). The map is what stops cave-ins.</summary>
         public bool KeepBeamSupportMap = true;

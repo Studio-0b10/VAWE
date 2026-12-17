@@ -59,6 +59,7 @@ namespace Vawe
         public bool SkipAir;                  // paste: leave the world alone where the file has air
         public int Liquids;                   // paste: SkipLava / SkipWater bits (-nolava, -nowater, -noliquids)
         public long WaterInFile, LavaInFile, LiquidsSkipped;
+        public int Flow;                      // paste: 0 liquids go in with the late pass, 1 flow after lighting, 2 on /vawe flow
         public string Replay;                 // the /vawe command (absolute coords) that recreates this job after a restart
         public int ResumeAt;                  // after a restart: pieces already done
         public BlockMask Mask;        // null = every block
