@@ -13,6 +13,8 @@ namespace Vawe.Cui
         public bool HudSelection = true;
         /// <summary>HUD: VAWE speed, how busy the server is, and the top speed you may set.</summary>
         public bool HudSpeed = true;
+        /// <summary>HUD: when you hold the magic wand and have no selection, how to open WorldEdit's Select tool.</summary>
+        public bool HudWandHint = true;
         /// <summary>Move the HUD from its top-right corner (pixels, before GUI scale).</summary>
         public int HudOffsetX = 0, HudOffsetY = 0;
 

@@ -49,6 +49,7 @@ namespace Vawe.Cui
             Toggle("HUD: queue, preview, blocks still to come", () => cfg.HudQueue, v => cfg.HudQueue = v);
             Toggle("HUD: selection size and corners", () => cfg.HudSelection, v => cfg.HudSelection = v);
             Toggle("HUD: speed and server load", () => cfg.HudSpeed, v => cfg.HudSpeed = v);
+            Toggle("HUD: how to select, when holding the wand", () => cfg.HudWandHint, v => cfg.HudWandHint = v);
             Toggle("Selection edges", () => cfg.SelectionBox, v => cfg.SelectionBox = v);
             Toggle("Selection grid", () => cfg.SelectionGrid, v => cfg.SelectionGrid = v);
             Button($"Grid every {cfg.GridSpacing} block(s) (click to change)", () => cfg.GridSpacing = cfg.GridSpacing == 1 ? 4 : cfg.GridSpacing == 4 ? 16 : 1);

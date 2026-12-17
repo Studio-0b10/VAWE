@@ -16,7 +16,21 @@ namespace Vawe.Cui
         {
             this.sys = sys;
             sys.StateChanged += Refresh;
-            capi.Event.RegisterGameTickListener(_ => { if (sys.Active && sys.State.Running != null) Refresh(); }, 500);
+            capi.Event.RegisterGameTickListener(_ =>
+            {
+                if (!sys.Active) return;
+                bool wand = HoldingWand();
+                if (sys.State.Running != null || wand != lastWand) { lastWand = wand; Refresh(); }
+            }, 500);
+        }
+
+        bool lastWand;
+
+        /// <summary>The game's WorldEdit magic wand (any item of class ItemMagicWand) is in the active hotbar slot.</summary>
+        bool HoldingWand()
+        {
+            try { return capi.World?.Player?.InventoryManager?.ActiveHotbarSlot?.Itemstack?.Item?.Class == "ItemMagicWand"; }
+            catch { return false; }
         }
 
         public override string ToggleKeyCombinationCode => null;
@@ -51,6 +65,8 @@ namespace Vawe.Cui
                 var s = st.Selection;
                 l.Add(("sel", $"Selection {s.Width} x {s.Height} x {s.Length} = {s.Volume:N0} blocks, {sys.Show(s.X1, s.Y1, s.Z1)} to {sys.Show(s.X2, s.Y2, s.Z2)}"));
             }
+            if (c.HudWandHint && st.Selection == null && HoldingWand())
+                l.Add(("wand", "No selection yet: type .we (or press your WorldEdit key), pick Select, then left and right click two corners"));
             if (c.HudSpeed && (st.Running != null || st.Queue.Count > 0 || st.Selection != null))
             {
                 string load = st.LoadFactor < 0.99f ? $", server busy: {(int)(st.LoadFactor * 100)}%" : "";

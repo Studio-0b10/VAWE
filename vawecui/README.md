@@ -15,6 +15,7 @@ An optional client add-on for [VAWE](../README.md) (Vintage Async WorldEdit): it
 | HUD queue | Jobs queued, your held preview, and sand, liquids or lighting still to come |
 | HUD selection | Your WorldEdit selection: width x height x length, block count and corners (on-screen coordinates) |
 | HUD speed | VAWE's speed, how busy the server is, the top speed you may set, and whether preview is on |
+| HUD wand hint | Holding the magic wand with no selection shows how to start one: type `.we` (or press the WorldEdit key), pick Select, click two corners |
 | Panel | Pause or resume, cancel, build or drop a held preview, the speed slider, the queue, the undo history, preview on/off, status, settings |
 | Queue list | Show a queued job's box in the world, or drop it (`/vawe cancel <id>`) |
 | Undo history | The last steps, newest first, and a button for `/vawe undo` |
@@ -52,6 +53,7 @@ Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or 
 | `HudQueue` | true | HUD: queue, held preview, blocks still to come |
 | `HudSelection` | true | HUD: selection size and corners |
 | `HudSpeed` | true | HUD: speed and server load |
+| `HudWandHint` | true | HUD: how to select, when you hold the wand and have no selection |
 | `HudOffsetX`, `HudOffsetY` | 0 | Move the HUD from the top-right corner |
 | `SelectionBox` | true | Lines on the selection's edges |
 | `SelectionGrid` | false | Grid on the selection's faces |

@@ -58,7 +58,7 @@ namespace Vawe
                             var stack = new ItemStack(item);
                             if (!args.Caller.Player.InventoryManager.TryGiveItemstack(stack, true))
                                 sapi.World.SpawnItemEntity(stack, args.Caller.Player.Entity.Pos.XYZ);
-                            return TextCommandResult.Success("A Legendary Builder's Axe of Nostalgia drops. You feel nostalgic.");
+                            return TextCommandResult.Success("A Legendary Builder's Axe of Nostalgia drops. You feel nostalgic. To mark an area: type .we (or press your WorldEdit key), pick the Select tool, then left and right click two corners.");
                         });
                 }
                 catch (System.Exception e) { sapi.Logger.Warning("[vawe] could not register /" + name + ": " + e.Message); }

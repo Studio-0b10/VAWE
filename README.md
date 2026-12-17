@@ -44,7 +44,7 @@ Real numbers from testing: a 1.9-million-block solid paste took about 47 seconds
 
 ## Commands
 
-Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivilege` (default `worldedit`). "The area" is your normal WorldEdit selection (`/we mark`, or the magic wand), or two corners `x y z x y z` typed at the end.
+Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivilege` (default `worldedit`). "The area" is your normal WorldEdit selection (type `.we` in chat or press the WorldEdit key, pick the Select tool, then left and right click two corners with the magic wand). The old `/we mark` style commands only exist on worlds with `/worldconfigcreate bool legacywecommands true`, or two corners `x y z x y z` typed at the end.
 
 ### Building
 

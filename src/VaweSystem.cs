@@ -323,8 +323,8 @@ namespace Vawe
         }
 
         string HelpText() =>
-            "VAWE commands (the area is your /we selection, or add two corners x y z x y z):\n" +
-            "/vawe paste <file> [rotation] - paste at your /we start mark, or where you stand\n" +
+            "VAWE commands (the area is your WorldEdit selection: type .we, pick Select, click two corners with the magic wand; or add two corners x y z x y z):\n" +
+            "/vawe paste <file> [rotation] - paste at your WorldEdit start mark, or where you stand\n" +
             "/vawe pasteat <file> <x y z> [rotation] [mirror:x|z] - also brings support beams, decor and armor stands\n" +
             "/vawe export <file> [x y z x y z] - save your selection like /we export, plus VS Siding panels that share a block\n" +
             "/vawe batch <listfile> [x y z] - paste many pieces in a row (lines: file dx dy dz [rotation])\n" +
@@ -863,12 +863,12 @@ namespace Vawe
             if (!string.IsNullOrWhiteSpace(corners))
             {
                 var t = corners.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (t.Length != 6) { err = "Give two corners: x y z x y z (or leave them out to use your /we selection)."; return false; }
+                if (t.Length != 6) { err = "Give two corners: x y z x y z (or leave them out to use your WorldEdit selection)."; return false; }
                 var so = SpawnOffset();
                 return Coords.TryParse(t, 0, args.Caller.Pos, so, out a, out err) && Coords.TryParse(t, 3, args.Caller.Pos, so, out b, out err);
             }
             var ws = GetWorldEditMarks(args.Caller.Player?.PlayerUID ?? "console");
-            if (ws.min == null) { err = "Mark an area first with WorldEdit (/we mark, or the magic wand), or add two corners: x y z x y z."; return false; }
+            if (ws.min == null) { err = "Mark an area first: open WorldEdit with .we in chat (or the WorldEdit key), pick the Select tool, then left and right click two corners with the magic wand. Or add two corners: x y z x y z."; return false; }
             // WorldEdit's marked max is exclusive, like its own /we del
             a = ws.min; b = ws.max.AddCopy(-1, -1, -1);
             return true;
