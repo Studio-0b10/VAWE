@@ -49,6 +49,7 @@ namespace Vawe
 
         void Box(IPlayer pl, int slot, BlockPos min, BlockPos max, int color)
         {
+            if (CuiDrawsBoxes(pl)) return; // VAWE CUI draws its own (nicer) boxes for this player
             try
             {
                 // Cube mode takes the start block and the block past the end corner

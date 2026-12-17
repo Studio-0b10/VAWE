@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <ModVersion>1.6.0</ModVersion>
+    <ModVersion>1.7.0</ModVersion>
     <!-- Game install (read-only reference, never written to) -->
     <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(APPDATA)\Vintagestory</VintageStoryPath>
     <ModOutDir>$(MSBuildProjectDirectory)\bin\mod</ModOutDir>
@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <None Remove="assets/**" />
+    <Compile Remove="vawecui/**" />
+    <None Remove="vawecui/**" />
     <ModAssets Include="assets/**/*" />
   </ItemGroup>
 

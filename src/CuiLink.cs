@@ -1,0 +1,206 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using ProtoBuf;
+using Vintagestory.API.Common;
+using Vintagestory.API.Server;
+using Vawe.Cui;
+
+namespace Vawe
+{
+    /// <summary>
+    /// The "vawecui" channel for the optional VAWE CUI client add-on. VAWE itself stays server-side only:
+    /// nothing is sent to a player until their client says Hello, so vanilla clients never see a packet.
+    /// The add-on's buttons and hotkeys just type /vawe commands, so there are no other server handlers.
+    /// </summary>
+    public partial class VaweSystem
+    {
+        IServerNetworkChannel cuiChannel;
+        class CuiClient { public bool DrawsBoxes; public byte[] LastSent; public double LastSentMs; public int GhostSentFor; }
+        readonly Dictionary<string, CuiClient> cuiClients = new Dictionary<string, CuiClient>();
+        double lastCuiMs;
+        // smoothed blocks per second of the running job
+        int rateJobId; long rateDone; double rateMs; float rate;
+
+        void StartCuiLink()
+        {
+            if (!cfg.CuiEnabled) return;
+            cuiChannel = sapi.Network.RegisterChannel(CuiProtocol.Channel)
+                .RegisterMessageType<CuiHello>()
+                .RegisterMessageType<CuiBox>()
+                .RegisterMessageType<CuiJob>()
+                .RegisterMessageType<CuiShape>()
+                .RegisterMessageType<CuiState>()
+                .RegisterMessageType<CuiGhost>()
+                .SetMessageHandler<CuiHello>(OnCuiHello);
+            sapi.Event.PlayerDisconnect += pl => cuiClients.Remove(pl.PlayerUID);
+            sapi.Event.RegisterGameTickListener(_ => CuiTick(), Math.Max(100, cfg.CuiUpdateMs));
+        }
+
+        void OnCuiHello(IServerPlayer pl, CuiHello hello)
+        {
+            if (!pl.HasPrivilege(cfg.RequiredPrivilege)) return; // nothing to show players who cannot use VAWE
+            cuiClients[pl.PlayerUID] = new CuiClient { DrawsBoxes = hello.DrawsBoxes };
+            if (cfg.DebugLog) sapi.Logger.Notification($"[vawe] VAWE CUI {hello.Version} connected for {pl.PlayerName}");
+            SendCui(pl, force: true);
+        }
+
+        /// <summary>True when this player's VAWE CUI draws the boxes, so the server's highlight boxes are skipped.</summary>
+        bool CuiDrawsBoxes(IPlayer pl) => pl != null && cuiClients.TryGetValue(pl.PlayerUID, out var c) && c.DrawsBoxes;
+
+        void CuiTick()
+        {
+            if (cuiClients.Count == 0) return;
+            double now = sapi.World.ElapsedMilliseconds;
+            UpdateRate(now);
+            foreach (var uid in cuiClients.Keys.ToList())
+            {
+                var pl = sapi.World.PlayerByUid(uid) as IServerPlayer;
+                if (pl == null || pl.ConnectionState != EnumClientState.Playing) continue;
+                SendCui(pl, force: false);
+            }
+            lastCuiMs = now;
+        }
+
+        void UpdateRate(double now)
+        {
+            var j = current;
+            if (j == null || !j.Started) { rateJobId = 0; rate = 0; return; }
+            if (rateJobId != j.Id) { rateJobId = j.Id; rateDone = j.Done; rateMs = now; rate = 0; return; }
+            double dt = (now - rateMs) / 1000.0;
+            if (dt < 0.4) return;
+            float r = (float)((j.Done - rateDone) / dt);
+            rate = rate <= 0 ? r : rate * 0.7f + r * 0.3f;
+            rateDone = j.Done; rateMs = now;
+        }
+
+        void SendCui(IServerPlayer pl, bool force)
+        {
+            if (cuiChannel == null || !cuiClients.TryGetValue(pl.PlayerUID, out var cl)) return;
+            double now = sapi.World.ElapsedMilliseconds;
+            CuiState st;
+            try { st = BuildCuiState(pl); }
+            catch (Exception e) { if (cfg.DebugLog) sapi.Logger.Warning("[vawe] CUI state failed: " + e.Message); return; }
+
+            // The ghost of a held paste goes once per job, before the state that names it
+            var held = queue.Count > 0 && queue.Peek().Held && queue.Peek().OwnerUid == pl.PlayerUID ? queue.Peek() : null;
+            if (held != null && held.Kind == JobKind.Paste && held.Schem != null && cl.GhostSentFor != held.Id)
+            {
+                try { cuiChannel.SendPacket(BuildGhost(held), pl); } catch (Exception e) { sapi.Logger.Warning("[vawe] CUI ghost failed: " + e.Message); }
+                cl.GhostSentFor = held.Id;
+            }
+            st.GhostJobId = held != null && cl.GhostSentFor == held.Id ? held.Id : 0;
+
+            byte[] bytes;
+            using (var ms = new MemoryStream()) { Serializer.Serialize(ms, st); bytes = ms.ToArray(); }
+            if (!force && cl.LastSent != null && bytes.AsSpan().SequenceEqual(cl.LastSent) && now - cl.LastSentMs < 5000) return;
+            cl.LastSent = bytes; cl.LastSentMs = now;
+            cuiChannel.SendPacket(st, pl);
+        }
+
+        static CuiBox ToBox(Job j) => JobBounds(j, out var a, out var b) ? new CuiBox(a.X, a.Y, a.Z, b.X, b.Y, b.Z) : null;
+
+        CuiJob ToCuiJob(Job j, string uid, bool running)
+        {
+            var cj = new CuiJob
+            {
+                Id = j.Id, Label = j.Label, Kind = j.Kind.ToString(), Held = j.Held, Ready = j.Ready,
+                Mine = j.OwnerUid != null && j.OwnerUid == uid, Group = j.Group,
+                Done = j.Done, Total = j.Total, Box = ToBox(j),
+                Pieces = j.Cells?.Count ?? 0, PieceIndex = j.Next,
+            };
+            if (running)
+            {
+                cj.Percent = j.Total > 0 ? (float)Math.Min(100, 100.0 * j.Done / j.Total) : 0;
+                cj.Paused = paused;
+                double now = sapi.World.ElapsedMilliseconds;
+                cj.WaitingForChunks = j.WaitingSinceMs > 0 && now - j.WaitingSinceMs > 2000;
+                cj.BlocksPerSecond = rateJobId == j.Id ? Math.Max(0, rate) : 0;
+                if (cj.BlocksPerSecond > 0 && j.Total > j.Done) cj.SecondsLeft = (float)((j.Total - j.Done) / cj.BlocksPerSecond);
+                else if (j.Started && j.Done > 0 && j.Done < j.Total)
+                {
+                    double secs = (now - j.StartedMs) / 1000;
+                    cj.SecondsLeft = (float)(secs * (j.Total - j.Done) / j.Done);
+                }
+                if (j.Cells != null && j.Next < j.Cells.Count && j.Kind != JobKind.Relight && j.Kind != JobKind.Liquids)
+                {
+                    var c = j.Cells[j.Next];
+                    cj.Piece = new CuiBox(c.MinX, c.MinY, c.MinZ, c.MaxX - 1, c.MaxY - 1, c.MaxZ - 1);
+                }
+            }
+            return cj;
+        }
+
+        CuiState BuildCuiState(IServerPlayer pl)
+        {
+            string uid = pl.PlayerUID;
+            bool admin = pl.HasPrivilege(Privilege.controlserver);
+            var st = new CuiState
+            {
+                Running = current != null ? ToCuiJob(current, uid, true) : null,
+                SpeedMs = cfg.MillisecondsPerTick,
+                LoadFactor = (float)loadFactor,
+                MaxSpeedMs = admin || cfg.MaxSpeedMs <= 0 ? 200 : Math.Min(200, cfg.MaxSpeedMs),
+                HeldBlocks = heldCount,
+                RelightColumns = pendingRelight.Count + (current?.Kind == JobKind.Relight ? Math.Max(0, (current.Cells?.Count ?? 0) - current.Next) : 0),
+                PreviewMode = previewPlayers.Contains(uid),
+                Paused = paused,
+                ServerVersion = Mod?.Info?.Version,
+            };
+            foreach (var j in queue.Take(Math.Max(1, cfg.CuiQueueShown))) st.Queue.Add(ToCuiJob(j, uid, false));
+
+            // Undo steps, newest first: a batch or script is one step
+            foreach (var g in undoRecords.GroupBy(UndoUnit).OrderByDescending(g => g.Max(r => r.JobId)).Take(10))
+            {
+                var r = g.OrderBy(x => x.JobId).First();
+                st.UndoSteps.Add(r.Group != 0 ? $"{r.GroupLabel ?? "batch"} ({g.Count()} jobs)" : $"#{r.JobId} {r.Label}" + (r.Complete ? "" : " (cancelled part way)"));
+            }
+
+            var ws = GetWorldEditMarks(uid);
+            if (ws.min != null && ws.max != null) st.Selection = new CuiBox(ws.min.X, ws.min.Y, ws.min.Z, ws.max.X - 1, ws.max.Y - 1, ws.max.Z - 1);
+
+            var held = queue.Count > 0 && queue.Peek().Held && queue.Peek().OwnerUid == uid ? queue.Peek() : null;
+            var s = held?.Shape;
+            if (s != null)
+                st.HeldShape = new CuiShape { Kind = (int)s.Kind, CX = s.CX, CY = s.CY, CZ = s.CZ, Radius = s.Radius, Height = s.Height, Thickness = s.Thickness, Half = s.Half,
+                    X1 = s.X1, Y1 = s.Y1, Z1 = s.Z1, X2 = s.X2, Y2 = s.Y2, Z2 = s.Z2, Faces = s.Faces };
+            return st;
+        }
+
+        /// <summary>The outer surface of a held paste (blocks with an empty neighbour), at most CuiGhostMaxBlocks of them.</summary>
+        CuiGhost BuildGhost(Job job)
+        {
+            var schem = job.Schem;
+            uint mask = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            var solid = new Dictionary<uint, int>();
+            for (int i = 0; i < schem.Indices.Count; i++)
+            {
+                if (!job.Map.TryGetValue(schem.BlockIds[i], out var b) || b == null || b.BlockId == 0 || b.ForFluidsLayer) continue;
+                solid[schem.Indices[i]] = b.BlockId;
+            }
+            uint Pack(int x, int y, int z) => (uint)x | ((uint)z << 10) | ((uint)y << 20);
+            var surface = new List<(uint idx, int id)>();
+            foreach (var kv in solid)
+            {
+                int x = (int)(kv.Key & mask), y = (int)((kv.Key >> 20) & mask), z = (int)((kv.Key >> 10) & mask);
+                bool open = x == 0 || y == 0 || z == 0
+                    || !solid.ContainsKey(Pack(x - 1, y, z)) || !solid.ContainsKey(Pack(x + 1, y, z))
+                    || !solid.ContainsKey(Pack(x, y - 1, z)) || !solid.ContainsKey(Pack(x, y + 1, z))
+                    || !solid.ContainsKey(Pack(x, y, z - 1)) || !solid.ContainsKey(Pack(x, y, z + 1));
+                if (open) surface.Add((kv.Key, kv.Value));
+            }
+            var g = new CuiGhost { JobId = job.Id, OriginX = job.Origin.X, OriginY = job.Origin.Y, OriginZ = job.Origin.Z, SurfaceTotal = surface.Count };
+            int cap = Math.Max(0, cfg.CuiGhostMaxBlocks);
+            // Over the cap: thin out evenly, so the whole outline still shows
+            IEnumerable<(uint idx, int id)> pick = surface;
+            if (surface.Count > cap)
+            {
+                double step = (double)surface.Count / Math.Max(1, cap);
+                pick = Enumerable.Range(0, cap).Select(i => surface[(int)(i * step)]);
+            }
+            foreach (var (idx, id) in pick) { g.Positions.Add((int)idx); g.BlockIds.Add(id); }
+            return g;
+        }
+    }
+}

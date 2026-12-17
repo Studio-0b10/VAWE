@@ -45,6 +45,7 @@ namespace Vawe
 
             RegisterCommands();
             if (cfg.EnableTheRealWand) RegisterTheRealWand();
+            StartCuiLink();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
             api.Event.GameWorldSave += RestoreFalling;
@@ -286,8 +287,8 @@ namespace Vawe
                 .EndSubCommand()
 
                 .BeginSubCommand("cancel")
-                    .WithDescription("Stop the running job (what is done stays, and can be undone). '/vawe cancel all' also empties the queue. '/vawe cancel batch' stops a whole batch or script and takes back what it built.")
-                    .WithArgs(p.OptionalWord("all"))
+                    .WithDescription("Stop the running job (what is done stays, and can be undone). '/vawe cancel all' also empties the queue. '/vawe cancel batch' stops a whole batch or script and takes back what it built. '/vawe cancel <id>' stops or unqueues that one job.")
+                    .WithArgs(p.OptionalWord("all|batch|id"))
                     .HandleWith(OnCancel)
                 .EndSubCommand()
 
@@ -339,7 +340,7 @@ namespace Vawe
             "/vawe cyl|hcyl <blocks> <radius> <height> [thickness] [x y z], pyramid|hpyramid <blocks> <size> [thickness] [x y z]\n" +
             "/vawe relight [x y z x y z | pending] - fix dark or wrongly lit patches (done by itself once all queued building is finished)\n" +
             "/vawe preview [on|off] - see the box first, then /vawe confirm; /vawe size - size of your selection\n" +
-            "/vawe status, pause, resume, cancel [all|batch], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
+            "/vawe status, pause, resume, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
             "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.";
 
         string WorldEditFolder() => sapi.GetOrCreateDataPath("WorldEdit");
@@ -1138,7 +1139,8 @@ namespace Vawe
         {
             string word = args.Parsers[0].IsMissing ? "" : ((string)args[0]).Trim();
             if (word.Equals("batch", StringComparison.OrdinalIgnoreCase)) return CancelBatch(args);
-            bool all = word.Equals("all", StringComparison.OrdinalIgnoreCase);
+            if (int.TryParse(word.TrimStart('#'), out int id)) return CancelById(id);
+            bool all =word.Equals("all", StringComparison.OrdinalIgnoreCase);
             ClearHeldPreview();
             int dropped = 0;
             if (all) { dropped = queue.Count; queue.Clear(); }
@@ -1157,6 +1159,22 @@ namespace Vawe
             if (dropped > 0) msg += $" Removed {dropped} queued job(s).";
             if (!all && queue.Any(j => j.Group != 0)) msg += " The rest of the batch carries on; /vawe cancel batch stops it all and takes it back.";
             return TextCommandResult.Success(msg.Trim());
+        }
+
+        /// <summary>/vawe cancel &lt;id&gt;: stop the running job or take one job out of the queue.</summary>
+        TextCommandResult CancelById(int id)
+        {
+            if (current != null && current.Id == id)
+            {
+                var j = current;
+                FinishJob(j, cancelled: true);
+                return TextCommandResult.Success($"Cancelled job #{j.Id} ({j.Label}) at {Percent(j)}%." + (j.Undo != null ? " /vawe undo puts back what was changed." : ""));
+            }
+            var q = queue.FirstOrDefault(x => x.Id == id);
+            if (q == null) return TextCommandResult.Error($"No running or queued job #{id}. /vawe status lists them.");
+            if (queue.Peek() == q && q.Held) ClearBox(OwnerOf(q), SlotPreview);
+            RemoveFromQueue(q);
+            return TextCommandResult.Success($"Removed queued job #{q.Id} ({q.Label})." + (q.Group != 0 ? " The rest of its batch carries on." : ""));
         }
 
         /// <summary>/vawe cancel batch: stop the running batch or script, drop the rest of it, and take back everything it built.</summary>

@@ -106,6 +106,18 @@ namespace Vawe
         /// <summary>Keep the game's support beam map right: after VAWE pastes and undoes, and whenever a chunk loads
         /// (that also fixes beams that came in with vanilla /we paste or worldgen structures). The map is what stops cave-ins.</summary>
         public bool KeepBeamSupportMap = true;
+
+        /// <summary>Talk to the optional VAWE CUI client add-on (HUD, panels, outlines). Only players whose client has it get anything.</summary>
+        public bool CuiEnabled = true;
+
+        /// <summary>How often VAWE CUI players get an update, in milliseconds (only sent when something changed).</summary>
+        public int CuiUpdateMs = 500;
+
+        /// <summary>How many queued jobs VAWE CUI players see in the queue panel.</summary>
+        public int CuiQueueShown = 12;
+
+        /// <summary>At most this many surface blocks are sent for the see-through ghost of a held paste preview.</summary>
+        public int CuiGhostMaxBlocks = 30000;
     }
 }
 
