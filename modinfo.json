@@ -4,7 +4,7 @@
   "name": "VAWE - Vintage Async WorldEdit",
   "authors": [ "Studio 0b10", "Jason", "Claude (Anthropic AI)" ],
   "description": "A 3D printer for your Vintage Story. Paste huge WorldEdit schematics and clear, fill or replace huge areas (with % block mixes and masks) without freezing or crashing the server. Works a few chunk pieces per tick, bottom layer first, slows down when the server is busy. Shapes, walls, masks, block lists, scripts and Minecraft schematic import. Queue, pause, cancel and undo, and it carries on after a restart. Lighting is fixed once all the building is done. Server-side only: players need nothing installed.",
-  "version": "1.7.4",
+  "version": "1.7.5",
   "side": "Server",
   "requiredOnClient": false,
   "requiredOnServer": true,

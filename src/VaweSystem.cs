@@ -2052,8 +2052,10 @@ namespace Vawe
 
         void TryDeleteDir(string dir)
         {
-            try { if (dir != null && Directory.Exists(dir) && dir.StartsWith(undoRoot)) Directory.Delete(dir, true); }
-            catch (Exception e) { sapi.Logger.Warning("[vawe] Could not delete " + dir + ": " + e.Message); }
+            // Off the main thread: an undo folder of a big build holds thousands of files, and deleting them stalled the
+            // server for about 3 s at the end of every big undo
+            if (dir == null || undoRoot == null || !dir.StartsWith(undoRoot) || !Directory.Exists(dir)) return;
+            Task.Run(() => { try { Directory.Delete(dir, true); } catch (Exception e) { sapi.Logger.Warning("[vawe] Could not delete " + dir + ": " + e.Message); } });
         }
 
         void SaveWorld()
