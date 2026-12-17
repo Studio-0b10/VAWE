@@ -172,7 +172,10 @@ All in the game's data folder.
 | `LiquidsLast` | true | Hold back water, lava and other liquids and place them after all queued building, before the lighting |
 | `GravityBlocksLast` | true | Hold back sand, gravel and other falling blocks and place them after all queued building, before the liquids |
 | `GravityBlocksStayPut` | true | Falling blocks VAWE places stay put even with nothing under them (they can still fall if a player disturbs them later) |
-| `SecondsBetweenRelights` | 1 | Pause between relit chunk columns |
+| `LightingInBackground` | true | Do the lighting stage on VAWE's own background thread, so the server doesn't stall. Off: light on the main thread (laggy) |
+| `SecondsBetweenBackgroundLighting` | 0.25 | Rest between lighting tiles in the background |
+| `SecondsBetweenRelights` | 1 | Rest between lighting tiles when lighting runs on the main thread |
+| `MaxSecondsWaitingForGameLighting` | 120 | Before each tile, wait up to this long for the game's own light updates to finish |
 | `ResumeAfterRestart` | true | Carry on unfinished jobs after a restart |
 | `MissingBlockReplacements` | a few | Swaps for block codes your game does not have (`*` at the end carries the rest over) |
 | `MaxSpeedMs` | 60 | Top speed (ms per tick) players without `controlserver` may set with `/vawe speed`. 0 = no cap |
@@ -189,9 +192,18 @@ All in the game's data folder.
 
 `PrefetchColumns` is an old setting that no longer does anything.
 
+## Lighting
+
+Lighting is the last stage of every build, and it matters: without it a build has dark patches and wrong sunlight. It is also the slowest part, so VAWE shows it as its own stage. Chat and the console announce it, progress lines count it, and VAWE CUI gives it an amber bar.
+
+- **When:** once all queued building, sand, gravel and liquids are done. New building goes first and pushes lighting back.
+- **How:** VAWE groups the changed chunk columns into 3x3 tiles and relights one tile at a time on a background thread of its own. While a tile is lit, the game's own lighting thread is paused and VAWE writes no blocks, so the two never write light at once. That clash crashed the server in 1.7.1.
+- **Do:** let it finish before giving more VAWE commands. Commands given during lighting answer with a note saying so.
+- **Ceiling:** a paste that reaches above the world height says so before it starts ("clips the ceiling by N block layers"). In VAWE CUI its preview box turns red. Paste lower to keep the top.
+
 ## Known limits
 
-- **Lighting hitches:** relighting one chunk column takes the game about 0.6 to 1.4 s. VAWE does one column at a time with a 1 s gap, so a huge build ends with a lighting phase that has short hitches. New building jobs go first.
+- **Lighting speed:** on the 410x361x274 test citadel, lighting took about 30 s in 1.7.3 (2 min 9 s in 1.7.2) with no "server overloaded" warnings. If a game update changes the internals the background thread needs, VAWE says so in the log and lights on the main thread instead, with short hitches.
 - **Fresh land** is limited by the game generating chunks, not by VAWE. Big clears of empty sky are limited by the game loading chunk columns.
 - **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in.
 - **Sizes:** Minecraft builds over 1024 blocks in any direction are refused; shapes can be at most 4 times the world height.

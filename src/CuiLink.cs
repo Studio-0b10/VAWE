@@ -109,6 +109,8 @@ namespace Vawe
                 Mine = j.OwnerUid != null && j.OwnerUid == uid, Group = j.Group,
                 Done = j.Done, Total = j.Total, Box = ToBox(j),
                 Pieces = j.Cells?.Count ?? 0, PieceIndex = j.Next,
+                ClipTop = j.Kind == JobKind.Paste ? ClipsCeiling(j) : 0,
+                LightWait = j.Kind == JobKind.Relight ? j.LightWaitNote : null,
             };
             if (running)
             {
@@ -143,10 +145,11 @@ namespace Vawe
                 LoadFactor = (float)loadFactor,
                 MaxSpeedMs = admin || cfg.MaxSpeedMs <= 0 ? 200 : Math.Min(200, cfg.MaxSpeedMs),
                 HeldBlocks = heldCount,
-                RelightColumns = pendingRelight.Count + (current?.Kind == JobKind.Relight ? Math.Max(0, (current.Cells?.Count ?? 0) - current.Next) : 0),
+                RelightColumns = LightingColumnsLeft(),
                 PreviewMode = previewPlayers.Contains(uid),
                 Paused = paused,
                 ServerVersion = Mod?.Info?.Version,
+                Lighting = LightingStage(),
             };
             foreach (var j in queue.Take(Math.Max(1, cfg.CuiQueueShown))) st.Queue.Add(ToCuiJob(j, uid, false));
 

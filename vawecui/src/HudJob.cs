@@ -43,20 +43,39 @@ namespace Vawe.Cui
             var l = new List<(string, string)>();
             bar = false; percent = 0;
             if (st == null || !c.ShowHud) return l;
-            if (c.HudJob && st.Running != null)
+            var run = st.Running;
+            bool lightingRuns = run != null && run.Kind == "Relight";
+            if (c.HudJob && run != null)
             {
-                l.Add(("job", "VAWE " + sys.JobLine(st.Running)));
-                bar = true; percent = st.Running.Percent;
+                if (lightingRuns)
+                {
+                    // Lighting is its own stage, with its own (amber) bar
+                    string left = run.SecondsLeft >= 0 ? $" - about {CuiSystem.Duration(run.SecondsLeft)} left" : "";
+                    string state = run.Paused ? " - paused" : run.WaitingForChunks ? " - waiting for chunks" : "";
+                    l.Add(("light", $"VAWE lighting #{run.Id}: {run.Percent:0}% - tile {Math.Min(run.PieceIndex + 1, run.Pieces)} of {run.Pieces}{left}{state}"));
+                    if (run.LightWait != null) l.Add(("lightwait", "  " + char.ToUpper(run.LightWait[0]) + run.LightWait.Substring(1)));
+                }
+                else
+                {
+                    l.Add(("job", "VAWE " + sys.JobLine(run)));
+                    if (run.ClipTop > 0) l.Add(("jobclip", $"  Clips the world ceiling: the top {run.ClipTop} layers are cut off"));
+                }
+                bar = true; percent = run.Percent;
             }
+            if (c.HudLightingWarning && st.Lighting)
+                l.Add(("lightwarn", lightingRuns
+                    ? "Lighting in progress: more VAWE commands now are not recommended"
+                    : $"Lighting waits for the building ({st.RelightColumns:N0} columns): let it finish before more commands"));
             if (c.HudQueue)
             {
                 var held = st.Queue.FirstOrDefault(j => j.Held && j.Mine);
                 if (held != null) l.Add(("held", $"Preview #{held.Id} {held.Label} - Ctrl+Shift+Enter builds it, Ctrl+Shift+Backspace drops it"));
+                if (held != null && held.ClipTop > 0) l.Add(("heldclip", $"  Red box: clips the world ceiling by {held.ClipTop} layers (the top gets cut off). Paste lower to keep it."));
                 int waiting = st.Queue.Count(j => !j.Held);
                 var extra = new List<string>();
                 if (waiting > 0) extra.Add($"{waiting} queued");
                 if (st.HeldBlocks > 0) extra.Add($"{st.HeldBlocks:N0} sand/liquid blocks to go in last");
-                if (st.RelightColumns > 0) extra.Add($"lighting {st.RelightColumns:N0} chunk columns");
+                if (st.RelightColumns > 0 && !lightingRuns) extra.Add($"lighting {st.RelightColumns:N0} chunk columns");
                 if (st.Paused && st.Running == null) extra.Add("paused");
                 if (extra.Count > 0) l.Add(("queue", "Queue: " + string.Join(", ", extra)));
             }
@@ -83,6 +102,7 @@ namespace Vawe.Cui
             if (lay != layout || SingleComposer == null) { layout = lay; Compose(lines, bar); }
             foreach (var (key, text) in lines) SingleComposer.GetDynamicText(key)?.SetNewText(text);
             if (bar) SingleComposer.GetStatbar("bar")?.SetValues(percent, 0, 100);
+            if (bar) SingleComposer.GetStatbar("lightbar")?.SetValues(percent, 0, 100);
             if (!IsOpened()) TryOpen();
         }
 
@@ -105,10 +125,18 @@ namespace Vawe.Cui
                     compo.AddStatbar(ElementBounds.Fixed(0, y + 2, Width, 8), new double[] { 0.35, 0.65, 1.0, 1 }, "bar");
                     y += 14;
                 }
+                if (key == "light" && bar)
+                {
+                    compo.AddStatbar(ElementBounds.Fixed(0, y + 2, Width, 8), new double[] { 1.0, 0.75, 0.25, 1 }, "lightbar");
+                    y += 14;
+                }
             }
             SingleComposer = compo.EndChildElements().Compose();
-            var sb = SingleComposer.GetStatbar("bar");
-            if (sb != null) sb.ShowValueOnHover = false;
+            foreach (var k in new[] { "bar", "lightbar" })
+            {
+                var sb = SingleComposer.GetStatbar(k);
+                if (sb != null) sb.ShowValueOnHover = false;
+            }
         }
     }
 }

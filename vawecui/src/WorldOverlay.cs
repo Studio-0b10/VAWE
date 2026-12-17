@@ -82,8 +82,9 @@ namespace Vawe.Cui
             if (jk != jobBoxShown) { jobBoxShown = jk; if (jb != null) Cube(SlotJobBox, jb, Hl(80, 160, 255, 35)); else Clear(SlotJobBox); }
             var held = st.Queue.FirstOrDefault(j => j.Held && j.Mine);
             var hb = cfg.BoxesInsteadOfLines ? held?.Box : null;
-            string hk = Key(hb);
-            if (hk != heldBoxShown) { heldBoxShown = hk; if (hb != null) Cube(SlotHeldBox, hb, Hl(80, 255, 120, 45)); else Clear(SlotHeldBox); }
+            bool clips = held != null && held.ClipTop > 0;   // red: the top would be cut off by the world ceiling
+            string hk = Key(hb) + (clips ? "!" : "");
+            if (hk != heldBoxShown) { heldBoxShown = hk; if (hb != null) Cube(SlotHeldBox, hb, clips ? Hl(255, 70, 60, 55) : Hl(80, 255, 120, 45)); else Clear(SlotHeldBox); }
 
             // paste ghost
             var g = sys.Ghost;
@@ -260,7 +261,7 @@ namespace Vawe.Cui
                     foreach (var (box, ms) in trail) BoxLines(box, Col(255, 180, 40, (int)(200 * (1 - (now - ms) / TrailMs))));
                 }
                 var held = st.Queue.FirstOrDefault(j => j.Held && j.Mine);
-                if (held?.Box != null && !cfg.BoxesInsteadOfLines) BoxLines(held.Box, Col(80, 255, 120, 230));
+                if (held?.Box != null && !cfg.BoxesInsteadOfLines) BoxLines(held.Box, held.ClipTop > 0 ? Col(255, 70, 60, 240) : Col(80, 255, 120, 230));
                 foreach (var j in st.Queue) if (j.Box != null && sys.ShownJobs.Contains(j.Id)) BoxLines(j.Box, Col(230, 230, 230, 200));
                 if (cfg.ShapeOutlines && st.HeldShape != null && shapeWire.Count > 0)
                 {

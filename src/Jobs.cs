@@ -23,6 +23,8 @@ namespace Vawe
         public List<(Vec3d start, Vec3d end)> Beams;
         // Paste: VS Siding panels that share a block with another block, world coordinates
         public List<SidingGuest> Guests;
+        // Lighting: the chunk columns this 3x3 tile covers (null for other jobs)
+        public List<(int cx, int cz)> Members;
 
         public long ColumnKey => ((long)CX << 32) | (uint)CZ;
         public long Volume => (long)(MaxX - MinX) * (MaxY - MinY) * (MaxZ - MinZ);
@@ -77,6 +79,8 @@ namespace Vawe
 
         public bool Held, HoldChecked;   // /vawe preview: waiting at the head of the queue for /vawe confirm
         public double StartedMs, LastMessageMs, LastSaveMs, WaitingSinceMs;
+        public double LightWaitSinceMs;   // relight: since when the next column waits for the game's own lighting
+        public string LightWaitNote;      // relight: what it waits for (progress lines and the HUD)
         public bool Started;
     }
 
@@ -91,6 +95,8 @@ namespace Vawe
         public string GroupLabel;
         public List<UndoCell> Cells = new List<UndoCell>();
         public List<long> Entities;   // creatures/armor stands this paste spawned (older undo folders have none)
+        public List<int[]> Fillers;     // multiblock filler spots this paste caused (the game adds them): cleared on undo
+        public List<string> FillersBack; // "x,y,z,code" fillers this job cleared next to a controller it overwrote: put back on undo
         [Newtonsoft.Json.JsonIgnore] public string Dir;
     }
 

@@ -47,14 +47,15 @@ namespace Vawe
             if (cfg.EnableTheRealWand) RegisterTheRealWand();
             StartCuiLink();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
-            api.Event.GameWorldSave += RestoreFalling;
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { lightGuard?.Release(); RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
+            // (no RestoreFalling on world save any more: see Liquids.cs)
             api.Event.RegisterGameTickListener(OnTick, Math.Max(10, cfg.TickIntervalMs));
             if (cfg.KeepBeamSupportMap) api.Event.ChunkColumnLoaded += (col, chunks) => VaweExtras.OnColumnLoaded(sapi, col, chunks);
         }
 
         void OnRunGame()
         {
+            RepairFallingAfterCrash();
             undoRoot = Path.Combine(sapi.GetOrCreateDataPath("VaweUndo"), Safe(sapi.World.SavegameIdentifier));
             Directory.CreateDirectory(undoRoot);
             foreach (var dir in Directory.GetDirectories(undoRoot))
@@ -94,7 +95,7 @@ namespace Vawe
                 if (j.Kind == JobKind.Relight && j.Replay == null)
                 {
                     // the "lighting for everything" job: put what is left back on the waiting list
-                    for (int i = j.Next; i < (j.Cells?.Count ?? 0); i++) st.Relight.Add(new long[] { j.Cells[i].ColumnKey, j.Cells[i].MinY, j.Cells[i].MaxY });
+                    for (int i = j.Next; i < (j.Cells?.Count ?? 0); i++) foreach (var key in ColumnKeys(j.Cells[i])) st.Relight.Add(new long[] { key, j.Cells[i].MinY, j.Cells[i].MaxY });
                     continue;
                 }
                 if (j.Held) continue; // a preview nobody confirmed is not built after a restart
@@ -647,7 +648,7 @@ namespace Vawe
             });
 
             string w = where != null ? $" at {where}" : "";
-            return TextCommandResult.Success($"VAWE: reading {Path.GetFileName(path)}{w} ({Show(at)}). Job #{job.Id}" + (queue.Count > 1 || current != null ? $", {queue.Count - 1 + (current != null ? 1 : 0)} job(s) ahead." : "."));
+            return TextCommandResult.Success($"VAWE: reading {Path.GetFileName(path)}{w} ({Show(at)}). Job #{job.Id}" + (queue.Count > 1 || current != null ? $", {queue.Count - 1 + (current != null ? 1 : 0)} job(s) ahead." : ".") + LightingNote());
         }
 
         string ResolveSchematic(string file, out string err)
@@ -847,7 +848,11 @@ namespace Vawe
             }
             var s = job.Schem;
             string msg = $"Job #{job.Id} {job.Label}: {s.SizeX}x{s.SizeY}x{s.SizeZ}, {job.Total:N0} blocks in {job.Cells.Count:N0} pieces, from {Show(job.Origin)} to {Show(job.Origin.AddCopy(s.SizeX - 1, s.SizeY - 1, s.SizeZ - 1))}.";
-            if (job.CutOff > 0) msg += $" Warning: {job.CutOff:N0} blocks are outside the world (world height is {sapi.WorldManager.MapSizeY}) and will be skipped.";
+            int clip = ClipsCeiling(job);
+            if (clip > 0)
+                msg += $" WARNING: it clips the ceiling by {clip:N0} block layer(s). The world is {sapi.WorldManager.MapSizeY} high, so the top {clip:N0} layers ({job.CutOff:N0} blocks) are cut off." +
+                       (s.SizeY <= sapi.WorldManager.MapSizeY ? $" To keep them, /vawe cancel {job.Id} and paste {clip:N0} blocks lower." : $" The build is {s.SizeY} tall, taller than the world itself.");
+            else if (job.CutOff > 0) msg += $" Warning: {job.CutOff:N0} blocks are outside the world and will be skipped.";
             if (job.Replaced.Count > 0) msg += $" {job.Replaced.Count} block type(s) this game does not have were swapped for the closest match: {string.Join(", ", job.Replaced.Take(4))}" + (job.Replaced.Count > 4 ? ", ..." : "") + ".";
             if (job.MissingCodes.Count > 0) msg += $" {job.MissingCodes.Count} unknown block type(s) skipped, e.g. {string.Join(", ", job.MissingCodes.Take(4))}.";
             if (job.McNote != null) msg += " " + job.McNote;
@@ -933,7 +938,7 @@ namespace Vawe
             job.Ready = true;
             queue.Enqueue(job);
             int ahead = queue.Count - 1 + (current != null ? 1 : 0);
-            return TextCommandResult.Success($"VAWE job #{job.Id}: {job.Label}, {x2 - x1 + 1}x{y2 - y1 + 1}x{z2 - z1 + 1} = {job.Total:N0} blocks, from {Show(new BlockPos(x1, y1, z1))} to {Show(new BlockPos(x2, y2, z2))}." + (ahead > 0 ? $" {ahead} job(s) ahead." : ""));
+            return TextCommandResult.Success($"VAWE job #{job.Id}: {job.Label}, {x2 - x1 + 1}x{y2 - y1 + 1}x{z2 - z1 + 1} = {job.Total:N0} blocks, from {Show(new BlockPos(x1, y1, z1))} to {Show(new BlockPos(x2, y2, z2))}." + (ahead > 0 ? $" {ahead} job(s) ahead." : "") + LightingNote());
         }
 
         TextCommandResult OnShape(TextCommandCallingArgs args, ShapeKind kind, bool hollow)
@@ -1025,15 +1030,87 @@ namespace Vawe
             int ahead = queue.Count - 1 + (current != null ? 1 : 0);
             return TextCommandResult.Success($"VAWE job #{job.Id}: {job.Label} centred at {Show(c)}, {cells.Count:N0} pieces to print." +
                 (cut ? " Part of it is outside the world (too high, too low or past the edge) and will be skipped." : "") +
-                (ahead > 0 ? $" {ahead} job(s) ahead." : ""));
+                (ahead > 0 ? $" {ahead} job(s) ahead." : "") + LightingNote());
         }
 
         readonly Dictionary<long, (int minY, int maxY)> pendingRelight = new Dictionary<long, (int minY, int maxY)>();
         double relightDueMs, liquidsDueMs;
         string relightOwner;
+        bool lightingInterrupted;   // new building pushed the lighting pass back onto the waiting list
+
+        /// <summary>Lighting is its own stage: running, queued, or pushed back by new building.</summary>
+        bool LightingStage() => current?.Kind == JobKind.Relight || lightingInterrupted || queue.Any(j => j.Kind == JobKind.Relight);
+
+        int LightingColumnsLeft() => pendingRelight.Count + (current?.Kind == JobKind.Relight ? LightColumns(current, current.Next) : 0)
+            + queue.Where(j => j.Kind == JobKind.Relight).Sum(j => LightColumns(j));
+
+        /// <summary>The chunk columns of a lighting piece (a tile's members, or the piece's own column).</summary>
+        static IEnumerable<long> ColumnKeys(Cell c) => c.Members == null
+            ? new[] { c.ColumnKey }
+            : c.Members.Select(m => ((long)m.cx << 32) | (uint)m.cz);
+
+        /// <summary>Chunk columns a lighting job still has to do, from piece 'from' on.</summary>
+        static int LightColumns(Job j, int from = 0)
+        {
+            if (j.Cells == null) return 0;
+            int n = 0;
+            for (int i = from; i < j.Cells.Count; i++) n += j.Cells[i].Members?.Count ?? 1;
+            return n;
+        }
+
+        /// <summary>
+        /// Groups the chunk columns to relight into 3x3 tiles. The game's FullRelight always relights one chunk around
+        /// the box it is given, so relighting each column alone did the same 3x3 area nine times over. One call per tile,
+        /// centred on the tile's middle column, covers all of it.
+        /// </summary>
+        static List<Cell> LightTiles(List<Cell> columns)
+        {
+            var tiles = new Dictionary<(int, int), Cell>();
+            foreach (var c in columns)
+            {
+                var key = (c.CX / 3, c.CZ / 3);
+                if (!tiles.TryGetValue(key, out var t))
+                {
+                    t = new Cell { CX = key.Item1 * 3 + 1, CZ = key.Item2 * 3 + 1, Members = new List<(int, int)>(),
+                        MinX = c.MinX, MaxX = c.MaxX, MinY = c.MinY, MaxY = c.MaxY, MinZ = c.MinZ, MaxZ = c.MaxZ };
+                    tiles[key] = t;
+                }
+                t.Members.Add((c.CX, c.CZ));
+                t.MinX = Math.Min(t.MinX, c.MinX); t.MaxX = Math.Max(t.MaxX, c.MaxX);
+                t.MinY = Math.Min(t.MinY, c.MinY); t.MaxY = Math.Max(t.MaxY, c.MaxY);
+                t.MinZ = Math.Min(t.MinZ, c.MinZ); t.MaxZ = Math.Max(t.MaxZ, c.MaxZ);
+            }
+            return tiles.Values.ToList();
+        }
+
+        /// <summary>The box handed to FullRelight for a lighting piece: the tile's middle column (the game adds one chunk all round).</summary>
+        static (BlockPos min, BlockPos max) LightBox(Cell c) => c.Members == null
+            ? (new BlockPos(c.MinX, c.MinY, c.MinZ), new BlockPos(c.MaxX - 1, c.MaxY - 1, c.MaxZ - 1))
+            : (new BlockPos(c.CX * CS, c.MinY, c.CZ * CS), new BlockPos(c.CX * CS + CS - 1, c.MaxY - 1, c.CZ * CS + CS - 1));
+
+        /// <summary>Send the relit chunks of a lighting piece to the players (once each).</summary>
+        void BroadcastLit(Cell c)
+        {
+            int mapY = sapi.WorldManager.MapSizeY;
+            int cy1 = Math.Max(0, c.MinY / CS - 1), cy2 = Math.Min(mapY / CS - 1, (c.MaxY - 1) / CS + 1);
+            int x1 = c.Members == null ? c.CX : c.CX - 1, x2 = c.Members == null ? c.CX : c.CX + 1;
+            int z1 = c.Members == null ? c.CZ : c.CZ - 1, z2 = c.Members == null ? c.CZ : c.CZ + 1;
+            for (int cx = Math.Max(0, x1); cx <= x2; cx++)
+                for (int cz = Math.Max(0, z1); cz <= z2; cz++)
+                    for (int cy = cy1; cy <= cy2; cy++)
+                        try { sapi.WorldManager.BroadcastChunk(cx, cy, cz, true); } catch { }
+        }
+
+        /// <summary>Added to the answer of any building command given while the lighting stage runs.</summary>
+        string LightingNote() => !LightingStage() ? "" :
+            $" Note: lighting is still in progress ({LightingColumnsLeft():N0} chunk columns left). More VAWE commands now are not recommended: new building pauses the lighting until it is done, and the server is already working hard.";
+
+        /// <summary>Clips the world ceiling: how many block layers of the paste are above world height.</summary>
+        int ClipsCeiling(Job job) => job.Schem == null || job.Origin == null ? 0 : Math.Max(0, job.Origin.Y + job.Schem.SizeY - sapi.WorldManager.MapSizeY);
 
         Job QueuePendingRelight(string label)
         {
+            lightingInterrupted = false;
             var job = new Job { Id = nextJobId++, Kind = JobKind.Relight, Label = label, OwnerUid = relightOwner, Ready = true };
             int mapY = sapi.WorldManager.MapSizeY;
             var cells = new List<Cell>();
@@ -1046,8 +1123,9 @@ namespace Vawe
                 cells.Add(c);
             }
             pendingRelight.Clear();
-            job.Origin = new BlockPos(cells[0].MinX, cells[0].MinY, cells[0].MinZ);
-            job.Cells = OrderCells(cells, true);
+            job.Cells = OrderCells(LightTiles(cells), true);
+            job.Total = job.Cells.Sum(c => c.Volume);
+            job.Origin = new BlockPos(job.Cells[0].MinX, job.Cells[0].MinY, job.Cells[0].MinZ);
             queue.Enqueue(job);
             return job;
         }
@@ -1059,13 +1137,13 @@ namespace Vawe
             {
                 if (pendingRelight.Count == 0) return TextCommandResult.Success("Nothing is waiting for lighting.");
                 var pj = QueuePendingRelight("lighting for everything built so far");
-                return TextCommandResult.Success($"VAWE job #{pj.Id}: relight {pj.Cells.Count:N0} chunk columns (queued after the current builds).");
+                return TextCommandResult.Success($"VAWE job #{pj.Id}: relight {LightColumns(pj):N0} chunk columns (queued after the current builds).");
             }
             if (!GetArea(args, corners, out BlockPos c1, out BlockPos c2, out string aerr)) return TextCommandResult.Error(aerr);
             var job = MakeRelightJob(args.Caller.Player?.PlayerUID, c1, c2, "relight");
             if (job == null) return TextCommandResult.Error("That area is outside the world.");
             queue.Enqueue(job);
-            return TextCommandResult.Success($"VAWE job #{job.Id}: relight, {job.Cells.Count:N0} chunk columns.");
+            return TextCommandResult.Success($"VAWE job #{job.Id}: relight, {LightColumns(job):N0} chunk columns.");
         }
 
         Job MakeRelightJob(string owner, BlockPos c1, BlockPos c2, string label)
@@ -1087,7 +1165,8 @@ namespace Vawe
                     job.Total += c.Volume;
                     cells.Add(c);
                 }
-            job.Cells = OrderCells(cells, true);
+            job.Cells = OrderCells(LightTiles(cells), true);
+            job.Total = job.Cells.Sum(c => c.Volume);
             return job;
         }
 
@@ -1250,6 +1329,16 @@ namespace Vawe
 
         void OnTick(float dt)
         {
+            // While a lighting tile is worked on in the background, VAWE writes nothing to the world (and keeps the
+            // game's own lighting thread paused): nothing may change the blocks or light being worked on
+            if (lightWorker != null)
+            {
+                if (lightWorker.Busy) return;
+                if (lightWorker.TakeResult(out string lerr, out double lms)) FinishLightTile(lerr, lms);
+            }
+            // A pause asked of the game's lighting thread never outlives the lighting job that asked for it
+            if (lightGuard != null && (current == null || current.Kind != JobKind.Relight || paused)) lightGuard.Release();
+            if (lightingInterrupted && pendingRelight.Count == 0) lightingInterrupted = false;
             if (cfg.ResumeAfterRestart && sapi.World.ElapsedMilliseconds - lastQueueSaveMs > 10000)
             {
                 lastQueueSaveMs = sapi.World.ElapsedMilliseconds;
@@ -1270,9 +1359,10 @@ namespace Vawe
                 for (int i = current.Next; i < current.Cells.Count; i++)
                 {
                     var cl = current.Cells[i];
-                    pendingRelight[cl.ColumnKey] = pendingRelight.TryGetValue(cl.ColumnKey, out var r) ? (Math.Min(r.minY, cl.MinY), Math.Max(r.maxY, cl.MaxY)) : (cl.MinY, cl.MaxY);
+                    foreach (var key in ColumnKeys(cl)) pendingRelight[key] = pendingRelight.TryGetValue(key, out var r) ? (Math.Min(r.minY, cl.MinY), Math.Max(r.maxY, cl.MaxY)) : (cl.MinY, cl.MaxY);
                 }
-                Tell(current, "Lighting paused while the new building goes in; it carries on afterwards.");
+                Tell(current, "Lighting paused while the new building goes in; it carries on afterwards. Tip: let lighting finish before giving more commands.");
+                lightingInterrupted = true;
                 current.Cells = null;
                 current = null;
             }
@@ -1315,17 +1405,34 @@ namespace Vawe
             while (sw.ElapsedMilliseconds < budget && pieces < Math.Max(1, cfg.MaxPiecesPerTick))
             {
                 // Relighting a column freezes the server for about a second, so space them out
-                if (job.Kind == JobKind.Relight && (pieces > 0 || now - lastRelightMs < 1000.0 * Math.Max(0.5, cfg.SecondsBetweenRelights))) break;
+                if (job.Kind == JobKind.Relight && (pieces > 0 || now - lastRelightMs < 1000.0 * (UseLightWorker() ? Math.Max(0, cfg.SecondsBetweenBackgroundLighting) : Math.Max(0.5, cfg.SecondsBetweenRelights)))) break;
                 if (cfg.MaxBlocksPerSecond > 0 && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && blockAllowance <= 0) break;
                 if (job.Next >= job.Cells.Count) { FinishJob(job, cancelled: false); return; }
                 var cell = job.Cells[job.Next];
 
-                if (!ColumnReady(cell.CX, cell.CZ, cell.MinY / CS, now))
+                if (cell.Members != null ? cell.Members.Count(m => ColumnReady(m.cx, m.cz, cell.MinY / CS, now, 3000)) < cell.Members.Count : !ColumnReady(cell.CX, cell.CZ, cell.MinY / CS, now))
                 {
                     if (job.WaitingSinceMs == 0) job.WaitingSinceMs = now;
                     break;
                 }
                 job.WaitingSinceMs = 0;
+                // Never relight while the game's own lighting thread writes light: in 1.7.1 that clash crashed the server
+                if (job.Kind == JobKind.Relight)
+                {
+                    lightGuard ??= MakeLightGuard();
+                    if (job.LightWaitSinceMs == 0) job.LightWaitSinceMs = now;
+                    if (!lightGuard.TryHold(now, now - job.LightWaitSinceMs, cfg.MaxSecondsWaitingForGameLighting * 1000, out string lw)) { job.LightWaitNote = lw; break; }
+                    job.LightWaitSinceMs = 0;
+                    job.LightWaitNote = null;
+                    if (UseLightWorker())
+                    {
+                        // Hand the tile to the background thread; the next tick that finds it done sends and counts it
+                        var (lmin, lmax) = LightBox(cell);
+                        if (lightWorker.Start(lmin, lmax)) { lightTileJob = job; lightTileCell = cell; }
+                        else lightGuard.Release();
+                        break;
+                    }
+                }
 
                 blocksWritten = 0;
                 // A fill over a piece that already is all the target block (empty sky for a fill with air) has nothing
@@ -1362,7 +1469,7 @@ namespace Vawe
             if (now - job.LastMessageMs >= cfg.ProgressMessageSeconds * 1000)
             {
                 job.LastMessageMs = now;
-                string extra = job.WaitingSinceMs > 0 && now - job.WaitingSinceMs > 5000 ? " (waiting for chunks to load)" : "";
+                string extra = job.WaitingSinceMs > 0 && now - job.WaitingSinceMs > 5000 ? " (waiting for chunks to load)" : job.LightWaitNote != null ? $" ({job.LightWaitNote})" : "";
                 Tell(job, ProgressLine(job) + extra);
             }
             if (cfg.SaveIntervalSeconds > 0 && now - job.LastSaveMs >= cfg.SaveIntervalSeconds * 1000)
@@ -1393,7 +1500,9 @@ namespace Vawe
                 Directory.CreateDirectory(job.Undo.Dir);
                 WriteManifest(job.Undo);
             }
-            Tell(job, $"Started job #{job.Id} {job.Label}: {job.Total:N0} blocks. /vawe status, /vawe pause, /vawe cancel.");
+            if (job.Kind == JobKind.Relight && job.Replay == null)
+                Tell(job, $"Started job #{job.Id} {job.Label}: {LightColumns(job):N0} chunk columns. Lighting is the slow, important last step; more VAWE commands now are not recommended. /vawe status, /vawe pause, /vawe cancel.");
+            else Tell(job, $"Started job #{job.Id} {job.Label}: {job.Total:N0} blocks. /vawe status, /vawe pause, /vawe cancel.");
         }
 
         void Prefetch(Job job)
@@ -1412,10 +1521,10 @@ namespace Vawe
             }
         }
 
-        void RequestColumn(int cx, int cz, double now)
+        void RequestColumn(int cx, int cz, double now, double retryMs = 30000)
         {
             long key = ((long)cx << 32) | (uint)cz;
-            if (columnRequested.TryGetValue(key, out double t) && now - t < 30000) return;
+            if (columnRequested.TryGetValue(key, out double t) && now - t < retryMs) return;
             columnRequested[key] = now;
             sapi.WorldManager.LoadChunkColumnPriority(cx, cz, new ChunkLoadOptions { OnLoaded = () => columnLoaded[key] = true });
         }
@@ -1441,13 +1550,13 @@ namespace Vawe
             catch { return false; }
         }
 
-        bool ColumnReady(int cx, int cz, int cy, double now)
+        bool ColumnReady(int cx, int cz, int cy, double now, double retryMs = 30000)
         {
             long key = ((long)cx << 32) | (uint)cz;
             bool here = sapi.WorldManager.GetChunk(cx, cy, cz) != null;
             if (here && (columnLoaded.ContainsKey(key) || GenerationDone(cx, cz))) return true;
             if (!here) columnLoaded.TryRemove(key, out _); // unloaded since: wait for a fresh load
-            RequestColumn(cx, cz, now);
+            RequestColumn(cx, cz, now, retryMs);
             // Safety net in case the game never calls back for a column that was already loaded:
             // after 15 s, accept it if it is there and nothing is being generated.
             if (here && columnRequested.TryGetValue(key, out double t) && now - t > 15000 && sapi.WorldManager.CurrentGeneratingChunkCount == 0)
@@ -1459,6 +1568,53 @@ namespace Vawe
         }
 
         double blockAllowance, lastAllowanceMs, lastRelightMs;
+        LightGuard lightGuard;
+        LightWorker lightWorker;
+        bool lightWorkerTried;
+        Job lightTileJob;
+        Cell lightTileCell;
+        int lightTilesDone;
+        double lightTileMsTotal, lightTileMsMax;
+
+        /// <summary>Light on VAWE's own background thread (default), unless that is turned off or not possible with this game version.</summary>
+        bool UseLightWorker()
+        {
+            if (!cfg.LightingInBackground) return false;
+            if (!lightWorkerTried)
+            {
+                lightWorkerTried = true;
+                var w = new LightWorker(sapi);
+                if (w.Available) lightWorker = w;
+                else sapi.Logger.Warning("[vawe] background lighting not available (" + w.Problem + "); lighting runs on the main thread instead.");
+            }
+            return lightWorker != null;
+        }
+
+        /// <summary>Main thread, once a tile handed to the background thread is done: let the game's lighting go, send the chunks, count it.</summary>
+        void FinishLightTile(string err, double ms)
+        {
+            lightGuard?.Release();
+            var job = lightTileJob; var cell = lightTileCell;
+            lightTileJob = null; lightTileCell = null;
+            if (cell == null) return;
+            lastRelightMs = sapi.World.ElapsedMilliseconds;
+            lightTilesDone++; lightTileMsTotal += ms; lightTileMsMax = Math.Max(lightTileMsMax, ms);
+            if (err != null) sapi.Logger.Warning($"[vawe] lighting around chunk column {cell.CX},{cell.CZ} failed and was skipped: {err}");
+            BroadcastLit(cell);
+            // The job may have been cancelled (or pushed back by new building) meanwhile
+            if (job != null && job == current && job.Cells != null && job.Next < job.Cells.Count && job.Cells[job.Next] == cell)
+            {
+                job.Done += cell.Volume;
+                job.Next++;
+            }
+        }
+
+        LightGuard MakeLightGuard()
+        {
+            var g = new LightGuard(sapi);
+            if (g.Problem != null) sapi.Logger.Warning("[vawe] lighting guard limited (" + g.Problem + "). VAWE will only relight while the game's own light queue is empty.");
+            return g;
+        }
         long blocksWritten;
 
         void ProcessCell(Job job, Cell cell)
@@ -1467,10 +1623,12 @@ namespace Vawe
             if (job.Kind == JobKind.Relight)
             {
                 lastRelightMs = sapi.World.ElapsedMilliseconds;
-                // Relight without sending, then send each chunk of this column once (sending is what made it slow)
-                sapi.WorldManager.FullRelight(new BlockPos(cell.MinX, cell.MinY, cell.MinZ), new BlockPos(cell.MaxX - 1, cell.MaxY - 1, cell.MaxZ - 1), false);
-                for (int cy = cell.MinY / CS; cy <= (cell.MaxY - 1) / CS; cy++)
-                    sapi.WorldManager.BroadcastChunk(cell.CX, cy, cell.CZ, true);
+                // Fallback when the background lighting thread is not available: light this tile on the main thread
+                var (lmin, lmax) = LightBox(cell);
+                try { sapi.WorldManager.FullRelight(lmin, lmax, false); }
+                catch (Exception e) { sapi.Logger.Warning($"[vawe] lighting around chunk column {cell.CX},{cell.CZ} failed and was skipped: {e.Message}"); }
+                finally { lightGuard?.Release(); }
+                BroadcastLit(cell);
                 job.Done += cell.Volume;
                 return;
             }
@@ -1478,7 +1636,8 @@ namespace Vawe
             // VS Siding panels sharing a block live outside the blocks: record them for undo, and take away the ones this
             // piece overwrites before writing (otherwise VS Siding would drop them as items or turn them into walls)
             var oldGuests = SidingGuests.Available(sapi) ? SidingGuests.In(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ) : new List<SidingGuest>();
-            if (job.Undo != null) Snapshot(job, cell, oldGuests);
+            var oldControllers = new List<(BlockPos, Block)>();
+            if (job.Undo != null) Snapshot(job, cell, oldGuests, oldControllers);
             if (oldGuests.Count > 0)
             {
                 if (job.Kind == JobKind.Undo) SidingGuests.Clear(sapi, oldGuests);
@@ -1529,6 +1688,7 @@ namespace Vawe
 
             CommitStill(ba);
             ApplyBlockEntities(blockEntities);
+            TidyMultiblocks(job, cell, oldControllers);
             if (undoSnap?.DecorIndices?.Count > 0)
             {
                 try { undoSnap.PlaceDecors(sapi.World.BlockAccessor, new BlockPos(cell.MinX, cell.MinY, cell.MinZ)); }
@@ -1709,7 +1869,7 @@ namespace Vawe
         }
 
         /// <summary>Record the current blocks of a cell (solid + fluid layer + block entities) into a small schematic file.</summary>
-        void Snapshot(Job job, Cell cell, List<SidingGuest> guests = null)
+        void Snapshot(Job job, Cell cell, List<SidingGuest> guests = null, List<(BlockPos, Block)> controllers = null)
         {
             var snap = new BlockSchematic { SizeX = cell.MaxX - cell.MinX, SizeY = cell.MaxY - cell.MinY, SizeZ = cell.MaxZ - cell.MinZ, GameVersion = GameVersion.ShortGameVersion };
             snap.BlockCodes ??= new Dictionary<int, AssetLocation>();
@@ -1735,6 +1895,7 @@ namespace Vawe
                             snap.Indices.Add(idx);
                             snap.BlockIds.Add(solid.BlockId);
                             snap.BlockCodes[solid.BlockId] = solid.Code;
+                            if (controllers != null && Multiblock(solid) != null) controllers.Add((pos.Copy(), solid));
                             var be = acc.GetBlockEntity(pos);
                             if (be != null)
                             {
@@ -1802,7 +1963,7 @@ namespace Vawe
             if (job.Kind == JobKind.Undo && !cancelled && job.Replays != null)
             {
                 int gone = 0;
-                foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) gone += VaweExtras.RemoveEntities(sapi, r.Entities);
+                foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) { gone += VaweExtras.RemoveEntities(sapi, r.Entities); UndoMultiblocks(r); }
                 if (gone > 0) Tell(job, $"Removed {gone} creature(s)/armor stand(s) that the paste had placed.");
             }
 

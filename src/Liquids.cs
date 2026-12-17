@@ -169,35 +169,76 @@ namespace Vawe
             ba.Commit();
         }
 
-        // The game tells the neighbours of changed blocks on its next tick, not during the commit, so falling stays
-        // switched off for a moment after VAWE's last write. It is always switched back on before the world is saved.
+        // The game tells the neighbours of changed blocks on a later tick, not during the commit, so falling stays
+        // switched off until at least 2 s and 5 server ticks have passed since VAWE's last write. A world save in that
+        // window keeps it off (in 1.7.2 the save switched it back on early, and the end-of-job save dropped a few sand
+        // and gravel blocks). A small file remembers the world's own setting, so a crash can never leave falling off.
         bool fallingOff, fallingHad, fallingWas;
-        long fallingRestoreCb;
+        long fallingRestoreCb, fallingTickListener;
+        int ticksSinceStillCommit;
+        double lastStillCommitMs;
+
+        string FallingFile() => Path.Combine(sapi.GetOrCreateDataPath("VaweQueue"), Safe(sapi.World.SavegameIdentifier) + "-falling.txt");
 
         void SuppressFalling()
         {
             var wc = sapi.World.Config;
             if (wc == null) return;
+            if (fallingTickListener == 0) fallingTickListener = sapi.Event.RegisterGameTickListener(_ => ticksSinceStillCommit++, 20);
+            ticksSinceStillCommit = 0;
+            lastStillCommitMs = sapi.World.ElapsedMilliseconds;
             if (!fallingOff)
             {
                 fallingHad = wc.HasAttribute("allowFallingBlocks");
                 fallingWas = fallingHad && wc.GetBool("allowFallingBlocks");
                 if (fallingHad && !fallingWas) return; // falling is off in this world anyway
+                try { File.WriteAllText(FallingFile(), fallingHad ? (fallingWas ? "true" : "false") : "unset"); } catch { }
                 wc.SetBool("allowFallingBlocks", false);
                 fallingOff = true;
             }
-            if (fallingRestoreCb != 0) sapi.Event.UnregisterCallback(fallingRestoreCb);
-            fallingRestoreCb = sapi.Event.RegisterCallback(_ => RestoreFalling(), 2000);
+            if (fallingRestoreCb == 0) fallingRestoreCb = sapi.Event.RegisterCallback(_ => MaybeRestoreFalling(), 2000);
         }
 
-        void RestoreFalling()
+        void MaybeRestoreFalling()
         {
             fallingRestoreCb = 0;
             if (!fallingOff) return;
+            if (ticksSinceStillCommit < 5 || sapi.World.ElapsedMilliseconds - lastStillCommitMs < 2000)
+            {
+                fallingRestoreCb = sapi.Event.RegisterCallback(_ => MaybeRestoreFalling(), 500);
+                return;
+            }
+            RestoreFalling();
+        }
+
+        /// <summary>Switch falling back to the world's own setting now (shutdown, or the wait is over).</summary>
+        void RestoreFalling()
+        {
+            if (fallingRestoreCb != 0) { sapi.Event.UnregisterCallback(fallingRestoreCb); fallingRestoreCb = 0; }
+            if (!fallingOff) return;
             fallingOff = false;
             var wc = sapi.World.Config;
-            if (wc == null) return;
-            if (fallingHad) wc.SetBool("allowFallingBlocks", fallingWas); else wc.RemoveAttribute("allowFallingBlocks");
+            if (wc != null) { if (fallingHad) wc.SetBool("allowFallingBlocks", fallingWas); else wc.RemoveAttribute("allowFallingBlocks"); }
+            try { File.Delete(FallingFile()); } catch { }
+        }
+
+        /// <summary>At start-up: if the server stopped while falling was switched off, put the world's own setting back.</summary>
+        void RepairFallingAfterCrash()
+        {
+            try
+            {
+                string f = FallingFile();
+                if (!File.Exists(f)) return;
+                string was = File.ReadAllText(f).Trim();
+                var wc = sapi.World.Config;
+                if (wc != null)
+                {
+                    if (was == "unset") wc.RemoveAttribute("allowFallingBlocks"); else wc.SetBool("allowFallingBlocks", was == "true");
+                    sapi.Logger.Notification("[vawe] put the world's falling-blocks setting back after an unclean stop.");
+                }
+                File.Delete(f);
+            }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] could not check the falling-blocks setting: " + e.Message); }
         }
 
         // ------------------------------------------------------------------ kept across restarts

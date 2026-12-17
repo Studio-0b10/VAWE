@@ -13,6 +13,8 @@ An optional client add-on for [VAWE](../README.md) (Vintage Async WorldEdit): it
 |---|---|
 | HUD job bar | The running job, a progress bar, %, blocks per second and time left; shows paused or waiting for chunks |
 | HUD queue | Jobs queued, your held preview, and sand, liquids or lighting still to come |
+| HUD lighting stage | Lighting gets its own amber bar: %, tile n of N (3x3 chunk columns each), time left, what it waits for, and a "more commands not recommended" line |
+| Ceiling warning | A held paste that reaches above the world height turns its box red and says how many layers get cut off |
 | HUD selection | Your WorldEdit selection: width x height x length, block count and corners (on-screen coordinates) |
 | HUD speed | VAWE's speed, how busy the server is, the top speed you may set, and whether preview is on |
 | HUD wand hint | Holding the magic wand with no selection shows how to start one: type `.we` (or press the WorldEdit key), pick Select, click two corners |
@@ -54,6 +56,7 @@ Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or 
 | `HudSelection` | true | HUD: selection size and corners |
 | `HudSpeed` | true | HUD: speed and server load |
 | `HudWandHint` | true | HUD: how to select, when you hold the wand and have no selection |
+| `HudLightingWarning` | true | HUD: "Lighting in progress: more VAWE commands now are not recommended" while the lighting stage runs or waits |
 | `HudOffsetX`, `HudOffsetY` | 0 | Move the HUD from the top-right corner |
 | `SelectionBox` | true | Lines on the selection's edges |
 | `SelectionGrid` | false | Grid on the selection's faces |

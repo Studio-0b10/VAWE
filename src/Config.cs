@@ -85,6 +85,15 @@ namespace Vawe
         /// <summary>Relighting one chunk column stalls the server for about a second; wait this long between columns.</summary>
         public double SecondsBetweenRelights = 1;
 
+        /// <summary>Before each lighting column VAWE lets the game finish its own light updates (waiting up to this long), then pauses the game's lighting thread while it relights, so the two never write light at once.</summary>
+        public double MaxSecondsWaitingForGameLighting = 120;
+
+        /// <summary>Do the lighting on a background thread of VAWE's own, so the server does not stall during the lighting stage. Off: light on the main thread, one 3x3 chunk tile every SecondsBetweenRelights (laggy).</summary>
+        public bool LightingInBackground = true;
+
+        /// <summary>With background lighting: rest this long between tiles, so the game catches up on its own light updates and players' changes.</summary>
+        public double SecondsBetweenBackgroundLighting = 0.25;
+
         /// <summary>Easter egg: the WorldEdit magic wand looks like a wooden builder's axe, and //therealwand hands one out (needs the worldedit privilege). Server-side only; players need nothing installed.</summary>
         public bool EnableTheRealWand = true;
 

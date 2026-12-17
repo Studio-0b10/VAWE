@@ -15,6 +15,8 @@ namespace Vawe.Cui
         public bool HudSpeed = true;
         /// <summary>HUD: when you hold the magic wand and have no selection, how to open WorldEdit's Select tool.</summary>
         public bool HudWandHint = true;
+        /// <summary>HUD: while the lighting stage runs or waits, say that more VAWE commands are not recommended.</summary>
+        public bool HudLightingWarning = true;
         /// <summary>Move the HUD from its top-right corner (pixels, before GUI scale).</summary>
         public int HudOffsetX = 0, HudOffsetY = 0;
 

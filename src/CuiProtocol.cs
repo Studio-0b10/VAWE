@@ -61,6 +61,8 @@ namespace Vawe.Cui
         [ProtoMember(16)] public int Group;          // batch or script it belongs to (0 = none)
         [ProtoMember(17)] public int PieceIndex;
         [ProtoMember(18)] public int Pieces;
+        [ProtoMember(19)] public int ClipTop;        // paste: block layers above world height that will be cut off (0 = fits)
+        [ProtoMember(20)] public string LightWait;   // lighting: what the next column waits for (null = not waiting)
     }
 
     /// <summary>A sphere, cylinder or pyramid waiting in a preview (same fields as Vawe.Shape).</summary>
@@ -102,6 +104,7 @@ namespace Vawe.Cui
         [ProtoMember(12)] public int GhostJobId;                        // a CuiGhost for this job id is (or was) sent
         [ProtoMember(13)] public bool Paused;
         [ProtoMember(14)] public string ServerVersion;
+        [ProtoMember(15)] public bool Lighting;                         // the lighting stage runs, is queued or was pushed back by new building
     }
 
     /// <summary>Server to client, once per held paste preview: the outer surface blocks of the build, for the ghost.</summary>
