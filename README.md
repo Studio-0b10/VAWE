@@ -38,7 +38,7 @@ Real numbers from testing: a 1.9-million-block solid paste took about 47 seconds
 ## Install
 
 1. Download `vawe_x.y.z.zip` from [Releases](https://github.com/Studio-0b10/VAWE/releases) or the [mod database](https://mods.vintagestory.at/vawe). Don't unzip it.
-2. Put it in the server's `Mods` folder (your own `Mods` folder for single player). Since 1.3 every player needs it too (the game sends it to them when they join, like other mods).
+2. Put it in the server's `Mods` folder (your own `Mods` folder for single player). VAWE is server-side only: players don't need to install anything to join.
 3. Start the game and type `/vawe help`.
 
 ## Commands
@@ -88,8 +88,6 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | `/vawe relight [area]` | Recalculate light in an area. |
 | `/vawe relight pending` | Start the lighting for everything built so far, now. |
 | `/vawe help` | Short help in game. |
-
-Jobs queue up, so you can type several in a row (or use `run`) and walk away.
 
 Jobs queue up, so you can type several in a row (or use `run`) and walk away.
 
@@ -175,7 +173,7 @@ All in the game's data folder.
 | `DebugLog` | false | Extra log lines for bug reports |
 | `PasteEntities` | true | Place the armor stands, creatures and boats saved in the file when its paste finishes; undo removes them |
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |
-| `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege. Set false to turn it off. |
+| `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install). Set false to turn it off. |
 
 `PrefetchColumns` is an old setting that no longer does anything.
 

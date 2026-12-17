@@ -1,17 +1,44 @@
+using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 
 namespace Vawe
 {
     /// <summary>
-    /// Easter egg (was the separate "VAWE The Real Wand" add-on, vawewand 1.0.0): a wooden builder's axe that
-    /// works exactly like the WorldEdit magic wand. Typed as //therealwand (like //wand) or /therealwand.
-    /// Not listed in /vawe help or the README command list. Turn off with EnableTheRealWand in vawe.json.
-    /// The item keeps its old code, vawewand:therealwand, so axes already handed out stay valid.
+    /// Easter egg. Since 1.6 VAWE is server-only, so instead of a new item that every player must install,
+    /// the server gives the game's own WorldEdit magic wand the look of the old wooden builder's axe.
+    /// Only the shape and textures change, and those are vanilla game files, so players need nothing installed.
+    /// //therealwand (or /therealwand) hands out the magic wand. The old item vawewand:therealwand is kept
+    /// so axes handed out by 1.3 to 1.5 stay valid (it gets the same look).
+    /// Turn off with EnableTheRealWand in vawe.json (the wand then looks like normal).
     /// </summary>
     public partial class VaweSystem
     {
         static readonly AssetLocation TheRealWandCode = new AssetLocation("vawewand:therealwand");
+
+        public override void AssetsFinalize(ICoreAPI api)
+        {
+            if (api.Side != EnumAppSide.Server) return;
+            VaweConfig c = null;
+            try { c = api.LoadModConfig<VaweConfig>(ConfigFile); } catch { }
+            if (c != null && !c.EnableTheRealWand) return;
+
+            var axe = api.World.GetItem(TheRealWandCode);
+            if (axe == null || axe.Shape == null) return;
+            int n = 0;
+            foreach (var item in api.World.Items.Where(i => i != null && i.Code != null && i.Class == "ItemMagicWand" && !i.Code.Equals(TheRealWandCode)))
+            {
+                item.Shape = axe.Shape.Clone();
+                item.Textures = axe.Textures.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
+                item.GuiTransform = axe.GuiTransform?.Clone();
+                item.GroundTransform = axe.GroundTransform?.Clone();
+                item.TpHandTransform = axe.TpHandTransform?.Clone();
+                item.FpHandTransform = axe.FpHandTransform?.Clone();
+                item.HeldTpHitAnimation = axe.HeldTpHitAnimation;
+                n++;
+            }
+            api.Logger.Notification("[vawe] The Real Wand: gave {0} magic wand item(s) the builder's axe look", n);
+        }
 
         void RegisterTheRealWand()
         {
@@ -25,8 +52,9 @@ namespace Vawe
                         .RequiresPlayer()
                         .HandleWith(args =>
                         {
-                            var item = sapi.World.GetItem(TheRealWandCode);
-                            if (item == null) return TextCommandResult.Error("The wand item is missing. Is VAWE 1.3 or newer installed on the client too?");
+                            var item = sapi.World.Items.FirstOrDefault(i => i?.Code != null && i.Class == "ItemMagicWand" && !i.Code.Equals(TheRealWandCode))
+                                       ?? sapi.World.GetItem(TheRealWandCode);
+                            if (item == null) return TextCommandResult.Error("No magic wand item found in this game.");
                             var stack = new ItemStack(item);
                             if (!args.Caller.Player.InventoryManager.TryGiveItemstack(stack, true))
                                 sapi.World.SpawnItemEntity(stack, args.Caller.Player.Entity.Pos.XYZ);

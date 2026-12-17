@@ -85,7 +85,7 @@ namespace Vawe
         /// <summary>Relighting one chunk column stalls the server for about a second; wait this long between columns.</summary>
         public double SecondsBetweenRelights = 1;
 
-        /// <summary>Easter egg: //therealwand gives a wooden axe that works like the WorldEdit magic wand (needs the worldedit privilege).</summary>
+        /// <summary>Easter egg: the WorldEdit magic wand looks like a wooden builder's axe, and //therealwand hands one out (needs the worldedit privilege). Server-side only; players need nothing installed.</summary>
         public bool EnableTheRealWand = true;
 
         /// <summary>Extra lines in the server log, for bug reports.</summary>
