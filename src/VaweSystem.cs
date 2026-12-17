@@ -1989,8 +1989,9 @@ namespace Vawe
                 }
             }
 
-            // Lighting is done once, after all queued building is finished: remember which columns changed
-            if ((job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) && cfg.RelightAfterPaste && job.Cells != null && job.Done > 0)
+            // Lighting is done once, after all queued building is finished: remember which columns changed (undo too: it
+            // writes the old blocks back without the game recalculating sunlight through the emptied space)
+            if ((job.Kind == JobKind.Paste || job.Kind == JobKind.Fill || job.Kind == JobKind.Undo) && cfg.RelightAfterPaste && job.Cells != null && job.Done > 0)
             {
                 foreach (var cl in job.Cells.Take(Math.Min(job.Next, job.Cells.Count)).Where(c => !c.Skipped))
                 {

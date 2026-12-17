@@ -196,7 +196,7 @@ All in the game's data folder.
 
 Lighting is the last stage of every build, and it matters: without it a build has dark patches and wrong sunlight. It is also the slowest part, so VAWE shows it as its own stage. Chat and the console announce it, progress lines count it, and VAWE CUI gives it an amber bar.
 
-- **When:** once all queued building, sand, gravel and liquids are done. New building goes first and pushes lighting back.
+- **When:** once all queued building, sand, gravel and liquids are done, and after an undo. New building goes first and pushes lighting back.
 - **How:** VAWE groups the changed chunk columns into 3x3 tiles and relights one tile at a time on a background thread of its own. While a tile is lit, the game's own lighting thread is paused and VAWE writes no blocks, so the two never write light at once. That clash crashed the server in 1.7.1.
 - **Do:** let it finish before giving more VAWE commands. Commands given during lighting answer with a note saying so.
 - **Ceiling:** a paste that reaches above the world height says so before it starts ("clips the ceiling by N block layers"). In VAWE CUI its preview box turns red. Paste lower to keep the top.
