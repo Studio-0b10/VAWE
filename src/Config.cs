@@ -88,6 +88,9 @@ namespace Vawe
         /// <summary>Easter egg: the WorldEdit magic wand looks like a wooden builder's axe, and //therealwand hands one out (needs the worldedit privilege). Server-side only; players need nothing installed.</summary>
         public bool EnableTheRealWand = true;
 
+        /// <summary>Top speed (ms per tick) players without the controlserver privilege may set with /vawe speed. 0 = no cap.</summary>
+        public int MaxSpeedMs = 60;
+
         /// <summary>Allow /vawe preview (show a job's box and wait for /vawe confirm).</summary>
         public bool PreviewEnabled = true;
 

@@ -87,6 +87,9 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | `/vawe gmask <mask>\|off` | A mask for all your edits (fills, shapes, pastes) until you turn it off. |
 | `/vawe relight [area]` | Recalculate light in an area. |
 | `/vawe relight pending` | Start the lighting for everything built so far, now. |
+| `/vawe preview [on\|off]` | Your next paste, fill or shape shows its box (green) and waits. `/vawe confirm` builds it, `/vawe cancel` drops it. Batches and scripts are not held. |
+| `/vawe confirm` | Build the job shown by the preview. |
+| `/vawe size [area]` | Width, height, length and block count of your selection. |
 | `/vawe help` | Short help in game. |
 
 Jobs queue up, so you can type several in a row (or use `run`) and walk away.
@@ -170,6 +173,9 @@ All in the game's data folder.
 | `SecondsBetweenRelights` | 1 | Pause between relit chunk columns |
 | `ResumeAfterRestart` | true | Carry on unfinished jobs after a restart |
 | `MissingBlockReplacements` | a few | Swaps for block codes your game does not have (`*` at the end carries the rest over) |
+| `MaxSpeedMs` | 60 | Top speed (ms per tick) players without `controlserver` may set with `/vawe speed`. 0 = no cap |
+| `PreviewEnabled` | true | Allow `/vawe preview` |
+| `HighlightRunningJob` | true | Light up a running job's box (blue) and the piece being printed (yellow) for the player who started it. No client mod needed |
 | `DebugLog` | false | Extra log lines for bug reports |
 | `PasteEntities` | true | Place the armor stands, creatures and boats saved in the file when its paste finishes; undo removes them |
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |

@@ -402,9 +402,12 @@ namespace Vawe
                     if (!int.TryParse(w, out ms) || ms < 1 || ms > 200) return TextCommandResult.Error("Use slow, normal, fast, turbo, or a number from 1 to 200.");
                     break;
             }
+            bool capped = false;
+            bool isAdmin = args.Caller.HasPrivilege(Privilege.controlserver);
+            if (!isAdmin && cfg.MaxSpeedMs > 0 && ms > cfg.MaxSpeedMs) { ms = cfg.MaxSpeedMs; capped = true; }
             cfg.MillisecondsPerTick = ms;
             sapi.StoreModConfig(cfg, ConfigFile);
-            return TextCommandResult.Success($"VAWE speed set to {ms} ms per tick ({SpeedName(ms)}).");
+            return TextCommandResult.Success($"VAWE speed set to {ms} ms per tick ({SpeedName(ms)})." + (capped ? " That is the top speed this server allows (MaxSpeedMs)." : ""));
         }
 
         static string SpeedName(int ms) => ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
