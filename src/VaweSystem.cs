@@ -1348,8 +1348,8 @@ namespace Vawe
                 for (int i = ur.Cells.Count - 1; i >= 0; i--)
                 {
                     var u = ur.Cells[i];
-                    var c = new Cell { CX = u.CX, CZ = u.CZ, Slice = u.Slice, MinX = u.MinX, MinY = u.MinY, MinZ = u.MinZ, MaxX = u.MaxX, MaxY = u.MaxY, MaxZ = u.MaxZ, UndoFile = Path.Combine(ur.Dir, u.File) };
-                    job.Total += c.Volume;
+                    var c = new Cell { CX = u.CX, CZ = u.CZ, Slice = u.Slice, MinX = u.MinX, MinY = u.MinY, MinZ = u.MinZ, MaxX = u.MaxX, MaxY = u.MaxY, MaxZ = u.MaxZ, UndoFile = Path.Combine(ur.Dir, u.File), Sparse = u.Sparse, SparseCount = u.Count };
+                    job.Total += c.Sparse ? c.SparseCount : c.Volume;
                     job.Cells.Add(c);
                     pieces++;
                 }
@@ -1845,7 +1845,7 @@ namespace Vawe
                     break;
 
                 case JobKind.Undo:
-                    FillBox(ba, cell, AirPattern, null, null);
+                    if (!cell.Sparse) FillBox(ba, cell, AirPattern, null, null); // a sparse piece lists its empty spots as air itself
                     if (cell.UndoFile != null && File.Exists(cell.UndoFile))
                     {
                         string err = null;
@@ -1859,7 +1859,7 @@ namespace Vawe
                         }
                         else sapi.Logger.Warning($"[vawe] Undo piece {cell.UndoFile} unreadable: {err}");
                     }
-                    job.Done += cell.Volume;
+                    job.Done += cell.Sparse ? cell.SparseCount : cell.Volume;
                     break;
             }
             } finally { placingJob = null; }
@@ -1976,6 +1976,9 @@ namespace Vawe
             }
         }
 
+        AssetLocation airCode;
+        AssetLocation AirCode => airCode ??= sapi.World.GetBlock(0)?.Code ?? new AssetLocation("game", "air");
+
         BlockPattern airPattern;
         BlockPattern AirPattern => airPattern ??= BlockPattern.Parse(sapi.World, "air", out _);
 
@@ -2078,6 +2081,17 @@ namespace Vawe
             if (acc.GetChunk(cell.CX, cell.MinY / CS, cell.CZ) == null) { sapi.Logger.Warning($"[vawe] undo check: chunk {cell.CX},{cell.MinY / CS},{cell.CZ} was unloaded while its piece went back; it may not have stuck."); return; }
             var pos = new BlockPos(0, 0, 0);
             int wrong = 0;
+            if (cell.Sparse)
+            {
+                // only the spots the fill wrote went back
+                uint m = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+                foreach (var kv in expected)
+                {
+                    pos.Set(cell.MinX + (int)(kv.Key & m), cell.MinY + (int)((kv.Key >> 20) & m), cell.MinZ + (int)((kv.Key >> 10) & m));
+                    if ((acc.GetBlock(pos, BlockLayersAccess.Solid)?.BlockId ?? 0) != kv.Value) wrong++;
+                }
+            }
+            else
             for (int x = cell.MinX; x < cell.MaxX; x++)
                 for (int y = cell.MinY; y < cell.MaxY; y++)
                     for (int z = cell.MinZ; z < cell.MaxZ; z++)
@@ -2089,7 +2103,7 @@ namespace Vawe
                     }
             if (wrong == 0) return;
             sapi.Logger.Notification($"[vawe] undo check: {wrong:N0} block(s) in the piece at {cell.MinX} {cell.MinY} {cell.MinZ} did not stick; putting it back again.");
-            var redo = new Cell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, UndoFile = cell.UndoFile };
+            var redo = new Cell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, UndoFile = cell.UndoFile, Sparse = cell.Sparse, SparseCount = cell.SparseCount };
             long done = job.Done;
             ProcessCell(job, redo);
             job.Done = done;
@@ -2111,13 +2125,23 @@ namespace Vawe
 
             var acc = sapi.World.BlockAccessor;
             var pos = new BlockPos(0, 0, 0);
+            // A shape or masked fill writes only some spots of its piece (a hollow globe: a thin shell). Record just those,
+            // empty ones as air, so the undo puts back only them instead of clearing and rewriting the whole box.
+            bool sparse = job.Kind == JobKind.Fill && (job.Shape != null || job.Mask != null);
             for (int x = cell.MinX; x < cell.MaxX; x++)
                 for (int y = cell.MinY; y < cell.MaxY; y++)
                     for (int z = cell.MinZ; z < cell.MaxZ; z++)
                     {
                         pos.Set(x, y, z);
+                        if (sparse && ((job.Shape != null && !job.Shape.Contains(x, y, z)) || (job.Mask != null && !job.Mask.Matches(acc, pos)))) continue;
                         uint idx = (uint)((y - cell.MinY) << 20 | (z - cell.MinZ) << 10 | (x - cell.MinX));
                         Block solid = acc.GetBlock(pos, BlockLayersAccess.Solid);
+                        if (sparse && (solid == null || solid.BlockId == 0))
+                        {
+                            snap.Indices.Add(idx);
+                            snap.BlockIds.Add(0);
+                            snap.BlockCodes[0] = AirCode;
+                        }
                         if (solid != null && solid.BlockId != 0)
                         {
                             snap.Indices.Add(idx);
@@ -2150,7 +2174,7 @@ namespace Vawe
                     }
 
             string file = $"c{job.Undo.Cells.Count:D6}.json";
-            job.Undo.Cells.Add(new UndoCell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, File = file });
+            job.Undo.Cells.Add(new UndoCell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, File = file, Sparse = sparse, Count = sparse ? snap.Indices.Count : 0 });
             string path = Path.Combine(job.Undo.Dir, file);
             if (guests?.Count > 0) { var gj = JsonConvert.SerializeObject(guests); job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path + ".guests", gj))); }
             job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path, snap.ToJson())));

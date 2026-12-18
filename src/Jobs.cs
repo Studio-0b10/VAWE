@@ -19,6 +19,7 @@ namespace Vawe
         public List<int> Entries;
         // Undo: snapshot file for this cell
         public string UndoFile;
+        public bool Sparse; public int SparseCount; // undo: the snapshot holds only the spots its fill wrote (hollow shapes, masks): put back just those
         // Paste: support beams anchored in this cell (world coordinates), put on the game's support map ahead of the blocks
         public List<(Vec3d start, Vec3d end)> Beams;
         // Paste: VS Siding panels that share a block with another block, world coordinates
@@ -123,6 +124,8 @@ namespace Vawe
         public int CX, CZ, Slice;
         public int MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
         public string File;
+        public bool Sparse;  // only the spots the fill wrote are in the file (air spots listed as air)
+        public int Count;    // entries in a sparse file
     }
 }
 
