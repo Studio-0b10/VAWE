@@ -2,7 +2,7 @@
 
 <!-- [IMAGE: logo / banner] -->
 
-> **A 3D printer for your Vintage Story.**
+> **Paste entire kingdoms in seconds.**
 
 VAWE pastes huge WorldEdit builds and clears, fills or replaces huge areas without freezing or crashing your server. It works a few chunk pieces per tick, bottom layer first, and slows down when the server is busy. Lighting is fixed once all the building is done, and unfinished work carries on after a restart.
 
@@ -16,25 +16,55 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 
 ## Features
 
-- **Paste, pasteat, batch:** background pasting of VS WorldEdit `.json` builds, at your position or exact coordinates, or many pieces from one list file
-- **The whole build comes along:** support beams (and the game's beam support map that stops cave-ins), decor such as moss and cave art, chest and sign contents, water and lava, and armor stands, creatures and boats from the file. Turned and mirrored pastes keep beams, decor faces and armor stands lined up, and undo takes all of it back
-- **VS Siding panels that share a block:** `/vawe export` saves a build like `/we export` plus the VS Siding panels that sit inside fences, slabs, ladders and other blocks (VS Siding keeps those outside the block). VAWE pastes, turns, mirrors and undoes them with the rest. The file still opens with `/we import`, which just leaves those panels out
-- **Fill, clear, replace** with % block mixes
-- **walls** and **outline** (alias `faces`) of a selection
-- **Shapes:** sphere, hsphere, cyl, hcyl, pyramid, hpyramid; spheres can be cut to the `top` or `bottom` half
-- **Masks:** `m:<mask>` on fills, shapes and pastes; terms `surface`, `exposed`, `>X` (on top of X), `<X` (under X), `existing`, combined with `&`; `/vawe gmask` sets a mask for all your edits; `pasteat -a` skips air
-- **Looking:** `count`, `distr` (block list for an area), `list`
-- **Scripts:** `/vawe run` plays a `.txt` file of VAWE commands
-- **Minecraft import:** `.schem`, `.schematic` and `.litematic`, with a mapping report and overridable block mapping
-- **Queue control:** status, pause, resume, cancel, speed, undo (saved to disk); a whole `batch` or `run` script undoes as one step, and `/vawe cancel batch` stops one and takes it back
-- **Build order:** solid blocks first, then sand, gravel and other falling blocks, then water and lava, then the lighting, across all pieces of a batch. Sand and liquids are placed without waking them, so floating builds keep their sand and water and lava stay where they were put
-- **Fast sky clears:** a fill skips pieces that already are the target block (empty sky for `fill air`), with no undo data and no lighting for them
-- **Lighting after building:** one pass over everything touched, overlapping builds lit once, building jobs always take priority; `/vawe relight [area|pending]`
-- **Resume after restart:** the queue and waiting lighting are saved every 10 seconds and at shutdown
-- **Printer order:** big builds print in tiles, with chunks loaded 48 columns ahead
-- **Optional VAWE CUI add-on:** players who want more can add a small client mod for a HUD job bar, queue and undo panel, speed slider, selection grid, true shape outlines, a see-through paste ghost and hotkeys. See [VAWE CUI](#vawe-cui-optional-client-add-on). VAWE never needs it
+**Building**
+- **Paste, pasteat, batch:** paste builds at your mark, at exact coordinates, or many pieces from one list. Turn and mirror them.
+- **The whole build comes along:** support beams, decor, chest and sign contents, armor stands, creatures, boats and VS Siding panels.
+- **Fill, clear, replace, walls, outline,** with % block mixes like `70%rock-granite,30%cobblestone-granite`.
+- **Shapes:** sphere, cylinder and pyramid, solid or hollow. Spheres can be cut to a dome or bowl.
+- **Masks:** limit any edit to `surface`, `exposed`, "on top of X", "under X" and more. `/vawe gmask` sets one for all your edits.
+- **Scripts:** `/vawe run` plays a text file of commands, so a whole build recipe is one file.
+- **Minecraft import:** `.schem`, `.schematic` and `.litematic`, with a report of what each block became.
 
-Real numbers from testing: a 1.9-million-block solid paste took about 47 seconds; a radius-300 hollow sphere in never-loaded land took about 5 minutes (there the game's chunk generation is the limit).
+**Speed and safety**
+- **Background printing:** a few chunk pieces per tick, bottom layer first, in tiles with chunks loaded ahead. It slows down by itself when the server is busy.
+- **Speed control:** `/vawe speed slow|normal|fast|turbo`. Admins set a top speed for everyone else.
+- **Queue:** stack up jobs and walk away. Status, pause, resume, cancel one job, a batch or everything.
+- **Carries on after a restart:** the queue, waiting lighting and running undos are saved and pick up where they stopped.
+- **Read-ahead:** the next files in a batch load while the current one builds.
+
+**Water and lava**
+- **Skip them:** `-nolava`, `-nowater` or `-noliquids` on any paste.
+- **Pour them last:** `-flowlater` lets liquids flow only after all building and lighting is done, so lava falls can't wreck the build. `-flowmanual` waits for `/vawe flow`.
+- **Clean undo:** undoing a paste also clears the water and lava that spread from it, up to 8 blocks out.
+
+**Lighting**
+- **One pass at the end:** everything built is lit once, on its own background thread, with no crash-prone clashes with the game's lighting.
+- **Shown as its own stage** in chat, the console and the HUD, with a note not to pile on more commands meanwhile.
+
+**Undo**
+- **Disk undo for every job,** including whole batches and scripts as one step. Pick an older step with `/vawe undo #job`.
+
+**See before you build**
+- **Preview:** `/vawe preview on` shows a paste, fill, shape or whole batch as a box and waits for `/vawe confirm`.
+- **Job highlight:** the running job's area and current piece are outlined in the world.
+- **Size and counts:** `/vawe size`, `count`, `distr` and `list`.
+- **Settings live:** `/vawe reload` applies `vawe.json` changes without a restart.
+
+**The wand**
+- **The VAWE axe:** VAWE turns the game's magic wand into its own axe, for everyone, with nothing to install. Server owners can switch back to the vanilla wand.
+
+**Optional VAWE CUI client add-on (never required)**
+- **Wizard and manual (Ctrl+Shift+M):** pick a build from a list with its size and block count, set spot, turn, liquids and speed, preview, confirm. Also shapes with a live outline, fills, batches, undo, the full searchable manual and the server's settings. Each wizard shows the command it sends. Classic mode hides it all.
+- **HUD:** job bar, blocks per second, time left, queue, selection size, speed, amber lighting bar. Top-left by default, movable.
+- **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
+- **In the world:** grid lines, chunk borders, true shape outlines and a see-through ghost of held pastes.
+
+Real numbers from testing (VS 1.22.7):
+
+- 1.96 million-block citadel: built in 48 s at turbo, lit in about 30 s, no "server overloaded" warnings.
+- 17.1 million-block castle town (12 pieces): one command.
+- Ten biggest builds in one queue: 61.7 million blocks, about 150,000 blocks a second at peak, lit in about 19 minutes. 3.7 million held water and lava blocks poured afterwards in under 10 minutes.
+- Server memory stayed under 2 GB.
 
 ## Install
 
