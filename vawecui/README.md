@@ -31,6 +31,7 @@ An optional client add-on for [VAWE](../README.md) (Vintage Async WorldEdit): it
 | Manual | Every command with a one-line explanation and an example, the guides (block mixes, masks, batch lists), search, and Copy (or Try it, for commands that change nothing). Made from VAWE's README when the mod is built, so they always match |
 | Server settings | The server's `vawe.json` values with what each one does (VAWE 1.8+) |
 | Classic mode | Hides the wizard and manual for players who want just the commands |
+| Wand look | A sharper wizard staff (its own model: a gnarled staff with a glowing blue gem held in four claws, blue sparks, its own name and tooltip), or pick your own look for the magic wand: what the server chose, staff, axe or vanilla. Only you see your choice |
 
 Hold a job with `/vawe preview on`: your next paste, fill or shape waits with its box, outline or ghost until you build or drop it.
 
@@ -79,6 +80,7 @@ Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or 
 | `LineWidth` | 2 | Line width |
 | `MaxLines` | 3000 | Most lines drawn per frame; grids on huge selections get wider spacing |
 | `SpeedStep` | 4 | Speed change per hotkey press (ms per tick) |
+| `WandLook` | "server" | How the magic wand looks to you: `server` (what the server chose; its staff gets the sharper model), `staff`, `axe` or `vanilla` |
 
 ## How it works
 

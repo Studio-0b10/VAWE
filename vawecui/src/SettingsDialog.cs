@@ -62,6 +62,7 @@ namespace Vawe.Cui
             Toggle("See-through ghost of held pastes", () => cfg.PasteGhost, v => cfg.PasteGhost = v);
             Button($"Ghost opacity {cfg.GhostAlpha} (click to change)", () => cfg.GhostAlpha = cfg.GhostAlpha >= 180 ? 30 : cfg.GhostAlpha + 30);
             Toggle("Boxes as highlighted blocks, not lines", () => cfg.BoxesInsteadOfLines, v => cfg.BoxesInsteadOfLines = v);
+            Button($"Wand look: {cfg.WandLook} (click: server, staff, axe, vanilla)", () => { cfg.WandLook = WandLook.Next(cfg.WandLook); sys.Wand?.Refresh(); });
 
             SingleComposer = c.EndChildElements().Compose();
 

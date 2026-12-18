@@ -4,7 +4,7 @@
   "name": "VAWE CUI",
   "authors": [ "Studio 0b10", "Jason", "Claude (Anthropic AI)" ],
   "description": "Optional client add-on for VAWE (Vintage Async WorldEdit): a HUD job bar, queue and undo panel, speed slider, selection size and grid, true shape outlines, a see-through ghost of held pastes, and hotkeys. Only does something on servers running VAWE 1.7.0 or newer; VAWE works without it. Made by Jason and Claude (Anthropic's AI) at Studio 0b10.",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "side": "Client",
   "requiredOnClient": false,
   "requiredOnServer": false,

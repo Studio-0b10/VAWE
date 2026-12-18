@@ -51,7 +51,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Settings live:** `/vawe reload` applies `vawe.json` changes without a restart.
 
 **The wand**
-- **The VAWE axe:** VAWE turns the game's magic wand into its own axe, for everyone, with nothing to install. Server owners can switch back to the vanilla wand.
+- **The VAWE axe or the wizard staff:** VAWE turns the game's magic wand into its own wooden axe, or (`WandStyle` = `staff`) a gnarled wizard staff with a glowing blue gem and sparks, for everyone, with nothing to install. Server owners can switch back to the vanilla wand. VAWE CUI players get a sharper staff and can pick their own look.
 
 **Optional VAWE CUI client add-on (never required)**
 - **Wizard and manual (Ctrl+Shift+M):** pick a build from a list with its size and block count, set spot, turn, liquids and speed, preview, confirm. Also shapes with a live outline, fills, batches, undo, the full searchable manual and the server's settings. Each wizard shows the command it sends. Classic mode hides it all.
@@ -224,7 +224,8 @@ All in the game's data folder.
 | `LiquidFlow` | "now" | When pasted liquids go in: `now` (still, with sand and gravel, before the lighting), `afterlighting` (held, then placed flowing once everything is built and lit) or `manual` (held until `/vawe flow`). Kept across restarts; undo drops them. |
 | `FlowUndoMargin` | 8 | After `/vawe flow`, undoing the paste also clears that liquid where it ran out of the build: this many blocks around it, down to the ground. Outside the build it removes any liquid of those kinds, inside only flowing liquid. 0 = off. |
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |
-| `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install). Set false to turn it off. |
+| `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install): the WorldEdit magic wand gets a new look and `/therealwand` hands one out. Set false to keep the game's own wand. |
+| `WandStyle` | "axe" | The wand's look: `axe` (the wooden builder's axe), `staff` (a gnarled wizard staff with a glowing blue gem and sparks) or `vanilla`. Made from game files, so players need nothing installed; with VAWE CUI a player gets a sharper staff and can pick their own look. Takes a restart. |
 | `CuiEnabled` | true | Talk to the optional VAWE CUI add-on. Only players whose client has it get anything |
 | `CuiUpdateMs` | 500 | How often VAWE CUI players get an update (only when something changed) |
 | `CuiQueueShown` | 12 | Queued jobs listed in the VAWE CUI panel |
@@ -265,7 +266,7 @@ For mod makers: in `StartServerSide`, take `api.ObjectCache["vawe:registerShape"
 
 VAWE CUI is a small client mod (`vawecui_x.y.z.zip`) for players who build with VAWE. It only does something on servers running VAWE 1.7.0 or newer, and only for players with the VAWE privilege. Nobody needs it to join or to use VAWE; without it you get the server's own boxes and chat messages.
 
-It adds a wizard and manual (Ctrl+Shift+M: paste a saved build picked from a list with its size and block count, batches, shapes with a live outline, fills on your selection, undo, the full command manual with search, and the server's settings; each wizard shows the command it sends; Classic mode hides it), a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, and hotkeys. Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
+It adds a wizard and manual (Ctrl+Shift+M: paste a saved build picked from a list with its size and block count, batches, shapes with a live outline, fills on your selection, undo, the full command manual with search, and the server's settings; each wizard shows the command it sends; Classic mode hides it), a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, a sharper wizard staff (and your own choice of wand look), and hotkeys. Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
 
 Full list of features, hotkeys and settings: [vawecui/README.md](vawecui/README.md).
 

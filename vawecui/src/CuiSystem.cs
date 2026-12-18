@@ -27,6 +27,7 @@ namespace Vawe.Cui
         SettingsDialog settings;
         WizardDialog wizard;
         WorldOverlay overlay;
+        public WandLook Wand;
         bool helloSent;
 
         public override bool ShouldLoad(EnumAppSide forSide) => forSide == EnumAppSide.Client;
@@ -58,6 +59,7 @@ namespace Vawe.Cui
             wizard = new WizardDialog(api, this);
             Manual = ManualData.Load(api);
             overlay = new WorldOverlay(api, this);
+            Wand = new WandLook(api, this);
             api.Event.RegisterRenderer(overlay, EnumRenderStage.Opaque, "vawecui");
 
             RegisterHotkeys();
@@ -167,6 +169,7 @@ namespace Vawe.Cui
         public override void Dispose()
         {
             overlay?.Dispose();
+            Wand?.Dispose();
             hud?.Dispose();
             base.Dispose();
         }

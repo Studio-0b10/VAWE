@@ -1,0 +1,50 @@
+{
+	code: "wizardstaff",
+	class: "ItemMagicWand",
+	attributes: {
+		handbook: { exclude: true },
+		heldItemPitchFollow: 0.9
+	},
+	maxstacksize: 1,
+	shape: {
+		base: "game:entity/humanoid/tobias/acessoriespostmachine/walkingstick",
+		ignoreElements: ["knot"],
+		rotateZ: 6,
+		offsetX: -0.125, offsetY: 0.1, offsetZ: 0.475,
+		overlays: [
+			{ base: "game:block/basic/cube", scale: 0.27, rotateX: 45, rotateZ: 35, offsetX: 0.344, offsetY: -0.3875, offsetZ: -0.05 }
+		]
+	},
+	textures: {
+		"birch": { base: "game:block/wood/bark/oak" },
+		"grey": { base: "game:block/leather/plain" },
+		"black": { base: "game:block/leather/black" },
+		"north": { base: "game:block/stone/gem/sapphire" },
+		"east": { base: "game:block/stone/gem/sapphire" },
+		"south": { base: "game:block/stone/gem/sapphire" },
+		"west": { base: "game:block/stone/gem/sapphire" },
+		"up": { base: "game:block/stone/gem/sapphire" },
+		"down": { base: "game:block/stone/gem/sapphire" }
+	},
+	lightHsv: [34, 7, 10],
+	materialDensity: 600,
+	heldTpHitAnimation: "axechop",
+	guiTransform: {
+		translation: { x: 0, y: 0, z: 0 },
+		rotation: { x: -89, y: 41, z: 33 },
+		origin: { x: 0.4, y: 0, z: 0.45 },
+		scale: 1.45
+	},
+	groundTransform: {
+		translation: { x: 0, y: 0, z: 0 },
+		rotation: { x: 0, y: 0, z: 0 },
+		origin: { x: 0.5, y: 0, z: 0.5 },
+		scale: 2.0
+	},
+	tpHandTransform: {
+		translation: { x: -0.45, y: 0.03, z: -0.66 },
+		rotation: { x: 90, y: 0, z: 0 },
+		origin: { x: 0.5, y: 0, z: 0.5 },
+		scale: 0.8
+	}
+}

@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <ModVersion>1.1.1</ModVersion>
+    <ModVersion>1.2.0</ModVersion>
     <!-- Game install (read-only reference, never written to) -->
     <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(APPDATA)\Vintagestory</VintageStoryPath>
     <ModOutDir>$(MSBuildProjectDirectory)\bin\mod</ModOutDir>
@@ -39,6 +39,8 @@
   <Target Name="PackageMod" AfterTargets="Build">
     <RemoveDir Directories="$(ModOutDir)" />
     <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)\modinfo.json;$(MSBuildProjectDirectory)\..\LICENSE;$(MSBuildProjectDirectory)\NOTICE;$(MSBuildProjectDirectory)\..\modicon.png" DestinationFolder="$(ModOutDir)" ContinueOnError="true" />
+    <ItemGroup><CuiAssets Include="$(MSBuildProjectDirectory)\assets\**\*" /></ItemGroup>
+    <Copy SourceFiles="@(CuiAssets)" DestinationFiles="@(CuiAssets->'$(ModOutDir)\assets\%(RecursiveDir)%(Filename)%(Extension)')" />
     <ZipDirectory SourceDirectory="$(ModOutDir)" DestinationFile="$(MSBuildProjectDirectory)\bin\vawecui_$(ModVersion).zip" Overwrite="true" />
   </Target>
 </Project>

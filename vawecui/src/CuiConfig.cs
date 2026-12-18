@@ -55,5 +55,8 @@ namespace Vawe.Cui
 
         /// <summary>Speed change per hotkey press, in milliseconds per tick.</summary>
         public int SpeedStep = 4;
+
+        /// <summary>How the WorldEdit magic wand looks to you: server (what the server chose), staff (a wizard staff with a glowing gem), axe (the wooden builder's axe) or vanilla.</summary>
+        public string WandLook = "server";
     }
 }

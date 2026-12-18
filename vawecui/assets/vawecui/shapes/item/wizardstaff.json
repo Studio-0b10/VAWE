@@ -1,0 +1,1845 @@
+{
+  "textureWidth": 16,
+  "textureHeight": 16,
+  "textures": {
+    "bark": "game:block/wood/bark/oak",
+    "end": "game:block/wood/debarked/oak",
+    "wrap": "game:block/leather/plain",
+    "gem": "game:block/stone/gem/sapphire",
+    "gemcore": "game:block/stone/gem/diamond"
+  },
+  "elements": [
+    {
+      "name": "shaft1",
+      "from": [
+        6.8,
+        -14.0,
+        6.8
+      ],
+      "to": [
+        9.3,
+        -6.0,
+        9.3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bark",
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#bark",
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            16.0
+          ]
+        },
+        "south": {
+          "texture": "#bark",
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#bark",
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            16.0
+          ]
+        },
+        "up": {
+          "texture": "#bark",
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            16.0
+          ]
+        },
+        "down": {
+          "texture": "#bark",
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            16.0
+          ]
+        }
+      },
+      "children": [
+        {
+          "name": "root1",
+          "from": [
+            -0.6,
+            0.2,
+            0.6
+          ],
+          "to": [
+            0.4,
+            3.4,
+            1.6
+          ],
+          "rotationOrigin": [
+            0.0,
+            0.2,
+            1.1
+          ],
+          "rotationZ": -14.0,
+          "faces": {
+            "north": {
+              "texture": "#bark",
+              "uv": [
+                4.0,
+                6.0,
+                6.0,
+                12.0
+              ]
+            },
+            "east": {
+              "texture": "#bark",
+              "uv": [
+                4.0,
+                6.0,
+                6.0,
+                12.0
+              ]
+            },
+            "south": {
+              "texture": "#bark",
+              "uv": [
+                4.0,
+                6.0,
+                6.0,
+                12.0
+              ]
+            },
+            "west": {
+              "texture": "#bark",
+              "uv": [
+                4.0,
+                6.0,
+                6.0,
+                12.0
+              ]
+            },
+            "up": {
+              "texture": "#bark",
+              "uv": [
+                4.0,
+                6.0,
+                6.0,
+                12.0
+              ]
+            },
+            "down": {
+              "texture": "#bark",
+              "uv": [
+                4.0,
+                6.0,
+                6.0,
+                12.0
+              ]
+            }
+          },
+          "children": []
+        },
+        {
+          "name": "root2",
+          "from": [
+            0.9,
+            0.4,
+            2.1
+          ],
+          "to": [
+            1.8,
+            3.0,
+            3.0
+          ],
+          "rotationOrigin": [
+            1.3,
+            0.4,
+            2.1
+          ],
+          "rotationX": 16.0,
+          "faces": {
+            "north": {
+              "texture": "#bark",
+              "uv": [
+                6.0,
+                6.0,
+                8.0,
+                12.0
+              ]
+            },
+            "east": {
+              "texture": "#bark",
+              "uv": [
+                6.0,
+                6.0,
+                8.0,
+                12.0
+              ]
+            },
+            "south": {
+              "texture": "#bark",
+              "uv": [
+                6.0,
+                6.0,
+                8.0,
+                12.0
+              ]
+            },
+            "west": {
+              "texture": "#bark",
+              "uv": [
+                6.0,
+                6.0,
+                8.0,
+                12.0
+              ]
+            },
+            "up": {
+              "texture": "#bark",
+              "uv": [
+                6.0,
+                6.0,
+                8.0,
+                12.0
+              ]
+            },
+            "down": {
+              "texture": "#bark",
+              "uv": [
+                6.0,
+                6.0,
+                8.0,
+                12.0
+              ]
+            }
+          },
+          "children": []
+        },
+        {
+          "name": "foot",
+          "from": [
+            0.3,
+            -1.2,
+            0.3
+          ],
+          "to": [
+            1.9,
+            0.0,
+            1.9
+          ],
+          "faces": {
+            "north": {
+              "texture": "#end",
+              "uv": [
+                0.0,
+                0.0,
+                16.0,
+                16.0
+              ]
+            },
+            "east": {
+              "texture": "#end",
+              "uv": [
+                0.0,
+                0.0,
+                16.0,
+                16.0
+              ]
+            },
+            "south": {
+              "texture": "#end",
+              "uv": [
+                0.0,
+                0.0,
+                16.0,
+                16.0
+              ]
+            },
+            "west": {
+              "texture": "#end",
+              "uv": [
+                0.0,
+                0.0,
+                16.0,
+                16.0
+              ]
+            },
+            "up": {
+              "texture": "#end",
+              "uv": [
+                0.0,
+                0.0,
+                16.0,
+                16.0
+              ]
+            },
+            "down": {
+              "texture": "#end",
+              "uv": [
+                0.0,
+                0.0,
+                16.0,
+                16.0
+              ]
+            }
+          },
+          "children": []
+        },
+        {
+          "name": "shaft2",
+          "from": [
+            0.1,
+            8.0,
+            0.1
+          ],
+          "to": [
+            2.0,
+            15.0,
+            2.0
+          ],
+          "rotationOrigin": [
+            1.05,
+            8.0,
+            1.05
+          ],
+          "rotationX": 7.0,
+          "rotationZ": -5.0,
+          "faces": {
+            "north": {
+              "texture": "#bark",
+              "uv": [
+                0.0,
+                0.0,
+                4.0,
+                16.0
+              ]
+            },
+            "east": {
+              "texture": "#bark",
+              "uv": [
+                0.0,
+                0.0,
+                4.0,
+                16.0
+              ]
+            },
+            "south": {
+              "texture": "#bark",
+              "uv": [
+                0.0,
+                0.0,
+                4.0,
+                16.0
+              ]
+            },
+            "west": {
+              "texture": "#bark",
+              "uv": [
+                0.0,
+                0.0,
+                4.0,
+                16.0
+              ]
+            },
+            "up": {
+              "texture": "#bark",
+              "uv": [
+                0.0,
+                0.0,
+                4.0,
+                16.0
+              ]
+            },
+            "down": {
+              "texture": "#bark",
+              "uv": [
+                0.0,
+                0.0,
+                4.0,
+                16.0
+              ]
+            }
+          },
+          "children": [
+            {
+              "name": "grip",
+              "from": [
+                -0.2,
+                0.5,
+                -0.2
+              ],
+              "to": [
+                2.1,
+                4.5,
+                2.1
+              ],
+              "faces": {
+                "north": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    8.0,
+                    8.0
+                  ]
+                },
+                "east": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    8.0,
+                    8.0
+                  ]
+                },
+                "south": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    8.0,
+                    8.0
+                  ]
+                },
+                "west": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    8.0,
+                    8.0
+                  ]
+                },
+                "up": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    8.0,
+                    8.0
+                  ]
+                },
+                "down": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    8.0,
+                    8.0
+                  ]
+                }
+              },
+              "children": []
+            },
+            {
+              "name": "gripband",
+              "from": [
+                -0.35,
+                4.5,
+                -0.35
+              ],
+              "to": [
+                2.25,
+                5.1,
+                2.25
+              ],
+              "faces": {
+                "north": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    8.0,
+                    8.0,
+                    9.0
+                  ]
+                },
+                "east": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    8.0,
+                    8.0,
+                    9.0
+                  ]
+                },
+                "south": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    8.0,
+                    8.0,
+                    9.0
+                  ]
+                },
+                "west": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    8.0,
+                    8.0,
+                    9.0
+                  ]
+                },
+                "up": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    8.0,
+                    8.0,
+                    9.0
+                  ]
+                },
+                "down": {
+                  "texture": "#wrap",
+                  "uv": [
+                    0.0,
+                    8.0,
+                    8.0,
+                    9.0
+                  ]
+                }
+              },
+              "children": []
+            },
+            {
+              "name": "knot1",
+              "from": [
+                1.7,
+                9.8,
+                0.5
+              ],
+              "to": [
+                2.7,
+                11.0,
+                1.5
+              ],
+              "rotationOrigin": [
+                1.7,
+                10.0,
+                1.0
+              ],
+              "rotationZ": -30.0,
+              "faces": {
+                "north": {
+                  "texture": "#bark",
+                  "uv": [
+                    4.0,
+                    4.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "east": {
+                  "texture": "#bark",
+                  "uv": [
+                    4.0,
+                    4.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "south": {
+                  "texture": "#bark",
+                  "uv": [
+                    4.0,
+                    4.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "west": {
+                  "texture": "#bark",
+                  "uv": [
+                    4.0,
+                    4.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "up": {
+                  "texture": "#bark",
+                  "uv": [
+                    4.0,
+                    4.0,
+                    6.0,
+                    6.0
+                  ]
+                },
+                "down": {
+                  "texture": "#bark",
+                  "uv": [
+                    4.0,
+                    4.0,
+                    6.0,
+                    6.0
+                  ]
+                }
+              },
+              "children": []
+            },
+            {
+              "name": "shaft3",
+              "from": [
+                0.05,
+                7.0,
+                0.05
+              ],
+              "to": [
+                1.85,
+                13.0,
+                1.85
+              ],
+              "rotationOrigin": [
+                0.95,
+                7.0,
+                0.95
+              ],
+              "rotationX": -10.0,
+              "rotationZ": 8.0,
+              "faces": {
+                "north": {
+                  "texture": "#bark",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    4.0,
+                    16.0
+                  ]
+                },
+                "east": {
+                  "texture": "#bark",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    4.0,
+                    16.0
+                  ]
+                },
+                "south": {
+                  "texture": "#bark",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    4.0,
+                    16.0
+                  ]
+                },
+                "west": {
+                  "texture": "#bark",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    4.0,
+                    16.0
+                  ]
+                },
+                "up": {
+                  "texture": "#bark",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    4.0,
+                    16.0
+                  ]
+                },
+                "down": {
+                  "texture": "#bark",
+                  "uv": [
+                    0.0,
+                    0.0,
+                    4.0,
+                    16.0
+                  ]
+                }
+              },
+              "children": [
+                {
+                  "name": "knot2",
+                  "from": [
+                    -0.8,
+                    3.0,
+                    0.4
+                  ],
+                  "to": [
+                    0.3,
+                    4.2,
+                    1.4
+                  ],
+                  "rotationOrigin": [
+                    0.3,
+                    3.5,
+                    0.9
+                  ],
+                  "rotationZ": 35.0,
+                  "faces": {
+                    "north": {
+                      "texture": "#bark",
+                      "uv": [
+                        6.0,
+                        2.0,
+                        8.0,
+                        4.0
+                      ]
+                    },
+                    "east": {
+                      "texture": "#bark",
+                      "uv": [
+                        6.0,
+                        2.0,
+                        8.0,
+                        4.0
+                      ]
+                    },
+                    "south": {
+                      "texture": "#bark",
+                      "uv": [
+                        6.0,
+                        2.0,
+                        8.0,
+                        4.0
+                      ]
+                    },
+                    "west": {
+                      "texture": "#bark",
+                      "uv": [
+                        6.0,
+                        2.0,
+                        8.0,
+                        4.0
+                      ]
+                    },
+                    "up": {
+                      "texture": "#bark",
+                      "uv": [
+                        6.0,
+                        2.0,
+                        8.0,
+                        4.0
+                      ]
+                    },
+                    "down": {
+                      "texture": "#bark",
+                      "uv": [
+                        6.0,
+                        2.0,
+                        8.0,
+                        4.0
+                      ]
+                    }
+                  },
+                  "children": []
+                },
+                {
+                  "name": "shaft4",
+                  "from": [
+                    0.05,
+                    6.0,
+                    0.05
+                  ],
+                  "to": [
+                    1.75,
+                    12.0,
+                    1.75
+                  ],
+                  "rotationOrigin": [
+                    0.9,
+                    6.0,
+                    0.9
+                  ],
+                  "rotationX": 8.0,
+                  "rotationY": 25.0,
+                  "rotationZ": 6.0,
+                  "faces": {
+                    "north": {
+                      "texture": "#bark",
+                      "uv": [
+                        0.0,
+                        0.0,
+                        4.0,
+                        16.0
+                      ]
+                    },
+                    "east": {
+                      "texture": "#bark",
+                      "uv": [
+                        0.0,
+                        0.0,
+                        4.0,
+                        16.0
+                      ]
+                    },
+                    "south": {
+                      "texture": "#bark",
+                      "uv": [
+                        0.0,
+                        0.0,
+                        4.0,
+                        16.0
+                      ]
+                    },
+                    "west": {
+                      "texture": "#bark",
+                      "uv": [
+                        0.0,
+                        0.0,
+                        4.0,
+                        16.0
+                      ]
+                    },
+                    "up": {
+                      "texture": "#bark",
+                      "uv": [
+                        0.0,
+                        0.0,
+                        4.0,
+                        16.0
+                      ]
+                    },
+                    "down": {
+                      "texture": "#bark",
+                      "uv": [
+                        0.0,
+                        0.0,
+                        4.0,
+                        16.0
+                      ]
+                    }
+                  },
+                  "children": [
+                    {
+                      "name": "knot3",
+                      "from": [
+                        0.4,
+                        7.0,
+                        1.4
+                      ],
+                      "to": [
+                        1.3,
+                        8.0,
+                        2.4
+                      ],
+                      "rotationOrigin": [
+                        0.9,
+                        7.5,
+                        1.4
+                      ],
+                      "rotationX": 30.0,
+                      "faces": {
+                        "north": {
+                          "texture": "#bark",
+                          "uv": [
+                            8.0,
+                            4.0,
+                            10.0,
+                            6.0
+                          ]
+                        },
+                        "east": {
+                          "texture": "#bark",
+                          "uv": [
+                            8.0,
+                            4.0,
+                            10.0,
+                            6.0
+                          ]
+                        },
+                        "south": {
+                          "texture": "#bark",
+                          "uv": [
+                            8.0,
+                            4.0,
+                            10.0,
+                            6.0
+                          ]
+                        },
+                        "west": {
+                          "texture": "#bark",
+                          "uv": [
+                            8.0,
+                            4.0,
+                            10.0,
+                            6.0
+                          ]
+                        },
+                        "up": {
+                          "texture": "#bark",
+                          "uv": [
+                            8.0,
+                            4.0,
+                            10.0,
+                            6.0
+                          ]
+                        },
+                        "down": {
+                          "texture": "#bark",
+                          "uv": [
+                            8.0,
+                            4.0,
+                            10.0,
+                            6.0
+                          ]
+                        }
+                      },
+                      "children": []
+                    },
+                    {
+                      "name": "shaft5",
+                      "from": [
+                        0.0,
+                        6.0,
+                        0.0
+                      ],
+                      "to": [
+                        1.7,
+                        11.0,
+                        1.7
+                      ],
+                      "rotationOrigin": [
+                        0.85,
+                        6.0,
+                        0.85
+                      ],
+                      "rotationX": -6.0,
+                      "rotationY": 20.0,
+                      "rotationZ": -9.0,
+                      "faces": {
+                        "north": {
+                          "texture": "#bark",
+                          "uv": [
+                            0.0,
+                            0.0,
+                            4.0,
+                            16.0
+                          ]
+                        },
+                        "east": {
+                          "texture": "#bark",
+                          "uv": [
+                            0.0,
+                            0.0,
+                            4.0,
+                            16.0
+                          ]
+                        },
+                        "south": {
+                          "texture": "#bark",
+                          "uv": [
+                            0.0,
+                            0.0,
+                            4.0,
+                            16.0
+                          ]
+                        },
+                        "west": {
+                          "texture": "#bark",
+                          "uv": [
+                            0.0,
+                            0.0,
+                            4.0,
+                            16.0
+                          ]
+                        },
+                        "up": {
+                          "texture": "#bark",
+                          "uv": [
+                            0.0,
+                            0.0,
+                            4.0,
+                            16.0
+                          ]
+                        },
+                        "down": {
+                          "texture": "#bark",
+                          "uv": [
+                            0.0,
+                            0.0,
+                            4.0,
+                            16.0
+                          ]
+                        }
+                      },
+                      "children": [
+                        {
+                          "name": "head",
+                          "from": [
+                            -0.4,
+                            5.0,
+                            -0.4
+                          ],
+                          "to": [
+                            2.1,
+                            7.2,
+                            2.1
+                          ],
+                          "rotationOrigin": [
+                            0.85,
+                            5.0,
+                            0.85
+                          ],
+                          "rotationY": 15.0,
+                          "faces": {
+                            "north": {
+                              "texture": "#bark",
+                              "uv": [
+                                4.0,
+                                0.0,
+                                8.0,
+                                4.0
+                              ]
+                            },
+                            "east": {
+                              "texture": "#bark",
+                              "uv": [
+                                4.0,
+                                0.0,
+                                8.0,
+                                4.0
+                              ]
+                            },
+                            "south": {
+                              "texture": "#bark",
+                              "uv": [
+                                4.0,
+                                0.0,
+                                8.0,
+                                4.0
+                              ]
+                            },
+                            "west": {
+                              "texture": "#bark",
+                              "uv": [
+                                4.0,
+                                0.0,
+                                8.0,
+                                4.0
+                              ]
+                            },
+                            "up": {
+                              "texture": "#bark",
+                              "uv": [
+                                4.0,
+                                0.0,
+                                8.0,
+                                4.0
+                              ]
+                            },
+                            "down": {
+                              "texture": "#bark",
+                              "uv": [
+                                4.0,
+                                0.0,
+                                8.0,
+                                4.0
+                              ]
+                            }
+                          },
+                          "children": [
+                            {
+                              "name": "clawNE",
+                              "from": [
+                                1.6,
+                                1.5,
+                                1.6
+                              ],
+                              "to": [
+                                2.5,
+                                6.5,
+                                2.5
+                              ],
+                              "rotationOrigin": [
+                                2.05,
+                                1.5,
+                                2.05
+                              ],
+                              "rotationX": 30.0,
+                              "rotationZ": -30.0,
+                              "faces": {
+                                "north": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "east": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "south": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "west": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "up": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "down": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                }
+                              },
+                              "children": [
+                                {
+                                  "name": "tipNE",
+                                  "from": [
+                                    0.1,
+                                    4.6,
+                                    0.1
+                                  ],
+                                  "to": [
+                                    0.8,
+                                    10.2,
+                                    0.8
+                                  ],
+                                  "rotationOrigin": [
+                                    0.45,
+                                    4.6,
+                                    0.45
+                                  ],
+                                  "rotationX": -43.5,
+                                  "rotationZ": 43.5,
+                                  "faces": {
+                                    "north": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "east": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "south": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "west": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "up": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "down": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    }
+                                  },
+                                  "children": []
+                                }
+                              ]
+                            },
+                            {
+                              "name": "clawSW",
+                              "from": [
+                                -0.4,
+                                1.5,
+                                -0.4
+                              ],
+                              "to": [
+                                0.49999997,
+                                6.5,
+                                0.49999997
+                              ],
+                              "rotationOrigin": [
+                                0.049999982,
+                                1.5,
+                                0.049999982
+                              ],
+                              "rotationX": -30.0,
+                              "rotationZ": 30.0,
+                              "faces": {
+                                "north": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "east": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "south": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "west": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "up": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "down": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                }
+                              },
+                              "children": [
+                                {
+                                  "name": "tipSW",
+                                  "from": [
+                                    0.1,
+                                    4.6,
+                                    0.1
+                                  ],
+                                  "to": [
+                                    0.8,
+                                    10.2,
+                                    0.8
+                                  ],
+                                  "rotationOrigin": [
+                                    0.45,
+                                    4.6,
+                                    0.45
+                                  ],
+                                  "rotationX": 43.5,
+                                  "rotationZ": -43.5,
+                                  "faces": {
+                                    "north": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "east": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "south": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "west": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "up": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "down": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    }
+                                  },
+                                  "children": []
+                                }
+                              ]
+                            },
+                            {
+                              "name": "clawNW",
+                              "from": [
+                                -0.4,
+                                1.5,
+                                1.6
+                              ],
+                              "to": [
+                                0.49999997,
+                                6.5,
+                                2.5
+                              ],
+                              "rotationOrigin": [
+                                0.049999982,
+                                1.5,
+                                2.05
+                              ],
+                              "rotationX": 30.0,
+                              "rotationZ": 30.0,
+                              "faces": {
+                                "north": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "east": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "south": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "west": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "up": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "down": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                }
+                              },
+                              "children": [
+                                {
+                                  "name": "tipNW",
+                                  "from": [
+                                    0.1,
+                                    4.6,
+                                    0.1
+                                  ],
+                                  "to": [
+                                    0.8,
+                                    10.2,
+                                    0.8
+                                  ],
+                                  "rotationOrigin": [
+                                    0.45,
+                                    4.6,
+                                    0.45
+                                  ],
+                                  "rotationX": -43.5,
+                                  "rotationZ": -43.5,
+                                  "faces": {
+                                    "north": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "east": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "south": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "west": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "up": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "down": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    }
+                                  },
+                                  "children": []
+                                }
+                              ]
+                            },
+                            {
+                              "name": "clawSE",
+                              "from": [
+                                1.6,
+                                1.5,
+                                -0.4
+                              ],
+                              "to": [
+                                2.5,
+                                6.5,
+                                0.49999997
+                              ],
+                              "rotationOrigin": [
+                                2.05,
+                                1.5,
+                                0.049999982
+                              ],
+                              "rotationX": -30.0,
+                              "rotationZ": -30.0,
+                              "faces": {
+                                "north": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "east": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "south": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "west": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "up": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                },
+                                "down": {
+                                  "texture": "#bark",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    2.0,
+                                    10.0
+                                  ]
+                                }
+                              },
+                              "children": [
+                                {
+                                  "name": "tipSE",
+                                  "from": [
+                                    0.1,
+                                    4.6,
+                                    0.1
+                                  ],
+                                  "to": [
+                                    0.8,
+                                    10.2,
+                                    0.8
+                                  ],
+                                  "rotationOrigin": [
+                                    0.45,
+                                    4.6,
+                                    0.45
+                                  ],
+                                  "rotationX": 43.5,
+                                  "rotationZ": 43.5,
+                                  "faces": {
+                                    "north": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "east": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "south": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "west": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "up": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    },
+                                    "down": {
+                                      "texture": "#bark",
+                                      "uv": [
+                                        2.0,
+                                        0.0,
+                                        4.0,
+                                        8.0
+                                      ]
+                                    }
+                                  },
+                                  "children": []
+                                }
+                              ]
+                            },
+                            {
+                              "name": "gem",
+                              "from": [
+                                -1.3,
+                                6.3,
+                                -1.3
+                              ],
+                              "to": [
+                                3.0,
+                                10.6,
+                                3.0
+                              ],
+                              "rotationOrigin": [
+                                0.85,
+                                8.45,
+                                0.85
+                              ],
+                              "rotationX": 45.0,
+                              "rotationZ": 35.26,
+                              "faces": {
+                                "north": {
+                                  "texture": "#gem",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    16.0,
+                                    16.0
+                                  ],
+                                  "glow": 255.0
+                                },
+                                "east": {
+                                  "texture": "#gem",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    16.0,
+                                    16.0
+                                  ],
+                                  "glow": 255.0
+                                },
+                                "south": {
+                                  "texture": "#gem",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    16.0,
+                                    16.0
+                                  ],
+                                  "glow": 255.0
+                                },
+                                "west": {
+                                  "texture": "#gem",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    16.0,
+                                    16.0
+                                  ],
+                                  "glow": 255.0
+                                },
+                                "up": {
+                                  "texture": "#gem",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    16.0,
+                                    16.0
+                                  ],
+                                  "glow": 255.0
+                                },
+                                "down": {
+                                  "texture": "#gem",
+                                  "uv": [
+                                    0.0,
+                                    0.0,
+                                    16.0,
+                                    16.0
+                                  ],
+                                  "glow": 255.0
+                                }
+                              },
+                              "children": [
+                                {
+                                  "name": "gemcore",
+                                  "from": [
+                                    1.25,
+                                    1.25,
+                                    1.25
+                                  ],
+                                  "to": [
+                                    3.05,
+                                    3.05,
+                                    3.05
+                                  ],
+                                  "faces": {
+                                    "north": {
+                                      "texture": "#gemcore",
+                                      "uv": [
+                                        0.0,
+                                        0.0,
+                                        16.0,
+                                        16.0
+                                      ],
+                                      "glow": 255.0
+                                    },
+                                    "east": {
+                                      "texture": "#gemcore",
+                                      "uv": [
+                                        0.0,
+                                        0.0,
+                                        16.0,
+                                        16.0
+                                      ],
+                                      "glow": 255.0
+                                    },
+                                    "south": {
+                                      "texture": "#gemcore",
+                                      "uv": [
+                                        0.0,
+                                        0.0,
+                                        16.0,
+                                        16.0
+                                      ],
+                                      "glow": 255.0
+                                    },
+                                    "west": {
+                                      "texture": "#gemcore",
+                                      "uv": [
+                                        0.0,
+                                        0.0,
+                                        16.0,
+                                        16.0
+                                      ],
+                                      "glow": 255.0
+                                    },
+                                    "up": {
+                                      "texture": "#gemcore",
+                                      "uv": [
+                                        0.0,
+                                        0.0,
+                                        16.0,
+                                        16.0
+                                      ],
+                                      "glow": 255.0
+                                    },
+                                    "down": {
+                                      "texture": "#gemcore",
+                                      "uv": [
+                                        0.0,
+                                        0.0,
+                                        16.0,
+                                        16.0
+                                      ],
+                                      "glow": 255.0
+                                    }
+                                  },
+                                  "children": []
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

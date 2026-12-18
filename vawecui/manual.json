@@ -436,7 +436,12 @@
                      {
                          "name":  "EnableTheRealWand",
                          "default":  "true",
-                         "text":  "A small easter egg for builders with the worldedit privilege (server-side, nothing for players to install). Set false to turn it off."
+                         "text":  "A small easter egg for builders with the worldedit privilege (server-side, nothing for players to install): the WorldEdit magic wand gets a new look and /therealwand hands one out. Set false to keep the game\u0027s own wand."
+                     },
+                     {
+                         "name":  "WandStyle",
+                         "default":  "\"axe\"",
+                         "text":  "The wand\u0027s look: axe (the wooden builder\u0027s axe), staff (a gnarled wizard staff with a glowing blue gem and sparks) or vanilla. Made from game files, so players need nothing installed; with VAWE CUI a player gets a sharper staff and can pick their own look. Takes a restart."
                      },
                      {
                          "name":  "CuiEnabled",

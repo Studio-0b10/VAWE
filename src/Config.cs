@@ -109,6 +109,9 @@ namespace Vawe
         /// <summary>Easter egg: the WorldEdit magic wand looks like a wooden builder's axe, and //therealwand hands one out (needs the worldedit privilege). Server-side only; players need nothing installed.</summary>
         public bool EnableTheRealWand = true;
 
+        /// <summary>Look of the WorldEdit magic wand when EnableTheRealWand is on: "axe" (the wooden builder's axe), "staff" (a wizard staff with a glowing blue gem and sparks) or "vanilla" (the game's own wand). Players need nothing installed.</summary>
+        public string WandStyle = "axe";
+
         /// <summary>Top speed (ms per tick) players without the controlserver privilege may set with /vawe speed. 0 = no cap.</summary>
         public int MaxSpeedMs = 60;
 
