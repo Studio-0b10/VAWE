@@ -211,6 +211,10 @@ All in the game's data folder.
 | `ResumeAfterRestart` | true | Carry on unfinished jobs after a restart |
 | `MissingBlockReplacements` | a few | Swaps for block codes your game does not have (`*` at the end carries the rest over) |
 | `MaxSpeedMs` | 60 | Top speed (ms per tick) players without `controlserver` may set with `/vawe speed`. 0 = no cap |
+| `MaxJobBlocks` | 2000000 | Most blocks per job for players without `LimitsBypassPrivilege` (a whole batch counts as one job). Shapes count the blocks they really cover. 0 = no limit |
+| `MaxQueuedJobsPerPlayer` | 5 | Most jobs one such player may have waiting or running (a batch or script counts as one). 0 = no limit |
+| `LimitsBypassPrivilege` | `controlserver` | Players with this privilege, and the console, have neither limit |
+| `MaxImportSize` | 1024 | Largest Minecraft build imported, in blocks along each side |
 | `PreviewEnabled` | true | Allow `/vawe preview` |
 | `HighlightRunningJob` | true | Light up a running job's box (blue) and the piece being printed (yellow) for the player who started it. No client mod needed. Players with VAWE CUI get its own boxes instead |
 | `DebugLog` | false | Extra log lines for bug reports |
@@ -242,7 +246,9 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Lighting speed:** on the 410x361x274 test citadel, lighting took about 30 s in 1.7.3 (2 min 9 s in 1.7.2) with no "server overloaded" warnings. If a game update changes the internals the background thread needs, VAWE says so in the log and lights on the main thread instead, with short hitches.
 - **Fresh land** is limited by the game generating chunks, not by VAWE. Big clears of empty sky are limited by the game loading chunk columns.
 - **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in.
-- **Sizes:** Minecraft builds over 1024 blocks in any direction are refused; shapes can be at most 4 times the world height.
+- **Sizes:** Minecraft builds over `MaxImportSize` (1024) blocks in any direction are refused; shapes can be at most 4 times the world height.
+- **Player limits:** players (not admins) get `MaxJobBlocks` per job and `MaxQueuedJobsPerPlayer` jobs at a time; `/vawe help` shows the numbers. A too-big paste is refused once its file is read, with its size and the limit.
+- **Minecraft worlds:** VAWE imports builds (`.schem`, `.schematic`, `.litematic`), never whole worlds (`.mca` region files, `level.dat`). Save the part you want in Minecraft with WorldEdit or Litematica first.
 - **After a restart:** a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.
 - **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block only come along with `/vawe export` and a VAWE paste; `/we export`, `/we paste` and worldgen structures leave them out. Like VS Siding's own walls, a panel keeps its little offsets (step, gap) when turned; only the side it faces turns.
@@ -264,6 +270,8 @@ It adds a wizard and manual (Ctrl+Shift+M: paste a saved build picked from a lis
 Full list of features, hotkeys and settings: [vawecui/README.md](vawecui/README.md).
 
 ## Minecraft builds
+
+VAWE reads `.schem`, `.schematic` and `.litematic` files up to `MaxImportSize` blocks each way. It does not read Minecraft worlds: in Minecraft, mark the part you want and save it (WorldEdit: `//pos1`, `//pos2`, `//copy`, `//schem save <name>`; or a Litematica area), then put the file in the WorldEdit folder. Split anything bigger into parts and paste them with a batch list.
 
 Only import builds you have the right to use, and keep the original creator's credit. VAWE ships no Minecraft content.
 

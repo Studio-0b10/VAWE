@@ -21,11 +21,11 @@ namespace Vawe.Mc
             return c;
         }
 
-        public static BlockSchematic Convert(ICoreServerAPI sapi, string path, out string summary)
+        public static BlockSchematic Convert(ICoreServerAPI sapi, string path, out string summary, int maxSize = 1024)
         {
             var build = McReader.Read(path);
-            if (build.Width > 1024 || build.Height > 1024 || build.Length > 1024)
-                throw new InvalidDataException($"The build is {build.Width}x{build.Height}x{build.Length}; VAWE can paste at most 1024 in each direction. Split it first.");
+            if (build.Width > maxSize || build.Height > maxSize || build.Length > maxSize)
+                throw new InvalidDataException($"The build is {build.Width}x{build.Height}x{build.Length}; this server imports at most {maxSize} in each direction (MaxImportSize in ModConfig/vawe.json). Split it in Minecraft first: copy it in parts with WorldEdit //copy and //schem save, or Litematica areas.");
 
             AddConnections(build);
 

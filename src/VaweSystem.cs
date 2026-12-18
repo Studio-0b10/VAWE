@@ -71,6 +71,8 @@ namespace Vawe
                 catch { /* half-written folder from a crash: ignore */ }
             }
             undoRecords.Sort((a, b) => a.JobId.CompareTo(b.JobId));
+            // job numbers keep counting across restarts (not only past the undo records kept), so logs never repeat one
+            try { if (int.TryParse(File.ReadAllText(Path.Combine(undoRoot, "next-job.txt")).Trim(), out int nj)) nextJobId = Math.Max(nextJobId, nj); } catch { }
             if (cfg.ResumeAfterRestart) sapi.Event.RegisterCallback(_ => ResumeQueue(), 5000); else resumeChecked = true;
             if (Environment.GetEnvironmentVariable("VAWE_SELFTEST") == "1") sapi.Event.RegisterCallback(_ => StartSelfTest(), 6000);
         }
@@ -86,6 +88,7 @@ namespace Vawe
 
         void SaveQueueState()
         {
+            try { if (undoRoot != null) File.WriteAllText(Path.Combine(undoRoot, "next-job.txt"), nextJobId.ToString()); } catch { }
             if (!cfg.ResumeAfterRestart || resuming || !resumeChecked || sapi?.World == null) return;
             var st = new SavedState();
             var jobs = new List<Job>();
@@ -357,7 +360,7 @@ namespace Vawe
             "/vawe relight [x y z x y z | pending] - fix dark or wrongly lit patches (done by itself once all queued building is finished)\n" +
             "/vawe preview [on|off] - see the box first, then /vawe confirm; /vawe size - size of your selection\n" +
             "/vawe status, pause, resume, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
-            "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.";
+            "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.\n" + LimitsText();
 
         string WorldEditFolder() => sapi.GetOrCreateDataPath("WorldEdit");
 
@@ -492,10 +495,12 @@ namespace Vawe
 
             int ok = 0;
             var errors = new List<string>();
+            { string le = QueueLimitError(args); if (le != null) return TextCommandResult.Error(le); }
             int firstJob = nextJobId;
             runningScript = true;
             try
             {
+                limitFree++;
                 foreach (var (no, cmd) in lines)
                 {
                     var callArgs = new TextCommandCallingArgs { Caller = args.Caller };
@@ -505,7 +510,7 @@ namespace Vawe
                     else errors.Add($"line {no}: {res.StatusMessage}");
                 }
             }
-            finally { runningScript = false; }
+            finally { runningScript = false; limitFree--; }
             // the whole script is one undo step, batches inside it included (they keep their own group for /vawe cancel batch)
             MarkScript(firstJob, "script " + Path.GetFileName(path));
             return errors.Count == 0
@@ -560,8 +565,10 @@ namespace Vawe
                 pieces.Add((t[0], basePos.AddCopy(dx, dy, dz), ((rot % 360) + 360) % 360, lineLiq, lineFlow));
             }
             if (pieces.Count == 0) return TextCommandResult.Error("The list file has no pieces.");
+            { string le = QueueLimitError(args); if (le != null) return TextCommandResult.Error(le); }
             int first = nextJobId;
-            foreach (var pc in pieces) QueuePaste(args, pc.file, pc.at, pc.rot, null, liquids: pc.liq, flow: pc.flow);
+            limitFree++;
+            try { foreach (var pc in pieces) QueuePaste(args, pc.file, pc.at, pc.rot, null, liquids: pc.liq, flow: pc.flow); } finally { limitFree--; }
             GroupJobsFrom(first, "batch " + Path.GetFileName(path));
             SetBatchBox(first, pieces.Select(pc => (pc.file, pc.at, pc.rot)).ToList());
             return TextCommandResult.Success($"VAWE: queued {pieces.Count} pieces from {Path.GetFileName(path)} (jobs #{first} to #{nextJobId - 1}), starting at {Show(basePos)}. They print one after another. /vawe status to watch. /vawe undo takes back the whole batch; /vawe cancel batch stops it and takes it back.");
@@ -594,9 +601,33 @@ namespace Vawe
             var end = new BlockPos(Math.Max(a.X, b.X) + 1, Math.Max(a.Y, b.Y) + 1, Math.Max(a.Z, b.Z) + 1);
             if (end.X - start.X > 1024 || end.Y - start.Y > 1024 || end.Z - start.Z > 1024) return TextCommandResult.Error("The export format holds at most 1024 blocks in each direction.");
 
+            // The area has to be loaded, or the file comes out empty (from the console, or far from every player).
+            var missing = new List<(int, int)>();
+            int sy = Math.Min(start.Y, sapi.WorldManager.MapSizeY - 1) / CS;
+            for (int cx = start.X / CS; cx <= (end.X - 1) / CS; cx++)
+                for (int cz = start.Z / CS; cz <= (end.Z - 1) / CS; cz++)
+                    if (sapi.World.BlockAccessor.GetChunk(cx, sy, cz) == null) missing.Add((cx, cz));
+            if (missing.Count == 0) return TextCommandResult.Success(ExportNow(name, start, end));
+            int left = missing.Count;
+            foreach (var (cx, cz) in missing)
+                sapi.WorldManager.LoadChunkColumnPriority(cx, cz, new ChunkLoadOptions
+                {
+                    OnLoaded = () => sapi.Event.EnqueueMainThreadTask(() =>
+                    {
+                        if (--left != 0) return;
+                        string msg;
+                        try { msg = ExportNow(name, start, end); } catch (Exception e) { msg = "VAWE: export failed: " + e.Message; sapi.Logger.Error("[vawe] " + e); }
+                        Tell(args, msg);
+                    }, "vawe-export")
+                });
+            return TextCommandResult.Success($"VAWE: loading {missing.Count} chunk column(s) first, then saving {name}.");
+        }
+
+        string ExportNow(string name, BlockPos start, BlockPos end)
+        {
             var sch = new VaweSchematic();
             sch.AddArea(sapi.World, start, end);
-            if (!sch.Pack(sapi.World, start)) return TextCommandResult.Error("Could not pack the area (too big?).");
+            if (!sch.Pack(sapi.World, start)) return "VAWE: could not pack the area (too big?).";
             var guests = SidingGuests.In(sapi, start.X, start.Y, start.Z, end.X, end.Y, end.Z);
             var off = sch.PackedOffset;
             if (guests.Count > 0)
@@ -606,7 +637,7 @@ namespace Vawe
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, sch.ToJson());
             int beams = VaweExtras.BeamsInSchematic(sch).Count;
-            return TextCommandResult.Success($"VAWE: saved {name}: {sch.SizeX}x{sch.SizeY}x{sch.SizeZ}, {sch.Indices.Count:N0} blocks, {sch.BlockEntities.Count} block entities ({beams} support beam(s)), {sch.DecorIndices.Count} decor, {sch.Entities.Count} creature(s)/armor stand(s)" + (guests.Count > 0 ? $", {guests.Count} VS Siding panel(s) sharing a block." : "."));
+            return ($"VAWE: saved {name}: {sch.SizeX}x{sch.SizeY}x{sch.SizeZ}, {sch.Indices.Count:N0} blocks, {sch.BlockEntities.Count} block entities ({beams} support beam(s)), {sch.DecorIndices.Count} decor, {sch.Entities.Count} creature(s)/armor stand(s)" + (guests.Count > 0 ? $", {guests.Count} VS Siding panel(s) sharing a block." : "."));
         }
 
         TextCommandResult OnPasteAt(TextCommandCallingArgs args)
@@ -654,6 +685,7 @@ namespace Vawe
             if (rot % 90 != 0) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
             string path = ResolveSchematic(file, out string err);
             if (path == null) return TextCommandResult.Error(err);
+            { string le = QueueLimitError(args); if (le != null) return TextCommandResult.Error(le); }
             if (at.X < 0 || at.Z < 0 || at.X >= sapi.WorldManager.MapSizeX || at.Z >= sapi.WorldManager.MapSizeZ)
                 return TextCommandResult.Error($"{Show(at)} is outside the world. Use the coordinates shown on your screen (plain numbers), or ~ for relative to you.");
 
@@ -695,6 +727,12 @@ namespace Vawe
         {
             err = null;
             if (file.Contains("..") || Path.IsPathRooted(file)) { err = "Give just the file name from the WorldEdit folder."; return null; }
+            string fext = Path.GetExtension(file).ToLowerInvariant();
+            if (fext == ".mca" || fext == ".mcr" || fext == ".dat" || fext == ".zip")
+            {
+                err = "That looks like a Minecraft world (or part of one). VAWE imports builds, not whole worlds. In Minecraft, mark the part you want and save it: WorldEdit //pos1, //pos2, //copy, //schem save <name> (or a Litematica area). Put the .schem, .schematic or .litematic in the WorldEdit folder" + $" (at most {cfg.MaxImportSize} blocks each way).";
+                return null;
+            }
             string root = WorldEditFolder();
             string p = Path.Combine(root, file);
             if (Mc.McReader.IsMinecraftFile(p) && File.Exists(p)) return p;
@@ -717,7 +755,7 @@ namespace Vawe
         {
             string error = null;
             BlockSchematic schem;
-            if (Mc.McReader.IsMinecraftFile(path)) schem = Mc.McImport.Convert(sapi, path, out job.McNote);
+            if (Mc.McReader.IsMinecraftFile(path)) schem = Mc.McImport.Convert(sapi, path, out job.McNote, Math.Max(1, cfg.MaxImportSize));
             else
             {
                 // read as a VAWE schematic, so the extras from /vawe export come along (plain WorldEdit files read the same)
@@ -891,6 +929,7 @@ namespace Vawe
                 RemoveFromQueue(job);
                 return;
             }
+            if (PasteTooBig(job)) return;
             var s = job.Schem;
             string msg = $"Job #{job.Id} {job.Label}: {s.SizeX}x{s.SizeY}x{s.SizeZ}, {job.Total:N0} blocks in {job.Cells.Count:N0} pieces, from {Show(job.Origin)} to {Show(job.Origin.AddCopy(s.SizeX - 1, s.SizeY - 1, s.SizeZ - 1))}.";
             int clip = ClipsCeiling(job);
@@ -982,6 +1021,7 @@ namespace Vawe
                                    : mask != null ? $"replace {mask.Text} {pattern.Text} {box}" : $"fill {pattern.Text} {box}";
             job.Cells = OrderCells(cells, count);
             job.Ready = true;
+            if (!count) { string le = QueueLimitError(args) ?? BlockLimitError(Unlimited(args.Caller), job.Total, "That area"); if (le != null) return TextCommandResult.Error(le); }
             queue.Enqueue(job);
             int ahead = queue.Count - 1 + (current != null ? 1 : 0);
             return TextCommandResult.Success($"VAWE job #{job.Id}: {job.Label}, {x2 - x1 + 1}x{y2 - y1 + 1}x{z2 - z1 + 1} = {job.Total:N0} blocks, from {Show(new BlockPos(x1, y1, z1))} to {Show(new BlockPos(x2, y2, z2))}." + (ahead > 0 ? $" {ahead} job(s) ahead." : "") + LightingNote());
@@ -1078,6 +1118,12 @@ namespace Vawe
                     }
             job.Cells = OrderCells(cells, false);
             job.Ready = true;
+            {
+                bool free = Unlimited(args.Caller);
+                string le = QueueLimitError(args);
+                if (le == null && !free && cfg.MaxJobBlocks > 0 && job.Total > cfg.MaxJobBlocks) le = BlockLimitError(false, ShapeBlocks(shape, cells), "That shape");
+                if (le != null) return TextCommandResult.Error(le);
+            }
             queue.Enqueue(job);
             int ahead = queue.Count - 1 + (current != null ? 1 : 0);
             return TextCommandResult.Success($"VAWE job #{job.Id}: {job.Label} centred at {Show(c)}, {cells.Count:N0} pieces to print." +
@@ -1546,6 +1592,8 @@ namespace Vawe
                 }
                 try { ProcessCell(job, cell); }
                 catch (Exception e) { sapi.Logger.Error($"[vawe] Job #{job.Id} piece at chunk {cell.CX},{cell.CZ} failed: {e}"); }
+                // Undo: check the piece against its snapshot right away and put it back again if a write did not stick
+                if (job.Kind == JobKind.Undo) try { CheckUndoCell(job, cell); } catch (Exception e) { sapi.Logger.Warning($"[vawe] undo check of the piece at chunk {cell.CX},{cell.CZ} failed: {e.Message}"); }
                 blockAllowance -= blocksWritten;
                 if (false) try { }
                 catch (Exception e) { sapi.Logger.Error($"[vawe] Job #{job.Id} piece at chunk {cell.CX},{cell.CZ} failed: {e}"); }
@@ -1974,6 +2022,44 @@ namespace Vawe
             }
         }
 
+        /// <summary>Undo check, right after a piece goes back: compare it with its snapshot (solid blocks) and put it back again if any differ.</summary>
+        void CheckUndoCell(Job job, Cell cell)
+        {
+            var expected = new Dictionary<uint, int>();
+            if (cell.UndoFile != null && File.Exists(cell.UndoFile))
+            {
+                string err = null;
+                var snap = BlockSchematic.LoadFromFile(cell.UndoFile, ref err);
+                if (snap == null) return; // unreadable: the restore already said so
+                for (int i = 0; i < snap.Indices.Count; i++)
+                {
+                    var b = snap.BlockCodes.TryGetValue(snap.BlockIds[i], out var code) ? sapi.World.GetBlock(code) : null;
+                    if (b == null || b.ForFluidsLayer) continue;
+                    expected[snap.Indices[i]] = b.BlockId;
+                }
+            }
+            var acc = sapi.World.BlockAccessor;
+            if (acc.GetChunk(cell.CX, cell.MinY / CS, cell.CZ) == null) { sapi.Logger.Warning($"[vawe] undo check: chunk {cell.CX},{cell.MinY / CS},{cell.CZ} was unloaded while its piece went back; it may not have stuck."); return; }
+            var pos = new BlockPos(0, 0, 0);
+            int wrong = 0;
+            for (int x = cell.MinX; x < cell.MaxX; x++)
+                for (int y = cell.MinY; y < cell.MaxY; y++)
+                    for (int z = cell.MinZ; z < cell.MaxZ; z++)
+                    {
+                        pos.Set(x, y, z);
+                        uint idx = (uint)((y - cell.MinY) << 20 | (z - cell.MinZ) << 10 | (x - cell.MinX));
+                        int want = expected.TryGetValue(idx, out int id) ? id : 0;
+                        if ((acc.GetBlock(pos, BlockLayersAccess.Solid)?.BlockId ?? 0) != want) wrong++;
+                    }
+            if (wrong == 0) return;
+            sapi.Logger.Notification($"[vawe] undo check: {wrong:N0} block(s) in the piece at {cell.MinX} {cell.MinY} {cell.MinZ} did not stick; putting it back again.");
+            var redo = new Cell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, UndoFile = cell.UndoFile };
+            long done = job.Done;
+            ProcessCell(job, redo);
+            job.Done = done;
+            job.VerifyFixed += wrong;
+        }
+
         /// <summary>Record the current blocks of a cell (solid + fluid layer + block entities) into a small schematic file.</summary>
         void Snapshot(Job job, Cell cell, List<SidingGuest> guests = null, List<(BlockPos, Block)> controllers = null)
         {
@@ -2072,6 +2158,7 @@ namespace Vawe
                 int gone = 0;
                 foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) { gone += VaweExtras.RemoveEntities(sapi, r.Entities); UndoMultiblocks(r); }
                 if (gone > 0) Tell(job, $"Removed {gone} creature(s)/armor stand(s) that the paste had placed.");
+                if (job.VerifyFixed > 0) Tell(job, $"Undo check: {job.VerifyFixed:N0} block(s) had not stuck the first time and were put back again.");
             }
 
             if (job.Undo != null)

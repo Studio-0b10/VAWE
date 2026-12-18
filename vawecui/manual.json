@@ -369,6 +369,26 @@
                          "text":  "Top speed (ms per tick) players without controlserver may set with /vawe speed. 0 = no cap"
                      },
                      {
+                         "name":  "MaxJobBlocks",
+                         "default":  "2000000",
+                         "text":  "Most blocks per job for players without LimitsBypassPrivilege (a whole batch counts as one job). Shapes count the blocks they really cover. 0 = no limit"
+                     },
+                     {
+                         "name":  "MaxQueuedJobsPerPlayer",
+                         "default":  "5",
+                         "text":  "Most jobs one such player may have waiting or running (a batch or script counts as one). 0 = no limit"
+                     },
+                     {
+                         "name":  "LimitsBypassPrivilege",
+                         "default":  "controlserver",
+                         "text":  "Players with this privilege, and the console, have neither limit"
+                     },
+                     {
+                         "name":  "MaxImportSize",
+                         "default":  "1024",
+                         "text":  "Largest Minecraft build imported, in blocks along each side"
+                     },
+                     {
                          "name":  "PreviewEnabled",
                          "default":  "true",
                          "text":  "Allow /vawe preview"

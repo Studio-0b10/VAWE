@@ -6,6 +6,18 @@ namespace Vawe
         /// <summary>Privilege needed for every /vawe command.</summary>
         public string RequiredPrivilege = "worldedit";
 
+        /// <summary>Players (not admins) may do at most this many blocks per job; a batch or script counts as one job. 0 = no limit.</summary>
+        public long MaxJobBlocks = 2000000;
+
+        /// <summary>Players (not admins) may have at most this many jobs waiting or running; a batch or script counts as one. 0 = no limit.</summary>
+        public int MaxQueuedJobsPerPlayer = 5;
+
+        /// <summary>Players with this privilege (and the console) have no MaxJobBlocks or MaxQueuedJobsPerPlayer limit.</summary>
+        public string LimitsBypassPrivilege = "controlserver";
+
+        /// <summary>Largest Minecraft build VAWE imports, in blocks along each side. Whole Minecraft worlds (.mca region files) are never read.</summary>
+        public int MaxImportSize = 1024;
+
         /// <summary>How many milliseconds of each server tick VAWE may use. Higher = faster but laggier. "/vawe speed" changes this.</summary>
         public int MillisecondsPerTick = 8;
 
