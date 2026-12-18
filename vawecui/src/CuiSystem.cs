@@ -63,6 +63,7 @@ namespace Vawe.Cui
             api.Event.RegisterRenderer(overlay, EnumRenderStage.Opaque, "vawecui");
 
             RegisterHotkeys();
+            api.Event.ChatMessage += OnChat;
             api.Event.LevelFinalize += SayHello;
             // In case the channel connects a little after the level is ready
             api.Event.RegisterGameTickListener(_ => { if (!helloSent) SayHello(); }, 2000);
@@ -119,7 +120,25 @@ namespace Vawe.Cui
         public void SaveConfig() => Capi.StoreModConfig(Cfg, ConfigFile);
 
         /// <summary>Everything the add-on does on the server goes through here: a /vawe chat command, as if typed.</summary>
-        public void Command(string args) => Capi.SendChatMessage("/vawe " + args);
+        public void Command(string args) { lastCommandMs = Capi.World.ElapsedMilliseconds; Capi.SendChatMessage("/vawe " + args); }
+
+        long lastCommandMs = -100000;
+        /// <summary>The server's last answer to a command (shown in the wizard, so it is seen even with the chat hidden behind the dialog).</summary>
+        public string LastReply;
+        public bool LastReplyError;
+
+        void OnChat(int groupId, string message, EnumChatType type, string data)
+        {
+            if (string.IsNullOrEmpty(message)) return;
+            bool answer = type == EnumChatType.CommandSuccess || type == EnumChatType.CommandError;
+            bool soon = Capi.World.ElapsedMilliseconds - lastCommandMs < 10000 && type == EnumChatType.Notification && !message.Contains("% (");
+            if (!answer && !soon) return;
+            LastReply = StripTags(message);
+            LastReplyError = type == EnumChatType.CommandError;
+            StateChanged?.Invoke();
+        }
+
+        static string StripTags(string s) => System.Text.RegularExpressions.Regex.Replace(s, "<[^>]+>", "").Replace("&lt;", "<").Replace("&gt;", ">").Replace("&amp;", "&");
 
         public bool Active => State != null;
 

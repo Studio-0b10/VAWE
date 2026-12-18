@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Vintagestory.API.Client;
 
@@ -22,9 +23,11 @@ namespace Vawe.Cui
         // shared choices
         string search = "";
         int page;
-        string pick;                 // chosen build (Paste) or list (Batch)
-        int spot;                    // 0 where I stand, 1 my WorldEdit start mark, 2 typed
-        string tx = "0", ty = "3", tz = "0";
+        string pickPaste, pickBatch; // each tab keeps its own pick (a build on Paste, a list on Batch)
+        string pick { get => Tab == TBatch ? pickBatch : pickPaste; set { if (Tab == TBatch) pickBatch = value; else pickPaste = value; } }
+        bool showPieces;             // Paste tab: also list the pieces that belong to a batch list
+        int spot = 2;                // 1 my WorldEdit start mark, 2 the x y z boxes (filled with where you stand)
+        string tx = "", ty = "", tz = "";
         int rot, liquids, speed;
         bool preview = true;
         // shapes
@@ -39,7 +42,7 @@ namespace Vawe.Cui
         long searchCallback, outlineCallback;
         string layout = "";
 
-        static readonly string[] SpotNames = { "Where I stand", "My WorldEdit start mark", "These coordinates" };
+        static readonly string[] SpotNames = { "At the x y z below", "At my WorldEdit start mark" };
         static readonly string[] RotNames = { "0", "90", "180", "270" };
         static readonly string[] LiquidNames = { "Keep (still, placed last)", "Skip all liquids", "Flow after the lighting", "Hold until /vawe flow" };
         static readonly string[] LiquidFlags = { "", "-noliquids", "-flowlater", "-flowmanual" };
@@ -65,7 +68,21 @@ namespace Vawe.Cui
         {
             if (sys.Builds == null) sys.Ask("builds");
             if (Tab == TSettings) sys.Ask("settings");
+            if (tx == "" || ty == "" || tz == "") StandHere();
             Recompose();
+        }
+
+        /// <summary>Fill the x y z boxes with where the player stands, in the numbers shown on screen (x and z from world spawn).</summary>
+        void StandHere()
+        {
+            var pos = capi.World?.Player?.Entity?.Pos;
+            if (pos == null) { tx = "0"; ty = "3"; tz = "0"; return; }
+            var sp = capi.World.DefaultSpawnPosition;
+            int dx = sp != null ? (int)sp.X : capi.World.BlockAccessor.MapSizeX / 2;
+            int dz = sp != null ? (int)sp.Z : capi.World.BlockAccessor.MapSizeZ / 2;
+            tx = ((int)Math.Floor(pos.X) - dx).ToString();
+            ty = ((int)Math.Floor(pos.Y)).ToString();
+            tz = ((int)Math.Floor(pos.Z) - dz).ToString();
         }
 
         void Refresh()
@@ -73,6 +90,7 @@ namespace Vawe.Cui
             string lay = Layout();
             if (lay != layout) { Recompose(); return; }
             SingleComposer?.GetDynamicText("cmd")?.SetNewText(CommandText());
+            SingleComposer?.GetDynamicText("reply")?.SetNewText(ReplyText());
         }
 
         // What, if changed, needs the dialog drawn again (the rest are text updates)
@@ -80,7 +98,7 @@ namespace Vawe.Cui
         {
             var st = sys.State;
             string b = sys.Builds == null ? "-" : sys.Builds.Count + (sys.BuildsPartial ? "p" : "") + sys.Builds.Sum(x => x.Blocks);
-            return $"{Tab}|{b}|{sys.ServerSettings?.Count}|{st?.Selection?.Volume}|{string.Join(",", st?.UndoJobIds ?? new List<int>())}|{HeldMine()?.Id}|{sys.CanAsk}|{st?.ExtraShapes?.Count}";
+            return $"{Tab}|{b}|{sys.ServerSettings?.Count}|{st?.Selection?.Volume}|{string.Join(",", st?.UndoJobIds ?? new List<int>())}|{HeldMine()?.Id}|{sys.CanAsk}|{st?.ExtraShapes?.Count}|{sys.LastReplyError}";
         }
 
         CuiJob HeldMine() => sys.State?.Queue?.FirstOrDefault(j => j.Held && j.Mine);
@@ -142,18 +160,28 @@ namespace Vawe.Cui
             }
             else
             {
-                var all = (sys.Builds ?? new List<CuiBuild>()).Where(b => batch ? b.Pieces > 0 : b.Pieces == 0)
-                    .Where(b => search.Length == 0 || b.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)
+                bool match(CuiBuild b) => search.Length == 0 || b.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
+                                          || (b.PartOf != null && b.PartOf.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
+                var builds = sys.Builds ?? new List<CuiBuild>();
+                // Paste lists single builds; the pieces of a batch list only when asked (they belong on the Batch tab)
+                var all = builds.Where(b => batch ? b.Pieces > 0 : b.Pieces == 0 && (showPieces || b.PartOf == null)).Where(match)
                     .OrderByDescending(b => b.Blocks).ThenBy(b => b.Name).ToList();
                 SearchBox(x, batch ? "Find a batch list" : "Find a build");
                 if (sys.Builds == null) x.Text("Asking the server for its builds...", 22, true);
                 else if (sys.BuildsPartial) x.Text("Counting blocks in the files, the list fills in as it goes...", 22, true);
+                if (!batch && sys.Builds != null)
+                {
+                    int lists = builds.Count(b => b.Pieces > 0 && match(b)), hidden = builds.Count(b => b.Pieces == 0 && b.PartOf != null);
+                    if (search.Length > 0 && lists > 0) x.Text($"{lists} batch list(s) match too: see the Batch tab.", 20, true);
+                    if (hidden > 0) Switch(x, $"Also show the {hidden} pieces of batch lists", showPieces, v => { showPieces = v; page = 0; Recompose(); });
+                }
                 int pages = Math.Max(1, (all.Count + ListRows - 1) / ListRows);
                 page = Math.Clamp(page, 0, pages - 1);
                 foreach (var b in all.Skip(page * ListRows).Take(ListRows))
                 {
                     string name = b.Name;
-                    string info = $"{b.SizeX} x {b.SizeY} x {b.SizeZ}" + (b.Blocks >= 0 ? $", {b.Blocks:N0} blocks" : "") + (b.Pieces > 0 ? $", {b.Pieces} pieces" : "");
+                    string info = $"{b.SizeX} x {b.SizeY} x {b.SizeZ}" + (b.Blocks >= 0 ? $", {b.Blocks:N0} blocks" : "") + (b.Pieces > 0 ? $", {b.Pieces} pieces" : "")
+                                  + (b.PartOf != null ? $", piece of {Path.GetFileNameWithoutExtension(b.PartOf)}" : "");
                     c.AddSmallButton(name == pick ? "> " + Short(name, 34) : Short(name, 36), () => { pick = name; Recompose(); return true; }, ElementBounds.Fixed(0, x.y, 300, 24));
                     c.AddStaticText(info, x.dim, ElementBounds.Fixed(310, x.y + 4, W - 310, 22));
                     x.y += 27;
@@ -161,8 +189,13 @@ namespace Vawe.Cui
                 Pager(x, pages, all.Count, batch ? "lists" : "builds");
             }
 
-            Dropdown(x, "Put it", SpotNames, spot, i => { spot = i; Recompose(); });
-            if (spot == 2) Coords(x);
+            if (spot != 1) spot = 2;
+            Dropdown(x, "Put it", SpotNames, spot == 1 ? 1 : 0, i => { spot = i == 1 ? 1 : 2; Recompose(); });
+            if (spot == 2)
+            {
+                Coords(x);
+                x.Text("The build's low north-west corner goes at x y z (lowest point, smallest x and z).", 20, true);
+            }
             if (!batch) Dropdown(x, "Turn it", RotNames, rot, i => { rot = i; Cmd(); });
             Dropdown(x, "Water and lava", LiquidNames, liquids, i => { liquids = i; Cmd(); });
             Dropdown(x, "Speed", SpeedNames, speed, i => { speed = i; Cmd(); });
@@ -174,7 +207,7 @@ namespace Vawe.Cui
         {
             var list = new List<string>();
             if (pick == null) return list;
-            string where = spot == 0 ? " ~0 ~0 ~0" : spot == 2 ? $" {tx} {ty} {tz}" : "";
+            string where = spot == 2 ? $" {tx} {ty} {tz}" : "";
             string flags = LiquidFlags[liquids].Length > 0 ? " " + LiquidFlags[liquids] : "";
             if (speed > 0) list.Add("speed " + SpeedNames[speed]);
             list.Add("preview " + (preview ? "on" : "off"));
@@ -214,8 +247,8 @@ namespace Vawe.Cui
                 if (cyl) Input(x, "Height", height, v => { height = v.Trim(); Cmd(); LiveOutline(); }, 80);
                 if (hollow) Input(x, "Wall thickness", thick, v => { thick = v.Trim(); Cmd(); LiveOutline(); }, 80);
             }
-            Dropdown(x, "Centre", new[] { "Where I stand", "These coordinates" }, spot == 2 ? 1 : 0, i => { spot = i == 1 ? 2 : 0; Recompose(); LiveOutline(); });
-            if (spot == 2) Coords(x, LiveOutline);
+            x.Text("Centre:", 20);
+            Coords(x, LiveOutline);
             x.Text("Show outline draws the shape's true outline in the world and waits. Change the numbers and it follows. Build it when it looks right.", 40, true);
             var held = HeldMine();
             x.c.AddSmallButton(held != null ? "Outline showing" : "Show outline", () => { SendAll(ShapeCommands(true)); return true; }, ElementBounds.Fixed(0, x.y, 140, 26));
@@ -236,14 +269,14 @@ namespace Vawe.Cui
             {
                 var extra = Extra();
                 if (shape - ShapeCodes.Length >= extra.Count) return new List<string>();
-                string a = $"{extra[shape - ShapeCodes.Length].name} {block} {extraNums}" + (spot == 2 ? $" {tx} {ty} {tz}" : "") + (extraStepped ? " -stepped" : "");
+                string a = $"{extra[shape - ShapeCodes.Length].name} {block} {extraNums}" + $" {tx} {ty} {tz}" + (extraStepped ? " -stepped" : "");
                 return new List<string> { "preview " + (withPreview ? "on" : "off"), a };
             }
             string code = ShapeCodes[shape];
             string args = $"{code} {block} {radius}";
             if (code.Contains("cyl")) args += " " + height;
             if (code.StartsWith("h")) args += " " + thick;
-            if (spot == 2) args += $" {tx} {ty} {tz}";
+            args += $" {tx} {ty} {tz}";
             return new List<string> { "preview " + (withPreview ? "on" : "off"), args };
         }
 
@@ -449,11 +482,12 @@ namespace Vawe.Cui
 
         void Coords(Ctx x, Action also = null)
         {
-            x.c.AddStaticText("x y z (on-screen numbers, ~ = from you)", x.font, ElementBounds.Fixed(0, x.y + 4, 180, 40));
+            x.c.AddStaticText("x y z (the numbers on screen; ~5 = 5 from you)", x.font, ElementBounds.Fixed(0, x.y + 4, 180, 40));
             string k1 = x.Key("cx"), k2 = x.Key("cy"), k3 = x.Key("cz");
-            x.c.AddTextInput(ElementBounds.Fixed(190, x.y, 90, 26), v => { tx = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k1);
-            x.c.AddTextInput(ElementBounds.Fixed(290, x.y, 90, 26), v => { ty = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k2);
-            x.c.AddTextInput(ElementBounds.Fixed(390, x.y, 90, 26), v => { tz = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k3);
+            x.c.AddTextInput(ElementBounds.Fixed(190, x.y, 80, 26), v => { tx = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k1);
+            x.c.AddTextInput(ElementBounds.Fixed(280, x.y, 80, 26), v => { ty = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k2);
+            x.c.AddTextInput(ElementBounds.Fixed(370, x.y, 80, 26), v => { tz = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k3);
+            x.c.AddSmallButton("Where I stand", () => { StandHere(); Recompose(); also?.Invoke(); return true; }, ElementBounds.Fixed(460, x.y, 130, 26));
             string a = tx, b = ty, d = tz;
             x.after.Add(() => { SingleComposer.GetTextInput(k1)?.SetValue(a, false); SingleComposer.GetTextInput(k2)?.SetValue(b, false); SingleComposer.GetTextInput(k3)?.SetValue(d, false); });
             x.y += 40;
@@ -480,7 +514,11 @@ namespace Vawe.Cui
                 x.c.AddSmallButton("Drop it", () => { sys.Command("cancel " + held.Id); return true; }, ElementBounds.Fixed(430, x.y, 100, 28));
             }
             x.y += 36;
+            x.c.AddDynamicText(ReplyText(), CairoFont.WhiteSmallText().WithColor(sys.LastReplyError ? new double[] { 1, 0.55, 0.45, 1 } : new double[] { 0.85, 0.85, 1, 1 }), ElementBounds.Fixed(0, x.y, W, 40), "reply");
+            x.y += 44;
         }
+
+        string ReplyText() => sys.LastReply == null ? "Server says: (nothing yet)" : "Server says: " + Short(sys.LastReply.Replace("\n", " "), 190);
 
         string CommandText()
         {

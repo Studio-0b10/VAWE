@@ -42,6 +42,7 @@ namespace Vawe
         public int[] BatchBox;        // first job of a batch: the whole batch's box (x1 y1 z1 x2 y2 z2), for its preview
         public int BatchPieces;
         public string LoadError;
+        public double EtaFromMs; public long EtaFromDone; public int EtaFromNext; // pace for the time-left estimate
 
         public List<Cell> Cells = new List<Cell>();
         public int Next;

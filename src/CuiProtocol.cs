@@ -147,6 +147,7 @@ namespace Vawe.Cui
         [ProtoMember(5)] public long Blocks;     // non-air blocks (-1 = not counted)
         [ProtoMember(6)] public int Pieces;      // a batch list: how many pieces (0 = a single file)
         [ProtoMember(7)] public long Bytes;
+        [ProtoMember(8)] public string PartOf;   // a piece of this batch list (the wizard shows it under Batch, not Paste)
     }
 
     /// <summary>Server to client: the answer to a CuiRequest.</summary>

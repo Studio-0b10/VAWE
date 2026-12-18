@@ -105,7 +105,7 @@ namespace Vawe
             bool on = w == "" ? !previewPlayers.Contains(uid) : w == "on" || w == "true" || w == "1";
             if (on) previewPlayers.Add(uid); else previewPlayers.Remove(uid);
             return TextCommandResult.Success(on
-                ? "Preview on: your next paste, fill or shape shows its box first and waits for /vawe confirm. (Batches and scripts are not held.) /vawe preview off to stop."
+                ? "Preview on: your next paste, fill or shape shows its box first and waits for /vawe confirm. (A batch shows its whole box; scripts are not held.) /vawe preview off to stop."
                 : "Preview off: your jobs start right away again.");
         }
 

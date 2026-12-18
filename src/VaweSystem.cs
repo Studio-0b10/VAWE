@@ -441,7 +441,7 @@ namespace Vawe
             if (name.Contains("..") || Path.IsPathRooted(name)) return TextCommandResult.Error("Give just the script file name from the WorldEdit folder.");
             string path = Path.Combine(WorldEditFolder(), name);
             if (!File.Exists(path) && File.Exists(path + ".txt")) path += ".txt";
-            if (!File.Exists(path)) return TextCommandResult.Error($"No script {name} in {WorldEditFolder()}.");
+            if (!File.Exists(path)) return TextCommandResult.Error($"No script {name} in the WorldEdit folder.{DidYouMean(name, true)}");
 
             BlockPos basePos;
             string rest = args.Parsers[1].IsMissing ? null : (string)args[1];
@@ -530,7 +530,7 @@ namespace Vawe
             if (name.Contains("..") || Path.IsPathRooted(name)) return TextCommandResult.Error("Give just the list file name from the WorldEdit folder.");
             string path = Path.Combine(WorldEditFolder(), name);
             if (!File.Exists(path) && File.Exists(path + ".txt")) path += ".txt";
-            if (!File.Exists(path)) return TextCommandResult.Error($"No list file {name} in {WorldEditFolder()}. Make a .txt with one line per piece: <file> <dx> <dy> <dz> [rotation]");
+            if (!File.Exists(path)) return TextCommandResult.Error($"No list file {name} in the WorldEdit folder.{DidYouMean(name, true)} A list is a .txt with one line per piece: <file> <dx> <dy> <dz> [rotation]");
 
             BlockPos basePos;
             string rest = args.Parsers[1].IsMissing ? null : (string)args[1];
@@ -747,8 +747,39 @@ namespace Vawe
             // allow a unique file name match in subfolders
             var hits = Directory.GetFiles(root, Path.GetFileName(p), SearchOption.AllDirectories);
             if (hits.Length == 1) return hits[0];
-            err = hits.Length > 1 ? $"More than one {Path.GetFileName(p)} found, include the folder name." : $"No schematic called {file} in {root}. Try /vawe list";
+            err = hits.Length > 1 ? $"More than one {Path.GetFileName(p)} found, include the folder name." : $"No schematic called {file} in the WorldEdit folder.{DidYouMean(file, false)} Try /vawe list";
             return null;
+        }
+
+        /// <summary>" Did you mean gazamo_town_pieces?" for a mistyped file name (the closest names in the WorldEdit folder), or "".</summary>
+        string DidYouMean(string typed, bool lists)
+        {
+            try
+            {
+                string want = Path.GetFileNameWithoutExtension(typed ?? "").ToLowerInvariant();
+                if (want.Length == 0) return "";
+                var names = Directory.EnumerateFiles(WorldEditFolder(), "*.*", SearchOption.AllDirectories)
+                    .Where(f => lists ? f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                                      : f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McReader.IsMinecraftFile(f))
+                    .Select(Path.GetFileNameWithoutExtension).Distinct().ToList();
+                var best = names.Select(n => (n, d: Edits(want, n.ToLowerInvariant())))
+                    .Where(t => t.d <= Math.Max(2, want.Length / 4) || (want.Length >= 4 && t.n.ToLowerInvariant().Contains(want)))
+                    .OrderBy(t => t.d).ThenBy(t => t.n.Length).Take(3).Select(t => t.n).ToList();
+                return best.Count == 0 ? "" : " Did you mean " + string.Join(" or ", best) + "?";
+            }
+            catch { return ""; }
+        }
+
+        static int Edits(string a, string b)
+        {
+            var d = new int[b.Length + 1];
+            for (int j = 0; j <= b.Length; j++) d[j] = j;
+            for (int i = 1; i <= a.Length; i++)
+            {
+                int prev = d[0]; d[0] = i;
+                for (int j = 1; j <= b.Length; j++) { int t = d[j]; d[j] = Math.Min(Math.Min(d[j] + 1, d[j - 1] + 1), prev + (a[i - 1] == b[j - 1] ? 0 : 1)); prev = t; }
+            }
+            return d[b.Length];
         }
 
         void PrepareSchematic(Job job, string path, int rot, int mapX, int mapY, int mapZ)
@@ -1281,7 +1312,9 @@ namespace Vawe
                 if (busy(current) || queue.Any(busy)) return TextCommandResult.Error($"Job #{wid} is already being undone.");
                 return TextCommandResult.Success(QueueUndo(wr, args.Caller.Player?.PlayerUID, words.Contains("batch")));
             }
-            if (current != null || queue.Count > 0) return TextCommandResult.Error("A job is still running or queued. Wait for it, or /vawe cancel all first (or /vawe cancel batch to stop a batch and take it back).");
+            // the lighting stage steps aside for new work (it carries on afterwards), so it does not block an undo
+            bool lightingOnly(Job j) => j.Kind == JobKind.Relight && j.Replay == null;
+            if ((current != null && !lightingOnly(current)) || queue.Any(j => !lightingOnly(j))) return TextCommandResult.Error("A job is still running or queued. Wait for it, or /vawe cancel all first (or /vawe cancel batch to stop a batch and take it back).");
             var rec = undoRecords.LastOrDefault();
             if (rec == null) return TextCommandResult.Error(cfg.UndoEnabled ? "Nothing to undo." : "Nothing to undo (undo is turned off in the config).");
             return TextCommandResult.Success(QueueUndo(rec, args.Caller.Player?.PlayerUID));
@@ -1555,6 +1588,8 @@ namespace Vawe
                     break;
                 }
                 job.WaitingSinceMs = 0;
+                // pace for the time-left estimate starts at the first piece that can really go in (lighting: once the game lets it)
+                if (job.EtaFromMs == 0 && job.Kind != JobKind.Relight) { job.EtaFromMs = now; job.EtaFromDone = job.Done; job.EtaFromNext = job.Next; }
                 // Never relight while the game's own lighting thread writes light: in 1.7.1 that clash crashed the server
                 if (job.Kind == JobKind.Relight)
                 {
@@ -1563,6 +1598,7 @@ namespace Vawe
                     if (!lightGuard.TryHold(now, now - job.LightWaitSinceMs, cfg.MaxSecondsWaitingForGameLighting * 1000, out string lw)) { job.LightWaitNote = lw; break; }
                     job.LightWaitSinceMs = 0;
                     job.LightWaitNote = null;
+                    if (job.EtaFromMs == 0) { job.EtaFromMs = now; job.EtaFromDone = job.Done; job.EtaFromNext = job.Next; }
                     if (UseLightWorker())
                     {
                         // Hand the tile to the background thread; the next tick that finds it done sends and counts it
@@ -2281,8 +2317,15 @@ namespace Vawe
         string ProgressLine(Job j)
         {
             if (!j.Started) return $"Job #{j.Id} {j.Label}: waiting";
-            double secs = (sapi.World.ElapsedMilliseconds - j.StartedMs) / 1000;
-            string eta = j.Done > 0 && j.Done < j.Total ? ", about " + Duration(secs * (j.Total - j.Done) / j.Done) + " left" : "";
+            // the estimate goes by the pace since the first blocks went in, once a few pieces are done
+            // (waiting for the game's own lighting at the start made the first guesses far too long)
+            double now = sapi.World.ElapsedMilliseconds;
+            if (j.EtaFromMs == 0 && j.Done > 0) { j.EtaFromMs = now; j.EtaFromDone = j.Done; j.EtaFromNext = j.Next; }
+            string eta = "";
+            if (j.Done > 0 && j.Done < j.Total)
+                eta = j.Next - j.EtaFromNext >= 2 && j.Done > j.EtaFromDone && now > j.EtaFromMs
+                    ? ", about " + Duration((now - j.EtaFromMs) / 1000 * (j.Total - j.Done) / (j.Done - j.EtaFromDone)) + " left"
+                    : ", estimating the time left";
             return $"Job #{j.Id} {j.Label}: {Percent(j)}% ({j.Done:N0} of {j.Total:N0} blocks, piece {j.Next:N0} of {j.Cells?.Count ?? 0:N0}{eta})";
         }
 

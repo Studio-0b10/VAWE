@@ -152,6 +152,7 @@ namespace Vawe
             var info = new CuiInfo { What = "builds" };
             string dir = WorldEditFolder();
             var single = new Dictionary<string, BuildFacts>(StringComparer.OrdinalIgnoreCase);
+            var partOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var path in Directory.EnumerateFiles(dir, "*.json"))
             {
                 BuildFacts f = count ? FactsOf(path, true) : (buildFacts.TryGetValue(path, out var known) ? known : FactsOf(path, false));
@@ -176,6 +177,7 @@ namespace Vawe
                         if (t.Length < 4 || !int.TryParse(t[1], out int dx) || !int.TryParse(t[2], out int dy) || !int.TryParse(t[3], out int dz)) continue;
                         string nm = t[0].EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? t[0][..^5] : t[0];
                         if (!single.TryGetValue(nm, out var f)) { known = false; continue; }
+                        partOf[nm] = Path.GetFileName(path);
                         int rot = t.Length > 4 && int.TryParse(t[4], out int r) ? ((r % 360) + 360) % 360 : 0;
                         int sx = f.SX, sz = f.SZ; if (rot == 90 || rot == 270) (sx, sz) = (sz, sx);
                         pieces++;
@@ -185,9 +187,10 @@ namespace Vawe
                     }
                 }
                 catch { continue; }
-                if (pieces == 0) continue; // not a piece list
+                if (pieces == 0) { foreach (var k in partOf.Where(kv => kv.Value == Path.GetFileName(path)).Select(kv => kv.Key).ToList()) partOf.Remove(k); continue; } // not a piece list
                 info.Builds.Add(new CuiBuild { Name = Path.GetFileName(path), Pieces = pieces, SizeX = x2 - x1, SizeY = y2 - y1, SizeZ = z2 - z1, Blocks = known ? blocks : -1, Bytes = new FileInfo(path).Length });
             }
+            foreach (var b in info.Builds) if (b.Pieces == 0 && partOf.TryGetValue(b.Name, out var list)) b.PartOf = list;
             info.Builds = info.Builds.OrderByDescending(b => b.Pieces > 0).ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase).ToList();
             info.Partial = missing && !count;
             return info;

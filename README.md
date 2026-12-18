@@ -49,6 +49,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Job highlight:** the running job's area and current piece are outlined in the world.
 - **Size and counts:** `/vawe size`, `count`, `distr` and `list`.
 - **Settings live:** `/vawe reload` applies `vawe.json` changes without a restart.
+- **Typos caught:** a mistyped build, list or script name answers "Did you mean ...?" with the closest names in the WorldEdit folder.
 
 **The wand**
 - **The VAWE axe or the wizard staff:** VAWE turns the game's magic wand into its own wooden axe, or (`WandStyle` = `staff`) a gnarled wizard staff with a glowing blue gem and sparks, for everyone, with nothing to install. Server owners can switch back to the vanilla wand. VAWE CUI players get a sharper staff and can pick their own look.
