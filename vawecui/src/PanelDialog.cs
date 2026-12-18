@@ -126,6 +126,7 @@ namespace Vawe.Cui
             c.AddSmallButton(st.PreviewMode ? "Preview: on" : "Preview: off", () => { sys.Command("preview " + (st.PreviewMode ? "off" : "on")); return true; }, Row(0, 120));
             c.AddSmallButton("Status in chat", () => { sys.Command("status"); return true; }, Row(130, 130));
             c.AddSmallButton("Settings", () => { sys.OpenSettings(); return true; }, Row(270, 90));
+            if (!sys.Cfg.ClassicMode) c.AddSmallButton("Wizard", () => { sys.OpenWizard(); return true; }, Row(370, 90));
             y += RowH;
 
             SingleComposer = c.EndChildElements().Compose();

@@ -79,15 +79,16 @@ namespace Vawe
             {
                 job.HoldChecked = true;
                 job.Held = cfg.PreviewEnabled && job.OwnerUid != null && previewPlayers.Contains(job.OwnerUid)
-                           && job.Group == 0 && job.ResumeAt == 0
+                           && (job.Group == 0 || job.BatchBox != null) && job.ResumeAt == 0
                            && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill);
                 if (job.Held)
                 {
                     var pl = OwnerOf(job);
-                    if (pl != null && JobBounds(job, out var min, out var max))
+                    if (pl != null && HeldBounds(job, out var min, out var max))
                     {
                         Box(pl, SlotPreview, min, max, Rgba(80, 255, 120, 70));
-                        Tell(job, $"Preview of job #{job.Id} ({job.Label}): {SizeText(min, max)}, from {Show(min)} to {Show(max)}.{LiquidText(job)}{FlowText(job)} /vawe confirm to build it, /vawe cancel to drop it.");
+                        if (job.BatchBox != null) Tell(job, $"Preview of {job.GroupLabel ?? "the batch"} ({job.BatchPieces} pieces): {SizeText(min, max)}, from {Show(min)} to {Show(max)}. /vawe confirm builds all of it, /vawe cancel drops it.");
+                        else Tell(job, $"Preview of job #{job.Id} ({job.Label}): {SizeText(min, max)}, from {Show(min)} to {Show(max)}.{LiquidText(job)}{FlowText(job)} /vawe confirm to build it, /vawe cancel to drop it.");
                     }
                     else Tell(job, $"Job #{job.Id} ({job.Label}) is waiting for /vawe confirm.");
                 }

@@ -27,6 +27,10 @@ An optional client add-on for [VAWE](../README.md) (Vintage Async WorldEdit): it
 | Job box and printer trail | The running job's box (blue), the piece being printed (yellow), and a fading trail of the last pieces |
 | True shape outlines | A held sphere, cylinder or pyramid shows its real shell and rings, not just a box |
 | Paste ghost | A held paste shows a see-through copy of its outer blocks, turned and mirrored like the job |
+| Wizard (Ctrl+Shift+M) | Tabs for Paste (pick a saved build from the server's list, with its size and block count; where, turn, water and lava, speed, preview), Batch (piece lists, previewed as one box), Shapes (live outline that follows your numbers), Fill (fill, replace, walls, hollow box or clear on your selection) and Undo. Each shows the exact `/vawe` command it sends, with a Copy button. The build list and batch preview need VAWE 1.8 on the server |
+| Manual | Every command with a one-line explanation and an example, the guides (block mixes, masks, batch lists), search, and Copy (or Try it, for commands that change nothing). Made from VAWE's README when the mod is built, so they always match |
+| Server settings | The server's `vawe.json` values with what each one does (VAWE 1.8+) |
+| Classic mode | Hides the wizard and manual for players who want just the commands |
 
 Hold a job with `/vawe preview on`: your next paste, fill or shape waits with its box, outline or ghost until you build or drop it.
 
@@ -43,6 +47,7 @@ All are Ctrl+Shift plus a key, and can be changed in the game's Controls setting
 | Ctrl+Shift+Page Up / Page Down | Faster or slower, by `SpeedStep` ms (`/vawe speed`) |
 | Ctrl+Shift+H | Show or hide the HUD |
 | Ctrl+Shift+O | Open the settings |
+| Ctrl+Shift+M | Open the wizard and manual |
 
 ## Settings
 
@@ -51,6 +56,7 @@ Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or 
 | Setting | Default | Meaning |
 |---|---|---|
 | `ShowHud` | true | Show the HUD at all |
+| `ClassicMode` | false | Hide the wizard and manual (commands only) |
 | `HudJob` | true | HUD: job bar, blocks per second, time left |
 | `HudQueue` | true | HUD: queue, held preview, blocks still to come |
 | `HudSelection` | true | HUD: selection size and corners |

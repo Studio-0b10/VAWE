@@ -91,7 +91,7 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | `/vawe gmask <mask>\|off` | A mask for all your edits (fills, shapes, pastes) until you turn it off. |
 | `/vawe relight [area]` | Recalculate light in an area. |
 | `/vawe relight pending` | Start the lighting for everything built so far, now. |
-| `/vawe preview [on\|off]` | Your next paste, fill or shape shows its box (green) and waits. `/vawe confirm` builds it, `/vawe cancel` drops it. Batches and scripts are not held. |
+| `/vawe preview [on\|off]` | Your next paste, fill or shape shows its box (green) and waits. `/vawe confirm` builds it, `/vawe cancel` drops it. A batch shows the box of all its pieces and waits as one; `/vawe cancel` drops the whole batch. Scripts are not held. |
 | `/vawe confirm` | Build the job shown by the preview. |
 | `/vawe size [area]` | Width, height, length and block count of your selection. |
 | `/vawe help` | Short help in game. |
@@ -223,7 +223,7 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 
 VAWE CUI is a small client mod (`vawecui_x.y.z.zip`) for players who build with VAWE. It only does something on servers running VAWE 1.7.0 or newer, and only for players with the VAWE privilege. Nobody needs it to join or to use VAWE; without it you get the server's own boxes and chat messages.
 
-It adds a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, and hotkeys. Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
+It adds a wizard and manual (Ctrl+Shift+M: paste a saved build picked from a list with its size and block count, batches, shapes with a live outline, fills on your selection, undo, the full command manual with search, and the server's settings; each wizard shows the command it sends; Classic mode hides it), a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, and hotkeys. Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
 
 Full list of features, hotkeys and settings: [vawecui/README.md](vawecui/README.md).
 

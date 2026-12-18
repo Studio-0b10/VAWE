@@ -44,6 +44,7 @@ namespace Vawe.Cui
                 y += RowH;
             }
 
+            Toggle("Classic mode: no wizard or manual (Ctrl+Shift+M)", () => cfg.ClassicMode, v => cfg.ClassicMode = v);
             Toggle("HUD on screen (Ctrl+Shift+H)", () => cfg.ShowHud, v => cfg.ShowHud = v);
             Toggle("HUD: job bar, blocks/s, time left", () => cfg.HudJob, v => cfg.HudJob = v);
             Toggle("HUD: queue, preview, blocks still to come", () => cfg.HudQueue, v => cfg.HudQueue = v);

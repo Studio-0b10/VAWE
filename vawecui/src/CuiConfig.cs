@@ -5,6 +5,8 @@ namespace Vawe.Cui
     {
         /// <summary>Show the on-screen HUD at all (the hotkey toggles this).</summary>
         public bool ShowHud = true;
+        /// <summary>Classic mode: no wizard or manual (Ctrl+Shift+M and the panel's Wizard button do nothing), just the commands.</summary>
+        public bool ClassicMode = false;
         /// <summary>HUD: the running job's bar, %, blocks per second and time left.</summary>
         public bool HudJob = true;
         /// <summary>HUD: queue length, held preview, and blocks or lighting still to come.</summary>

@@ -1,0 +1,442 @@
+{
+    "source":  "README.md",
+    "commands":  [
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe paste \u003cfile\u003e [rotation] [-nolava|-nowater|-noliquids]",
+                         "text":  "Paste a schematic from the WorldEdit folder at your WorldEdit start mark (or where you stand). Rotation 0, 90, 180 or 270.",
+                         "example":  "/vawe paste mytower"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe export \u003cfile\u003e [x1 y1 z1 x2 y2 z2]",
+                         "text":  "Save your WorldEdit selection (or the box between two corners) to the WorldEdit folder, with support beams, decor, contents, armor stands and the VS Siding panels that share a block.",
+                         "example":  "/vawe export mytower"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe pasteat \u003cfile\u003e \u003cx\u003e \u003cy\u003e \u003cz\u003e [rotation] [mirror:x|z] [-a] [m:\u003cmask\u003e] [-nolava|-nowater|-noliquids]",
+                         "text":  "Paste with the schematic\u0027s lowest corner at x y z. mirror:x or mirror:z mirrors the build first (then it is turned). -a leaves the world alone where the file has air. -nolava, -nowater (water and other non-lava liquids) or -noliquids leave the file\u0027s liquids out; -liquids keeps them all. -flowlater holds the liquids back and places them flowing once all building and lighting is done; -flowmanual holds them until /vawe flow; -flownow (default) places them still, right after the building. The paste and preview messages count the water and lava in the file.",
+                         "example":  "/vawe pasteat mytower ~0 ~0 ~0"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe batch \u003clistfile\u003e [x y z] [-nolava|-nowater|-noliquids]",
+                         "text":  "Paste several schematics from a list file. Each line: \u003cfile\u003e \u003cdx\u003e \u003cdy\u003e \u003cdz\u003e [rotation] [liquid option]; a liquid option after the list file goes for every piece.",
+                         "example":  "/vawe batch castle_town_pieces.txt"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe flow [cancel]",
+                         "text":  "Place the liquids held back by -flowlater, -flowmanual or the LiquidFlow setting and let them flow (after the building and lighting now queued). cancel drops them. /vawe status shows how many wait.",
+                         "example":  "/vawe flow"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe run \u003cscript\u003e [x y z]",
+                         "text":  "Run a .txt of VAWE commands (one per line, # for comments). In the file, ~x ~y ~z is relative to where you stand, or to the x y z you give. Everything is queued in order. A liquid option (-nolava, -nowater, -noliquids) after the script name goes for every paste, pasteat and batch line that has none; so does a flow option (-flowlater, -flowmanual, -flownow).",
+                         "example":  "/vawe run myscript.txt"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe fill \u003cblocks\u003e [area] [m:\u003cmask\u003e]",
+                         "text":  "Fill the area. \u003cblocks\u003e is a block code or a mix like 70%rock-granite,30%cobblestone-granite.",
+                         "example":  "/vawe fill rock-granite"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe clear [area]",
+                         "text":  "Turn the area into air.",
+                         "example":  "/vawe clear"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe replace \u003cmask\u003e \u003cblocks\u003e [area]",
+                         "text":  "Change only blocks that match the mask.",
+                         "example":  "/vawe replace air rock-granite"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe walls \u003cblocks\u003e [area] [m:\u003cmask\u003e]",
+                         "text":  "The four walls around the area.",
+                         "example":  "/vawe walls rock-granite"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe outline \u003cblocks\u003e [area] [m:\u003cmask\u003e]",
+                         "text":  "All six sides of the area: a hollow box. Alias faces.",
+                         "example":  "/vawe outline rock-granite"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe sphere \u003cblocks\u003e \u003cradius\u003e [x y z] [top|bottom] [m:\u003cmask\u003e]",
+                         "text":  "Solid sphere, centred on you or on x y z. top/bottom makes a half (a dome or a bowl).",
+                         "example":  "/vawe sphere rock-granite 10"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe hsphere \u003cblocks\u003e \u003cradius\u003e [thickness] [x y z] [top|bottom] [m:\u003cmask\u003e]",
+                         "text":  "Hollow sphere. The shell is watertight.",
+                         "example":  "/vawe hsphere rock-granite 10"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe cyl \u003cblocks\u003e \u003cradius\u003e \u003cheight\u003e [x y z] [m:\u003cmask\u003e]",
+                         "text":  "Solid cylinder going up from x y z.",
+                         "example":  "/vawe cyl rock-granite 10 12"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe hcyl \u003cblocks\u003e \u003cradius\u003e \u003cheight\u003e [thickness] [x y z] [m:\u003cmask\u003e]",
+                         "text":  "Hollow cylinder, open at both ends.",
+                         "example":  "/vawe hcyl rock-granite 10 12"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe pyramid \u003cblocks\u003e \u003csize\u003e [x y z] [m:\u003cmask\u003e]",
+                         "text":  "Solid pyramid.",
+                         "example":  "/vawe pyramid rock-granite 10"
+                     },
+                     {
+                         "group":  "Building",
+                         "syntax":  "/vawe hpyramid \u003cblocks\u003e \u003csize\u003e [thickness] [x y z] [m:\u003cmask\u003e]",
+                         "text":  "Hollow pyramid.",
+                         "example":  "/vawe hpyramid rock-granite 10"
+                     },
+                     {
+                         "group":  "Looking",
+                         "syntax":  "/vawe count \u003cmask\u003e [area]",
+                         "text":  "Count blocks that match the mask.",
+                         "example":  "/vawe count air"
+                     },
+                     {
+                         "group":  "Looking",
+                         "syntax":  "/vawe distr [area] [m:\u003cmask\u003e]",
+                         "text":  "List the blocks in the area, most common first.",
+                         "example":  "/vawe distr"
+                     },
+                     {
+                         "group":  "Looking",
+                         "syntax":  "/vawe list [filter]",
+                         "text":  "List schematic files in the WorldEdit folder.",
+                         "example":  "/vawe list"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe status",
+                         "text":  "Progress of the running job and the queue.",
+                         "example":  "/vawe status"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe pause",
+                         "text":  "Pause and resume.",
+                         "example":  "/vawe pause"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe resume",
+                         "text":  "Pause and resume.",
+                         "example":  "/vawe resume"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe cancel [all]",
+                         "text":  "Stop the running job (and with all, the whole queue). What is done stays, and can be undone.",
+                         "example":  "/vawe cancel"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe cancel \u003cid\u003e",
+                         "text":  "Stop job \u003cid\u003e if it is running, or take it out of the queue. #12 works too.",
+                         "example":  "/vawe cancel 12"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe cancel batch",
+                         "text":  "Stop the running batch, drop the rest of it, and take back what it built. Inside a script it stops just that batch; the script\u0027s other jobs carry on. With no batch running it stops the script.",
+                         "example":  "/vawe cancel batch"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe undo [#job]",
+                         "text":  "Put back what the last finished (or cancelled) job changed. A whole batch or script is undone in one go (a script with batches in it too). #job names an older step. An undo still running when the server stops carries on after the restart.",
+                         "example":  "/vawe undo"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe speed slow|normal|fast|turbo|\u003cms\u003e",
+                         "text":  "How much of each tick VAWE may use (3, 8, 20 or 60 ms).",
+                         "example":  "/vawe speed slow"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe reload",
+                         "text":  "Read ModConfig/vawe.json again; the settings apply right away, no restart.",
+                         "example":  "/vawe reload"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe gmask \u003cmask\u003e|off",
+                         "text":  "A mask for all your edits (fills, shapes, pastes) until you turn it off.",
+                         "example":  "/vawe gmask air"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe relight [area]",
+                         "text":  "Recalculate light in an area.",
+                         "example":  "/vawe relight"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe relight pending",
+                         "text":  "Start the lighting for everything built so far, now.",
+                         "example":  "/vawe relight pending"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe preview [on|off]",
+                         "text":  "Your next paste, fill or shape shows its box (green) and waits. /vawe confirm builds it, /vawe cancel drops it. A batch shows the box of all its pieces and waits as one; /vawe cancel drops the whole batch. Scripts are not held.",
+                         "example":  "/vawe preview"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe confirm",
+                         "text":  "Build the job shown by the preview.",
+                         "example":  "/vawe confirm"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe size [area]",
+                         "text":  "Width, height, length and block count of your selection.",
+                         "example":  "/vawe size"
+                     },
+                     {
+                         "group":  "Control",
+                         "syntax":  "/vawe help",
+                         "text":  "Short help in game.",
+                         "example":  "/vawe help"
+                     }
+                 ],
+    "guides":  [
+                   {
+                       "title":  "Block mixes (patterns)",
+                       "text":  "rock-granite places only granite. 70%rock-granite,30%cobblestone-granite places a random 70/30 mix. Entries without a percentage share what is left: rock-granite,rock-andesite,rock-basalt is a third each. air works in a mix too, e.g. 5%paperlantern-on,95%air."
+                   },
+                   {
+                       "title":  "Masks",
+                       "text":  "A mask picks which existing blocks an edit may touch. Use it with replace, count, m:\u003cmask\u003e on shapes, fills and pastes, or for everything with /vawe gmask.\n\nMask: Matches\nrock-*: any block whose code matches (* wildcards; several with commas = any of them)\n!air, !rock-*: anything except these\nair / solid (or existing) / any: empty space / any block / everything\nsurface: a block with air right above it\nexposed: a block touching air on any side\n\u003esoil-*: blocks sitting on soil (the block below matches)\n\u003cair: blocks right under air (the block above matches)\nrock-*\u0026surface: both must match\n\nExamples: /vawe fill glass-plain m:air only fills the gaps. /vawe replace surface\u0026soil-* 80%soil-medium-normal,20%gravel-granite changes only the top layer of soil."
+                   },
+                   {
+                       "title":  "Batch list format",
+                       "text":  "One piece per line: file, offset x y z, optional rotation.\n\n\ncitadel_a    0   0   0\ncitadel_b   64   0   0\ncitadel_c    0   0  64   90"
+                   }
+               ],
+    "settings":  [
+                     {
+                         "name":  "RequiredPrivilege",
+                         "default":  "worldedit",
+                         "text":  "Privilege needed for /vawe"
+                     },
+                     {
+                         "name":  "MillisecondsPerTick",
+                         "default":  "8",
+                         "text":  "Time budget per tick (also set by /vawe speed)"
+                     },
+                     {
+                         "name":  "AdaptToServerLoad",
+                         "default":  "true",
+                         "text":  "Slow down automatically when ticks run late"
+                     },
+                     {
+                         "name":  "BuildOrder",
+                         "default":  "printer",
+                         "text":  "printer = thin layers bottom up (big builds in tiles). columns = one chunk column at a time"
+                     },
+                     {
+                         "name":  "LayerHeight",
+                         "default":  "4",
+                         "text":  "Blocks per layer piece (1-32)"
+                     },
+                     {
+                         "name":  "MaxPiecesPerTick",
+                         "default":  "8",
+                         "text":  "At most this many pieces per tick"
+                     },
+                     {
+                         "name":  "TickIntervalMs",
+                         "default":  "50",
+                         "text":  "How often the work loop runs"
+                     },
+                     {
+                         "name":  "MaxBlocksPerSecond",
+                         "default":  "200000",
+                         "text":  "Cap on blocks actually changed per second (0 = none)"
+                     },
+                     {
+                         "name":  "LoadAheadColumns",
+                         "default":  "48",
+                         "text":  "Chunk columns to load ahead of the build"
+                     },
+                     {
+                         "name":  "PrinterTileColumns",
+                         "default":  "6",
+                         "text":  "Tile size (in chunk columns) for printing big builds"
+                     },
+                     {
+                         "name":  "ProgressMessageSeconds",
+                         "default":  "5",
+                         "text":  "How often progress is shown in chat"
+                     },
+                     {
+                         "name":  "UndoEnabled",
+                         "default":  "true",
+                         "text":  "Save undo data"
+                     },
+                     {
+                         "name":  "UndoJobsKept",
+                         "default":  "3",
+                         "text":  "How many undo steps are kept (a whole batch or script is one step). Undo data is on disk, not in memory"
+                     },
+                     {
+                         "name":  "SaveIntervalSeconds",
+                         "default":  "300",
+                         "text":  "Save the world this often during long jobs (0 = off)"
+                     },
+                     {
+                         "name":  "SaveWhenDone",
+                         "default":  "true",
+                         "text":  "Save the world when the queue is empty"
+                     },
+                     {
+                         "name":  "Relight",
+                         "default":  "true",
+                         "text":  "Let the game update light as blocks change"
+                     },
+                     {
+                         "name":  "RelightAfterPaste",
+                         "default":  "true",
+                         "text":  "Full lighting pass after all building is done"
+                     },
+                     {
+                         "name":  "LiquidsLast",
+                         "default":  "true",
+                         "text":  "Hold back water, lava and other liquids and place them after all queued building, before the lighting"
+                     },
+                     {
+                         "name":  "GravityBlocksLast",
+                         "default":  "true",
+                         "text":  "Hold back sand, gravel and other falling blocks and place them after all queued building, before the liquids"
+                     },
+                     {
+                         "name":  "GravityBlocksStayPut",
+                         "default":  "true",
+                         "text":  "Falling blocks VAWE places stay put even with nothing under them (they can still fall if a player disturbs them later)"
+                     },
+                     {
+                         "name":  "LightingInBackground",
+                         "default":  "true",
+                         "text":  "Do the lighting stage on VAWE\u0027s own background thread, so the server doesn\u0027t stall. Off: light on the main thread (laggy)"
+                     },
+                     {
+                         "name":  "SecondsBetweenBackgroundLighting",
+                         "default":  "0.25",
+                         "text":  "Rest between lighting tiles in the background"
+                     },
+                     {
+                         "name":  "SecondsBetweenRelights",
+                         "default":  "1",
+                         "text":  "Rest between lighting tiles when lighting runs on the main thread"
+                     },
+                     {
+                         "name":  "MaxSecondsWaitingForGameLighting",
+                         "default":  "120",
+                         "text":  "Before each tile, wait up to this long for the game\u0027s own light updates to finish"
+                     },
+                     {
+                         "name":  "ResumeAfterRestart",
+                         "default":  "true",
+                         "text":  "Carry on unfinished jobs after a restart"
+                     },
+                     {
+                         "name":  "MissingBlockReplacements",
+                         "default":  "a few",
+                         "text":  "Swaps for block codes your game does not have (* at the end carries the rest over)"
+                     },
+                     {
+                         "name":  "MaxSpeedMs",
+                         "default":  "60",
+                         "text":  "Top speed (ms per tick) players without controlserver may set with /vawe speed. 0 = no cap"
+                     },
+                     {
+                         "name":  "PreviewEnabled",
+                         "default":  "true",
+                         "text":  "Allow /vawe preview"
+                     },
+                     {
+                         "name":  "HighlightRunningJob",
+                         "default":  "true",
+                         "text":  "Light up a running job\u0027s box (blue) and the piece being printed (yellow) for the player who started it. No client mod needed. Players with VAWE CUI get its own boxes instead"
+                     },
+                     {
+                         "name":  "DebugLog",
+                         "default":  "false",
+                         "text":  "Extra log lines for bug reports"
+                     },
+                     {
+                         "name":  "PasteEntities",
+                         "default":  "true",
+                         "text":  "Place the armor stands, creatures and boats saved in the file when its paste finishes; undo removes them"
+                     },
+                     {
+                         "name":  "PasteLiquids",
+                         "default":  "\"all\"",
+                         "text":  "Liquids in pasted files: all, nolava, nowater or none. A paste\u0027s -liquids, -nolava, -nowater or -noliquids overrides it."
+                     },
+                     {
+                         "name":  "ReadAheadPastes",
+                         "default":  "2",
+                         "text":  "How many queued pastes have their file read into memory ahead of time. A long batch or script reads the rest as it goes, so it does not hold every file at once."
+                     },
+                     {
+                         "name":  "LiquidFlow",
+                         "default":  "\"now\"",
+                         "text":  "When pasted liquids go in: now (still, with sand and gravel, before the lighting), afterlighting (held, then placed flowing once everything is built and lit) or manual (held until /vawe flow). Kept across restarts; undo drops them."
+                     },
+                     {
+                         "name":  "FlowUndoMargin",
+                         "default":  "8",
+                         "text":  "After /vawe flow, undoing the paste also clears that liquid where it ran out of the build: this many blocks around it, down to the ground. Outside the build it removes any liquid of those kinds, inside only flowing liquid. 0 = off."
+                     },
+                     {
+                         "name":  "KeepBeamSupportMap",
+                         "default":  "true",
+                         "text":  "Keep the game\u0027s support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla /we paste or worldgen structures)"
+                     },
+                     {
+                         "name":  "EnableTheRealWand",
+                         "default":  "true",
+                         "text":  "A small easter egg for builders with the worldedit privilege (server-side, nothing for players to install). Set false to turn it off."
+                     },
+                     {
+                         "name":  "CuiEnabled",
+                         "default":  "true",
+                         "text":  "Talk to the optional VAWE CUI add-on. Only players whose client has it get anything"
+                     },
+                     {
+                         "name":  "CuiUpdateMs",
+                         "default":  "500",
+                         "text":  "How often VAWE CUI players get an update (only when something changed)"
+                     },
+                     {
+                         "name":  "CuiQueueShown",
+                         "default":  "12",
+                         "text":  "Queued jobs listed in the VAWE CUI panel"
+                     },
+                     {
+                         "name":  "CuiGhostMaxBlocks",
+                         "default":  "30000",
+                         "text":  "Most surface blocks sent for the see-through ghost of a held paste"
+                     }
+                 ]
+}

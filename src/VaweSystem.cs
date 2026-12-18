@@ -562,6 +562,7 @@ namespace Vawe
             int first = nextJobId;
             foreach (var pc in pieces) QueuePaste(args, pc.file, pc.at, pc.rot, null, liquids: pc.liq, flow: pc.flow);
             GroupJobsFrom(first, "batch " + Path.GetFileName(path));
+            SetBatchBox(first, pieces.Select(pc => (pc.file, pc.at, pc.rot)).ToList());
             return TextCommandResult.Success($"VAWE: queued {pieces.Count} pieces from {Path.GetFileName(path)} (jobs #{first} to #{nextJobId - 1}), starting at {Show(basePos)}. They print one after another. /vawe status to watch. /vawe undo takes back the whole batch; /vawe cancel batch stops it and takes it back.");
         }
 
@@ -1285,6 +1286,7 @@ namespace Vawe
             if (all) { dropped = queue.Count; queue.Clear(); }
             if (current == null && dropped == 0)
             {
+                if (queue.Count > 0 && queue.Peek().Held && queue.Peek().BatchBox != null) return CancelById(queue.Peek().Id);
                 if (queue.Count > 0) { var j = queue.Dequeue(); return TextCommandResult.Success($"Removed queued job #{j.Id} ({j.Label})."); }
                 return TextCommandResult.Success("Nothing is running.");
             }
@@ -1312,6 +1314,14 @@ namespace Vawe
             var q = queue.FirstOrDefault(x => x.Id == id);
             if (q == null) return TextCommandResult.Error($"No running or queued job #{id}. /vawe status lists them.");
             if (queue.Peek() == q && q.Held) ClearBox(OwnerOf(q), SlotPreview);
+            if (q.Held && q.BatchBox != null && q.Group != 0)
+            {
+                // a batch waiting at its preview: nothing is built yet, so drop all of it
+                int g = q.Group;
+                var rest = queue.Where(x => x.Group == g).ToList();
+                foreach (var x in rest) RemoveFromQueue(x);
+                return TextCommandResult.Success($"Dropped {q.GroupLabel ?? "the batch"} ({rest.Count} pieces). Nothing was built.");
+            }
             RemoveFromQueue(q);
             return TextCommandResult.Success($"Removed queued job #{q.Id} ({q.Label})." + (q.Group != 0 ? " The rest of its batch carries on." : ""));
         }

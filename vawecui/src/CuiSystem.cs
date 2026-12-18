@@ -25,6 +25,7 @@ namespace Vawe.Cui
         HudJob hud;
         PanelDialog panel;
         SettingsDialog settings;
+        WizardDialog wizard;
         WorldOverlay overlay;
         bool helloSent;
 
@@ -44,12 +45,18 @@ namespace Vawe.Cui
                 .RegisterMessageType<CuiShape>()
                 .RegisterMessageType<CuiState>()
                 .RegisterMessageType<CuiGhost>()
+                .RegisterMessageType<CuiRequest>()
+                .RegisterMessageType<CuiBuild>()
+                .RegisterMessageType<CuiInfo>()
                 .SetMessageHandler<CuiState>(OnState)
-                .SetMessageHandler<CuiGhost>(OnGhost);
+                .SetMessageHandler<CuiGhost>(OnGhost)
+                .SetMessageHandler<CuiInfo>(OnInfo);
 
             hud = new HudJob(api, this);
             panel = new PanelDialog(api, this);
             settings = new SettingsDialog(api, this);
+            wizard = new WizardDialog(api, this);
+            Manual = ManualData.Load(api);
             overlay = new WorldOverlay(api, this);
             api.Event.RegisterRenderer(overlay, EnumRenderStage.Opaque, "vawecui");
 
@@ -75,6 +82,29 @@ namespace Vawe.Cui
             if (State.Queue == null) State.Queue = new List<CuiJob>();
             if (State.UndoSteps == null) State.UndoSteps = new List<string>();
             ShownJobs.RemoveWhere(id => !State.Queue.Exists(j => j.Id == id));
+            StateChanged?.Invoke();
+        }
+
+        // ------------------------------------------------------------------ wizard: build list and settings (VAWE 1.8+)
+
+        public ManualData Manual;
+        public List<CuiBuild> Builds;          // null until asked for
+        public bool BuildsPartial;
+        public List<string> ServerSettings;
+
+        /// <summary>The server understands CuiRequest (VAWE 1.8+).</summary>
+        public bool CanAsk => State != null && (State.Features & CuiProtocol.FeatureRequests) != 0;
+
+        public void Ask(string what)
+        {
+            if (!CanAsk || channel == null || !channel.Connected) return;
+            channel.SendPacket(new CuiRequest { What = what });
+        }
+
+        void OnInfo(CuiInfo info)
+        {
+            if (info.What == "builds") { Builds = info.Builds ?? new List<CuiBuild>(); BuildsPartial = info.Partial; }
+            else if (info.What == "settings") ServerSettings = info.Settings ?? new List<string>();
             StateChanged?.Invoke();
         }
 
@@ -109,6 +139,7 @@ namespace Vawe.Cui
             Key("vawecui-faster", "VAWE: faster (/vawe speed)", GlKeys.PageUp, () => ChangeSpeed(+1));
             Key("vawecui-slower", "VAWE: slower (/vawe speed)", GlKeys.PageDown, () => ChangeSpeed(-1));
             Key("vawecui-settings", "VAWE: open VAWE CUI settings", GlKeys.O, () => { if (settings.IsOpened()) settings.TryClose(); else settings.TryOpen(); return true; });
+            Key("vawecui-wizard", "VAWE: open the wizard and manual", GlKeys.M, () => { if (Cfg.ClassicMode) return false; if (wizard.IsOpened()) wizard.TryClose(); else wizard.TryOpen(); return true; });
         }
 
         bool ChangeSpeed(int dir)
@@ -130,6 +161,7 @@ namespace Vawe.Cui
         }
 
         public void OpenSettings() => settings.TryOpen();
+        public void OpenWizard(int tab = -1) { if (Cfg.ClassicMode) return; if (tab >= 0) wizard.Tab = tab; if (wizard.IsOpened()) wizard.Recompose(); else wizard.TryOpen(); }
         public void RaiseChanged() => StateChanged?.Invoke();
 
         public override void Dispose()

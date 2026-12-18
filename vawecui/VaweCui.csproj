@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <ModVersion>1.0.3</ModVersion>
+    <ModVersion>1.1.0</ModVersion>
     <!-- Game install (read-only reference, never written to) -->
     <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(APPDATA)\Vintagestory</VintageStoryPath>
     <ModOutDir>$(MSBuildProjectDirectory)\bin\mod</ModOutDir>
@@ -19,6 +19,14 @@
     <Compile Include="..\src\CuiProtocol.cs" Link="shared\CuiProtocol.cs" />
     <Compile Include="..\src\Shapes.cs" Link="shared\Shapes.cs" />
   </ItemGroup>
+
+  <!-- The in-game manual is made from README.md (tools/make-manual.ps1), so the two never disagree -->
+  <ItemGroup>
+    <EmbeddedResource Include="manual.json" LogicalName="manual.json" />
+  </ItemGroup>
+  <Target Name="MakeManual" BeforeTargets="BeforeBuild">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\tools\make-manual.ps1&quot;" />
+  </Target>
 
   <ItemGroup>
     <Reference Include="VintagestoryAPI"><HintPath>$(VintageStoryPath)\VintagestoryAPI.dll</HintPath><Private>false</Private></Reference>

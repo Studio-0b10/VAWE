@@ -39,6 +39,8 @@ namespace Vawe
         public bool Ready;            // false while loading in the background
         public Action PrepareStart;   // paste: starts reading the file; run by PumpPrepare when the job is near the head of the queue
         public SpreadCleanup Spread;  // liquids job, slice 3: liquid that spread from undone pastes
+        public int[] BatchBox;        // first job of a batch: the whole batch's box (x1 y1 z1 x2 y2 z2), for its preview
+        public int BatchPieces;
         public string LoadError;
 
         public List<Cell> Cells = new List<Cell>();

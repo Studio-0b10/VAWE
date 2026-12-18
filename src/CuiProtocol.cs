@@ -10,6 +10,9 @@ namespace Vawe.Cui
     {
         public const string Channel = "vawecui";
         public const int Version = 1;
+        // Features (CuiState.Features): what the server understands beyond version 1
+        public const int FeatureRequests = 1;   // CuiRequest / CuiInfo (build list, settings): VAWE 1.8+
+        public const int FeatureBatchPreview = 2;
     }
 
     /// <summary>Client to server, on join (and again if the client wants a fresh copy of everything).</summary>
@@ -105,6 +108,8 @@ namespace Vawe.Cui
         [ProtoMember(13)] public bool Paused;
         [ProtoMember(14)] public string ServerVersion;
         [ProtoMember(15)] public bool Lighting;                         // the lighting stage runs, is queued or was pushed back by new building
+        [ProtoMember(16)] public List<int> UndoJobIds = new List<int>(); // a job id in each undo step, same order (for /vawe undo #id)
+        [ProtoMember(17)] public int Features;                          // CuiProtocol.Feature* flags this server understands
     }
 
     /// <summary>Server to client, once per held paste preview: the outer surface blocks of the build, for the ghost.</summary>
@@ -119,5 +124,35 @@ namespace Vawe.Cui
         [ProtoMember(5)] public List<int> Positions = new List<int>();
         [ProtoMember(6)] public List<int> BlockIds = new List<int>();
         [ProtoMember(7)] public int SurfaceTotal;                        // surface blocks before the cap
+    }
+
+    /// <summary>Client to server (VAWE 1.8+, see CuiState.Features): ask for the build list or the settings.</summary>
+    [ProtoContract]
+    public class CuiRequest
+    {
+        [ProtoMember(1)] public string What;     // "builds" or "settings"
+    }
+
+    /// <summary>One saved build in the server's WorldEdit folder, or a batch list (.txt) of pieces.</summary>
+    [ProtoContract]
+    public class CuiBuild
+    {
+        [ProtoMember(1)] public string Name;     // file name without .json (or the .txt list's name with .txt)
+        [ProtoMember(2)] public int SizeX;
+        [ProtoMember(3)] public int SizeY;
+        [ProtoMember(4)] public int SizeZ;
+        [ProtoMember(5)] public long Blocks;     // non-air blocks (-1 = not counted)
+        [ProtoMember(6)] public int Pieces;      // a batch list: how many pieces (0 = a single file)
+        [ProtoMember(7)] public long Bytes;
+    }
+
+    /// <summary>Server to client: the answer to a CuiRequest.</summary>
+    [ProtoContract]
+    public class CuiInfo
+    {
+        [ProtoMember(1)] public string What;
+        [ProtoMember(2)] public List<CuiBuild> Builds = new List<CuiBuild>();
+        [ProtoMember(3)] public List<string> Settings = new List<string>(); // "Name = value" lines of ModConfig/vawe.json
+        [ProtoMember(4)] public bool Partial;    // more is still being counted; another CuiInfo follows
     }
 }

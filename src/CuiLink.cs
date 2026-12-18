@@ -33,7 +33,11 @@ namespace Vawe
                 .RegisterMessageType<CuiShape>()
                 .RegisterMessageType<CuiState>()
                 .RegisterMessageType<CuiGhost>()
-                .SetMessageHandler<CuiHello>(OnCuiHello);
+                .RegisterMessageType<CuiRequest>()
+                .RegisterMessageType<CuiBuild>()
+                .RegisterMessageType<CuiInfo>()
+                .SetMessageHandler<CuiHello>(OnCuiHello)
+                .SetMessageHandler<CuiRequest>(OnCuiRequest);
             sapi.Event.PlayerDisconnect += pl => cuiClients.Remove(pl.PlayerUID);
             sapi.Event.RegisterGameTickListener(_ => CuiTick(), Math.Max(100, cfg.CuiUpdateMs));
         }
@@ -99,7 +103,7 @@ namespace Vawe
             cuiChannel.SendPacket(st, pl);
         }
 
-        static CuiBox ToBox(Job j) => JobBounds(j, out var a, out var b) ? new CuiBox(a.X, a.Y, a.Z, b.X, b.Y, b.Z) : null;
+        static CuiBox ToBox(Job j) => HeldBounds(j, out var a, out var b) ? new CuiBox(a.X, a.Y, a.Z, b.X, b.Y, b.Z) : null;
 
         CuiJob ToCuiJob(Job j, string uid, bool running)
         {
@@ -150,6 +154,7 @@ namespace Vawe
                 Paused = paused,
                 ServerVersion = Mod?.Info?.Version,
                 Lighting = LightingStage(),
+                Features = CuiProtocol.FeatureRequests | CuiProtocol.FeatureBatchPreview,
             };
             foreach (var j in queue.Take(Math.Max(1, cfg.CuiQueueShown))) st.Queue.Add(ToCuiJob(j, uid, false));
 
@@ -157,6 +162,7 @@ namespace Vawe
             foreach (var g in undoRecords.GroupBy(UndoUnit).OrderByDescending(g => g.Max(r => r.JobId)).Take(10))
             {
                 var r = g.OrderBy(x => x.JobId).First();
+                st.UndoJobIds.Add(r.JobId);
                 st.UndoSteps.Add(r.Group != 0 || r.Script != 0 ? $"{UnitLabel(r)} ({g.Count()} jobs)" : $"#{r.JobId} {r.Label}" + (r.Complete ? "" : " (cancelled part way)"));
             }
 
