@@ -702,6 +702,7 @@ namespace Vawe
                 Mirror = mirror,
                 OwnerUid = args.Caller.Player?.PlayerUID,
                 Origin = at,
+                FileBytes = new FileInfo(path).Length,
             };
             queue.Enqueue(job);
 
@@ -1582,7 +1583,14 @@ namespace Vawe
                 if (job.Next >= job.Cells.Count) { FinishJob(job, cancelled: false); return; }
                 var cell = job.Cells[job.Next];
 
-                if (cell.Members != null ? cell.Members.Count(m => ColumnReady(m.cx, m.cz, cell.MinY / CS, now, 3000)) < cell.Members.Count : !ColumnReady(cell.CX, cell.CZ, cell.MinY / CS, now))
+                // undo pieces are written to disk in the background; each one waiting holds its blocks in memory, so let a slow disk catch up
+                if (job.Undo != null && job.PendingWrites.Count >= cfg.MaxPendingUndoWrites)
+                {
+                    job.PendingWrites.RemoveAll(t => t.IsCompleted);
+                    if (job.PendingWrites.Count >= cfg.MaxPendingUndoWrites) break;
+                }
+
+                if (cell.Members != null ?cell.Members.Count(m => ColumnReady(m.cx, m.cz, cell.MinY / CS, now, 3000)) < cell.Members.Count : !ColumnReady(cell.CX, cell.CZ, cell.MinY / CS, now))
                 {
                     if (job.WaitingSinceMs == 0) job.WaitingSinceMs = now;
                     break;

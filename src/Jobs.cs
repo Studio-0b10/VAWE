@@ -79,6 +79,7 @@ namespace Vawe
         // Undo data being recorded for this job
         public UndoRecord Undo;
         public List<Task> PendingWrites = new List<Task>();
+        public long FileBytes;        // paste: size of its file, for the read-ahead memory budget
 
         // Undo job: which record it replays
         public UndoRecord Replays;

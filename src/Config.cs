@@ -131,6 +131,12 @@ namespace Vawe
         /// <summary>How many queued pastes have their file read into memory ahead of time (a big batch or script reads the rest as it goes).</summary>
         public int ReadAheadPastes = 2;
 
+        /// <summary>Read-ahead stops once the pastes already in memory add up to this many MB of files (a 30 MB file takes about 20 times that in memory while it is read). The next paste is always read.</summary>
+        public int ReadAheadMaxMB = 40;
+
+        /// <summary>Undo pieces waiting to be written to disk before a job pauses for the disk to catch up (each holds its blocks in memory).</summary>
+        public int MaxPendingUndoWrites = 48;
+
         public string PasteLiquids = "all";
 
         /// <summary>When pasted liquids flow: "now" (placed still with the late pass, as before), "afterlighting" (held back,
