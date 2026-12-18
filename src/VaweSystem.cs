@@ -177,7 +177,7 @@ namespace Vawe
                 .RequiresPrivilege(cfg.RequiredPrivilege)
                 .HandleWith(_ => TextCommandResult.Success(HelpText()))
 
-                .BeginSubCommand("help").WithDescription("Show the commands").HandleWith(_ => TextCommandResult.Success(HelpText())).EndSubCommand()
+                .BeginSubCommand("help").WithDescription("Show the commands, or /vawe help <command> for one in detail").WithArgs(p.OptionalAll("command")).HandleWith(OnHelp).EndSubCommand()
 
                 .BeginSubCommand("paste")
                     .WithDescription("Paste a schematic from the WorldEdit folder at your WorldEdit start mark (or your feet). Optional rotation 0/90/180/270, and -nolava, -nowater or -noliquids to leave liquids out.")
@@ -360,7 +360,58 @@ namespace Vawe
             "/vawe relight [x y z x y z | pending] - fix dark or wrongly lit patches (done by itself once all queued building is finished)\n" +
             "/vawe preview [on|off] - see the box first, then /vawe confirm; /vawe size - size of your selection\n" +
             "/vawe status, pause, resume, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
-            "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.\n" + LimitsText();
+            "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.\n" + LimitsText() + "\nType /vawe help <command> for details and an example, e.g. /vawe help pasteat";
+
+        // /vawe help <command>: syntax, what it does and an example, from the same manual the VAWE CUI add-on shows
+        List<(string syntax, string text, string example)> manual;
+
+        List<(string syntax, string text, string example)> Manual()
+        {
+            if (manual != null) return manual;
+            manual = new List<(string, string, string)>();
+            try
+            {
+                using var s = typeof(VaweSystem).Assembly.GetManifestResourceStream("vawe-manual.json");
+                if (s == null) return manual;
+                using var r = new StreamReader(s);
+                var root = Newtonsoft.Json.Linq.JObject.Parse(r.ReadToEnd());
+                foreach (var c in root["commands"] ?? new Newtonsoft.Json.Linq.JArray())
+                    manual.Add(((string)c["syntax"] ?? "", (string)c["text"] ?? "", (string)c["example"] ?? ""));
+            }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] manual not readable: " + e.Message); }
+            return manual;
+        }
+
+        /// <summary>The command words a manual line covers: "/vawe walls|outline <blocks>" covers walls and outline.</summary>
+        static IEnumerable<string> CommandWords(string syntax)
+        {
+            var parts = syntax.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) return Enumerable.Empty<string>();
+            return parts[1].Split('|').Select(w => w.Trim(',', '[', ']').ToLowerInvariant()).Where(w => w.Length > 0);
+        }
+
+        TextCommandResult OnHelp(TextCommandCallingArgs args)
+        {
+            if (args.Parsers[0].IsMissing) return TextCommandResult.Success(HelpText());
+            string want = ((string)args[0]).Trim().TrimStart('/').ToLowerInvariant();
+            if (want.StartsWith("vawe ")) want = want.Substring(5).Trim();
+            want = want.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+            var hits = Manual().Where(m => CommandWords(m.syntax).Contains(want)).ToList();
+            if (hits.Count == 0)
+            {
+                var words = Manual().SelectMany(m => CommandWords(m.syntax)).Distinct().ToList();
+                var near = words.Select(w => (w, d: Edits(want, w))).Where(t => t.d <= 2 || t.w.Contains(want)).OrderBy(t => t.d).Take(3).Select(t => t.w).ToList();
+                return TextCommandResult.Error($"No VAWE command called {want}." + (near.Count > 0 ? " Did you mean " + string.Join(" or ", near) + "?" : "") + " /vawe help lists them all.");
+            }
+            var sb = new System.Text.StringBuilder();
+            foreach (var (syntax, text, example) in hits)
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(syntax).Append('\n').Append(text);
+                if (example.Length > 0) sb.Append("\nExample: ").Append(example);
+            }
+            return TextCommandResult.Success(sb.ToString());
+        }
 
         string WorldEditFolder() => sapi.GetOrCreateDataPath("WorldEdit");
 

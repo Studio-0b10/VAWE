@@ -213,8 +213,8 @@
                      },
                      {
                          "group":  "Control",
-                         "syntax":  "/vawe help",
-                         "text":  "Short help in game.",
+                         "syntax":  "/vawe help [command]",
+                         "text":  "Short help in game; with a command, its syntax, what it does and an example (e.g. /vawe help pasteat).",
                          "example":  "/vawe help"
                      }
                  ],

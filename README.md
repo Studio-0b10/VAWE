@@ -49,6 +49,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Job highlight:** the running job's area and current piece are outlined in the world.
 - **Size and counts:** `/vawe size`, `count`, `distr` and `list`.
 - **Settings live:** `/vawe reload` applies `vawe.json` changes without a restart.
+- **Help in chat:** `/vawe help` lists every command; `/vawe help <command>` shows its syntax, what it does and an example.
 - **Typos caught:** a mistyped build, list or script name answers "Did you mean ...?" with the closest names in the WorldEdit folder.
 
 **The wand**
@@ -125,7 +126,7 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | `/vawe preview [on\|off]` | Your next paste, fill or shape shows its box (green) and waits. `/vawe confirm` builds it, `/vawe cancel` drops it. A batch shows the box of all its pieces and waits as one; `/vawe cancel` drops the whole batch. Scripts are not held. |
 | `/vawe confirm` | Build the job shown by the preview. |
 | `/vawe size [area]` | Width, height, length and block count of your selection. |
-| `/vawe help` | Short help in game. |
+| `/vawe help [command]` | Short help in game; with a command, its syntax, what it does and an example (e.g. `/vawe help pasteat`). |
 
 Jobs queue up, so you can type several in a row (or use `run`) and walk away.
 
