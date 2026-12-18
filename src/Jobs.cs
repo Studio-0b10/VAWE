@@ -68,6 +68,7 @@ namespace Vawe
         public int ResumeAt;                  // after a restart: pieces already done
         public BlockMask Mask;        // null = every block
         public Shape Shape;           // null = the whole box
+        public List<int> SkinCache;   // a held mod shape's outline for the CUI, worked out once
         public string McNote;         // Minecraft import summary
         public EnumAxis? Mirror;      // paste: mirror the file along this axis before turning it
         public Random Rand = new Random();

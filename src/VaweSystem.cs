@@ -44,6 +44,7 @@ namespace Vawe
             api.StoreModConfig(cfg, ConfigFile);
 
             RegisterCommands();
+            OpenShapeApi();
             if (cfg.EnableTheRealWand) RegisterTheRealWand();
             StartCuiLink();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
@@ -1035,7 +1036,13 @@ namespace Vawe
             if (nums[0] > maxSize) return TextCommandResult.Error($"That is too big (max {maxSize}).");
             var shape = new Shape { Kind = kind, CX = c.X, CY = c.Y, CZ = c.Z, Radius = nums[0], Height = kind == ShapeKind.Cylinder ? nums[1] : 0, Thickness = hollow ? thickness : 0, Half = kind == ShapeKind.Sphere ? half : 0 };
             if (hollow && thickness >= (kind == ShapeKind.Pyramid ? nums[0] : nums[0] + 1)) shape.Thickness = 0;
+            string replay = $"{cmd} {pattern.Text} {string.Join(" ", nums)}" + (hollow ? $" {thickness}" : "") + $" =={c.X} =={c.Y} =={c.Z}" + (half > 0 ? " top" : half < 0 ? " bottom" : "");
+            return QueueShape(args, shape, pattern, smask, replay, c);
+        }
 
+        /// <summary>Queues a shape (built in or from another mod) as a fill job: pieces, preview, undo and restart all work the same.</summary>
+        TextCommandResult QueueShape(TextCommandCallingArgs args, Shape shape, BlockPattern pattern, BlockMask smask, string replay, BlockPos c)
+        {
             shape.Bounds(out int bx1, out int by1, out int bz1, out int bx2, out int by2, out int bz2);
             int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
             int x1 = Math.Max(bx1, 0), x2 = Math.Min(bx2, mapX - 1);
@@ -1051,7 +1058,7 @@ namespace Vawe
                 Pattern = pattern,
                 Shape = shape,
                 Mask = BlockMask.And(smask, GlobalMask(args)),
-                Replay = $"{cmd} {pattern.Text} {string.Join(" ", nums)}" + (hollow ? $" {thickness}" : "") + $" =={c.X} =={c.Y} =={c.Z}" + (half > 0 ? " top" : half < 0 ? " bottom" : ""),
+                Replay = replay,
                 Label = shape.Describe() + " of " + pattern.Text,
                 OwnerUid = args.Caller.Player?.PlayerUID,
                 Origin = new BlockPos(x1, y1, z1),
@@ -1775,6 +1782,7 @@ namespace Vawe
 
             CommitStill(ba);
             ApplyBlockEntities(blockEntities);
+            RunAfterPlaced();
             TidyMultiblocks(job, cell, oldControllers);
             if (undoSnap?.DecorIndices?.Count > 0)
             {
@@ -1921,15 +1929,22 @@ namespace Vawe
 
         void FillBox(IBulkBlockAccessor ba, Cell c, BlockPattern pattern, BlockMask mask, Random rnd, Shape shape = null)
         {
+            afterPlaced.Clear();
             var acc = sapi.World.BlockAccessor;
             for (int x = c.MinX; x < c.MaxX; x++)
                 for (int y = c.MinY; y < c.MaxY; y++)
                     for (int z = c.MinZ; z < c.MaxZ; z++)
                     {
-                        if (shape != null && !shape.Contains(x, y, z)) continue;
+                        int spot = 1;
+                        if (shape != null)
+                        {
+                            if (shape.Kind == ShapeKind.Custom) { spot = shape.Classify == null ? 0 : shape.Classify(x - shape.CX, y - shape.CY, z - shape.CZ); if (spot <= 0) continue; }
+                            else if (!shape.Contains(x, y, z)) continue;
+                        }
                         var pos = new BlockPos(x, y, z);
                         if (mask != null && !mask.Matches(acc, pos)) continue;
                         Block block = pattern.Pick(rnd);
+                        if (spot > 1) block = FinishSpot(shape, spot, block, pos);
                         if (block.ForFluidsLayer) Put(ba, acc, pos, 0, block.BlockId);
                         else Put(ba, acc, pos, block.BlockId, 0);
                     }

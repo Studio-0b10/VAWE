@@ -2,7 +2,7 @@ using System;
 
 namespace Vawe
 {
-    public enum ShapeKind { Sphere, Cylinder, Pyramid, Box }
+    public enum ShapeKind { Sphere, Cylinder, Pyramid, Box, Custom }
 
     /// <summary>
     /// A sphere, cylinder or pyramid, solid or hollow. Hollow shells are watertight:
@@ -19,12 +19,19 @@ namespace Vawe
         public int Half;            // 0 = whole, 1 = top half only (y >= centre), -1 = bottom half only (y < centre)
         public int X1, Y1, Z1, X2, Y2, Z2; // box only, inclusive
         public bool Faces;          // box only: true = all six sides (faces/outline), false = the four walls
+        // Custom: a shape another mod added (see ShapeApi.cs). Offsets are from CX CY CZ.
+        public string CustomName;
+        public int[] Nums;
+        public int[] CustomBox;                            // x1 y1 z1 x2 y2 z2, offsets, inclusive
+        public Func<int, int, int, int> Classify;          // dx dy dz -> 0 outside, 1 plain block, 2+ a spot the mod finishes
+        public bool Plain;                                 // -stepped: never ask the mod to finish spots
 
         public string Describe() => Kind switch
         {
             ShapeKind.Sphere => $"{(Thickness > 0 ? "hollow " : "")}{(Half > 0 ? "top half " : Half < 0 ? "bottom half " : "")}sphere radius {Radius}",
             ShapeKind.Cylinder => $"{(Thickness > 0 ? "hollow " : "")}cylinder radius {Radius} height {Height}",
             ShapeKind.Box => Faces ? "outline" : "walls",
+            ShapeKind.Custom => CustomName + " " + string.Join(" ", Nums ?? new int[0]),
             _ => $"{(Thickness > 0 ? "hollow " : "")}pyramid size {Radius}",
         };
 
@@ -35,6 +42,8 @@ namespace Vawe
             {
                 case ShapeKind.Sphere:
                     x1 = CX - Radius; x2 = CX + Radius; y1 = CY - Radius; y2 = CY + Radius; z1 = CZ - Radius; z2 = CZ + Radius; return;
+                case ShapeKind.Custom:
+                    x1 = CX + CustomBox[0]; y1 = CY + CustomBox[1]; z1 = CZ + CustomBox[2]; x2 = CX + CustomBox[3]; y2 = CY + CustomBox[4]; z2 = CZ + CustomBox[5]; return;
                 case ShapeKind.Box:
                     x1 = X1; y1 = Y1; z1 = Z1; x2 = X2; y2 = Y2; z2 = Z2; return;
                 case ShapeKind.Cylinder:
@@ -72,6 +81,7 @@ namespace Vawe
 
         public bool Contains(int x, int y, int z)
         {
+            if (Kind == ShapeKind.Custom) return Classify != null && Classify(x - CX, y - CY, z - CZ) > 0;
             if (Kind == ShapeKind.Box)
             {
                 int t = Math.Max(1, Thickness);
@@ -93,7 +103,7 @@ namespace Vawe
         /// <summary>Quick test whether a box (min inclusive, max exclusive) can hold any block of the shape.</summary>
         public bool BoxMayContain(int minX, int minY, int minZ, int maxX, int maxY, int maxZ)
         {
-            if (Kind == ShapeKind.Pyramid) return true;
+            if (Kind == ShapeKind.Pyramid || Kind == ShapeKind.Custom) return true;
             if (Kind == ShapeKind.Box)
             {
                 int t = Math.Max(1, Thickness);

@@ -94,7 +94,7 @@ namespace Vawe.Cui
 
             // true shape outline
             var s = cfg.ShapeOutlines ? st.HeldShape : null;
-            string sk = s == null ? "" : $"{s.Kind},{s.CX},{s.CY},{s.CZ},{s.Radius},{s.Height},{s.Thickness},{s.Half},{s.X1},{s.Y1},{s.Z1},{s.X2},{s.Y2},{s.Z2},{s.Faces},{cfg.ShapeMaxBlocks}";
+            string sk = s == null ? "" : $"{s.Kind},{s.CX},{s.CY},{s.CZ},{s.Radius},{s.Height},{s.Thickness},{s.Half},{s.X1},{s.Y1},{s.Z1},{s.X2},{s.Y2},{s.Z2},{s.Faces},{cfg.ShapeMaxBlocks},{s.Name},{s.Skin?.Count}";
             if (sk != shapeWanted) { shapeWanted = sk; BuildShape(s, sk); }
         }
 
@@ -137,6 +137,18 @@ namespace Vawe.Cui
         void BuildShape(CuiShape s, string key)
         {
             if (s == null) { shapeWire = new List<(Vec3d, Vec3d)>(); if (shapeShown != "") { shapeShown = ""; Clear(SlotShape); } return; }
+            if (s.Kind == (int)ShapeKind.Custom)
+            {
+                // A shape from another server mod: the server sends its outer blocks
+                shapeWire = new List<(Vec3d, Vec3d)>();
+                var list = new List<BlockPos>();
+                if (s.Skin != null && s.Skin.Count / 3 <= Math.Max(0, sys.Cfg.ShapeMaxBlocks))
+                    for (int i = 0; i + 2 < s.Skin.Count; i += 3) list.Add(new BlockPos(s.CX + s.Skin[i], s.CY + s.Skin[i + 1], s.CZ + s.Skin[i + 2]));
+                shapeShown = key;
+                if (list.Count == 0) Clear(SlotShape);
+                else Highlight(SlotShape, list, new List<int> { Hl(80, 255, 120, 70) }, EnumHighlightShape.Arbitrary);
+                return;
+            }
             var shape = new Shape { Kind = (ShapeKind)s.Kind, CX = s.CX, CY = s.CY, CZ = s.CZ, Radius = s.Radius, Height = s.Height, Thickness = s.Thickness, Half = s.Half,
                 X1 = s.X1, Y1 = s.Y1, Z1 = s.Z1, X2 = s.X2, Y2 = s.Y2, Z2 = s.Z2, Faces = s.Faces };
             shapeWire = Wire(shape);

@@ -87,6 +87,8 @@ namespace Vawe.Cui
         [ProtoMember(13)] public int Y2;
         [ProtoMember(14)] public int Z2;
         [ProtoMember(15)] public bool Faces;
+        [ProtoMember(16)] public List<int> Skin;     // a shape from another mod (Kind 4): its outer blocks as x y z offsets from CX CY CZ (null if too big)
+        [ProtoMember(17)] public string Name;        // that shape's name
     }
 
     /// <summary>Server to client, about twice a second while anything changes (and every few seconds anyway).</summary>
@@ -110,6 +112,7 @@ namespace Vawe.Cui
         [ProtoMember(15)] public bool Lighting;                         // the lighting stage runs, is queued or was pushed back by new building
         [ProtoMember(16)] public List<int> UndoJobIds = new List<int>(); // a job id in each undo step, same order (for /vawe undo #id)
         [ProtoMember(17)] public int Features;                          // CuiProtocol.Feature* flags this server understands
+        [ProtoMember(18)] public List<string> ExtraShapes = new List<string>(); // shapes other mods added: "name|usage|help"
     }
 
     /// <summary>Server to client, once per held paste preview: the outer surface blocks of the build, for the ghost.</summary>

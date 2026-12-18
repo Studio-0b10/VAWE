@@ -173,7 +173,9 @@ namespace Vawe
             var s = held?.Shape;
             if (s != null)
                 st.HeldShape = new CuiShape { Kind = (int)s.Kind, CX = s.CX, CY = s.CY, CZ = s.CZ, Radius = s.Radius, Height = s.Height, Thickness = s.Thickness, Half = s.Half,
-                    X1 = s.X1, Y1 = s.Y1, Z1 = s.Z1, X2 = s.X2, Y2 = s.Y2, Z2 = s.Z2, Faces = s.Faces };
+                    X1 = s.X1, Y1 = s.Y1, Z1 = s.Z1, X2 = s.X2, Y2 = s.Y2, Z2 = s.Z2, Faces = s.Faces,
+                    Name = s.CustomName, Skin = s.Kind == ShapeKind.Custom ? (held.SkinCache ??= CustomSkin(s, 30000)) : null };
+            st.ExtraShapes.AddRange(ExternalShapeLines());
             return st;
         }
 

@@ -80,7 +80,7 @@ namespace Vawe.Cui
         {
             var st = sys.State;
             string b = sys.Builds == null ? "-" : sys.Builds.Count + (sys.BuildsPartial ? "p" : "") + sys.Builds.Sum(x => x.Blocks);
-            return $"{Tab}|{b}|{sys.ServerSettings?.Count}|{st?.Selection?.Volume}|{string.Join(",", st?.UndoJobIds ?? new List<int>())}|{HeldMine()?.Id}|{sys.CanAsk}";
+            return $"{Tab}|{b}|{sys.ServerSettings?.Count}|{st?.Selection?.Volume}|{string.Join(",", st?.UndoJobIds ?? new List<int>())}|{HeldMine()?.Id}|{sys.CanAsk}|{st?.ExtraShapes?.Count}";
         }
 
         CuiJob HeldMine() => sys.State?.Queue?.FirstOrDefault(j => j.Held && j.Mine);
@@ -186,14 +186,34 @@ namespace Vawe.Cui
 
         // ---------------------------------------------------------------- Shapes
 
+        /// <summary>Shapes other server mods added (e.g. Masonry &amp; Bits octagons): name, usage, help.</summary>
+        List<(string name, string usage, string help)> Extra() =>
+            (sys.State?.ExtraShapes ?? new List<string>()).Select(l => l.Split('|')).Where(p => p.Length >= 3).Select(p => (p[0], p[1], p[2])).ToList();
+
+        string extraNums = "10 12";
+
         void ShapesPage(Ctx x)
         {
-            Dropdown(x, "Shape", ShapeNames, shape, i => { shape = i; Recompose(); LiveOutline(); });
+            var extra = Extra();
+            var names = ShapeNames.Concat(extra.Select(e => e.name)).ToArray();
+            if (shape >= names.Length) shape = 0;
+            Dropdown(x, "Shape", names, shape, i => { shape = i; Recompose(); LiveOutline(); });
             Input(x, "Block (or mix)", block, v => { block = v.Trim(); Cmd(); LiveOutline(); });
-            bool pyr = ShapeCodes[shape].Contains("pyramid"), cyl = ShapeCodes[shape].Contains("cyl"), hollow = ShapeCodes[shape].StartsWith("h");
-            Input(x, pyr ? "Size" : "Radius", radius, v => { radius = v.Trim(); Cmd(); LiveOutline(); }, 80);
-            if (cyl) Input(x, "Height", height, v => { height = v.Trim(); Cmd(); LiveOutline(); }, 80);
-            if (hollow) Input(x, "Wall thickness", thick, v => { thick = v.Trim(); Cmd(); LiveOutline(); }, 80);
+            if (shape >= ShapeCodes.Length)
+            {
+                var e = extra[shape - ShapeCodes.Length];
+                x.Text(e.help, 22, true);
+                x.Text(e.usage, 22, true);
+                Input(x, "Numbers", extraNums, v => { extraNums = v.Trim(); Cmd(); LiveOutline(); }, 160);
+                Switch(x, "Plain blocks only (-stepped)", extraStepped, v => { extraStepped = v; Cmd(); LiveOutline(); });
+            }
+            else
+            {
+                bool pyr = ShapeCodes[shape].Contains("pyramid"), cyl = ShapeCodes[shape].Contains("cyl"), hollow = ShapeCodes[shape].StartsWith("h");
+                Input(x, pyr ? "Size" : "Radius", radius, v => { radius = v.Trim(); Cmd(); LiveOutline(); }, 80);
+                if (cyl) Input(x, "Height", height, v => { height = v.Trim(); Cmd(); LiveOutline(); }, 80);
+                if (hollow) Input(x, "Wall thickness", thick, v => { thick = v.Trim(); Cmd(); LiveOutline(); }, 80);
+            }
             Dropdown(x, "Centre", new[] { "Where I stand", "These coordinates" }, spot == 2 ? 1 : 0, i => { spot = i == 1 ? 2 : 0; Recompose(); LiveOutline(); });
             if (spot == 2) Coords(x, LiveOutline);
             x.Text("Show outline draws the shape's true outline in the world and waits. Change the numbers and it follows. Build it when it looks right.", 40, true);
@@ -208,8 +228,17 @@ namespace Vawe.Cui
             Footer(x, "Build without preview", () => ShapeCommands(false));
         }
 
+        bool extraStepped;
+
         List<string> ShapeCommands(bool withPreview)
         {
+            if (shape >= ShapeCodes.Length)
+            {
+                var extra = Extra();
+                if (shape - ShapeCodes.Length >= extra.Count) return new List<string>();
+                string a = $"{extra[shape - ShapeCodes.Length].name} {block} {extraNums}" + (spot == 2 ? $" {tx} {ty} {tz}" : "") + (extraStepped ? " -stepped" : "");
+                return new List<string> { "preview " + (withPreview ? "on" : "off"), a };
+            }
             string code = ShapeCodes[shape];
             string args = $"{code} {block} {radius}";
             if (code.Contains("cyl")) args += " " + height;

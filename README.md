@@ -249,6 +249,12 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Missing block types** are swapped for the closest name match, or skipped, and listed in chat.
 - **Other mods' lighting patches** can crash the client relight thread during very fast mass edits. If that happens, lower `MaxBlocksPerSecond` and open an issue with your mod list.
 
+## Shapes from other mods
+
+Server mods can add shapes to VAWE without referencing it. They run like the built-in ones: in pieces, with preview, undo, masks and block mixes, and they carry on after a restart. **Masonry & Bits** adds `/vawe oct` and `/vawe hoct` (octagon towers with 45s on the diagonals). Add `-stepped` to any such shape for plain blocks only.
+
+For mod makers: in `StartServerSide`, take `api.ObjectCache["vawe:registerShape"]` (an `Action<IDictionary<string, object>>`, there only with VAWE 1.8.1+) and call it with `name`, `help`, `args`, `bounds`, `classify` and optionally `finish`. The keys are described in [src/ShapeApi.cs](src/ShapeApi.cs).
+
 ## VAWE CUI (optional client add-on)
 
 VAWE CUI is a small client mod (`vawecui_x.y.z.zip`) for players who build with VAWE. It only does something on servers running VAWE 1.7.0 or newer, and only for players with the VAWE privilege. Nobody needs it to join or to use VAWE; without it you get the server's own boxes and chat messages.
