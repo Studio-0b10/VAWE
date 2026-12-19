@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <ModVersion>1.9.0</ModVersion>
+    <ModVersion>1.10.0</ModVersion>
     <!-- Game install (read-only reference, never written to) -->
     <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(APPDATA)\Vintagestory</VintageStoryPath>
     <ModOutDir>$(MSBuildProjectDirectory)\bin\mod</ModOutDir>
@@ -16,25 +16,35 @@
 
   <ItemGroup>
     <None Remove="assets/**" />
-    <Compile Remove="vawecui/**" />
+    <!-- One zip: the client UI (vawecui/src, was the separate VAWE CUI add-on) is compiled into the same dll.
+         The server part only loads on servers, the UI only on clients (ShouldLoad). -->
+    <Compile Remove="vawecui/bin/**;vawecui/obj/**" />
     <None Remove="vawecui/**" />
     <EmbeddedResource Include="vawecui/manual.json" LogicalName="vawe-manual.json" />
     <ModAssets Include="assets/**/*" />
+    <CuiAssets Include="vawecui/assets/**/*" />
   </ItemGroup>
 
   <ItemGroup>
     <Reference Include="VintagestoryAPI"><HintPath>$(VintageStoryPath)\VintagestoryAPI.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="VSSurvivalMod"><HintPath>$(VintageStoryPath)\Mods\VSSurvivalMod.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="VSEssentials"><HintPath>$(VintageStoryPath)\Mods\VSEssentials.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="cairo-sharp"><HintPath>$(VintageStoryPath)\Lib\cairo-sharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="protobuf-net"><HintPath>$(VintageStoryPath)\Lib\protobuf-net.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Newtonsoft.Json"><HintPath>$(VintageStoryPath)\Lib\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
-  <!-- After build: zip modinfo.json, dll, LICENSE, NOTICE, icon and assets (the //therealwand item) into bin\vawe_<version>.zip -->
+  <!-- After build: zip modinfo.json, dll, LICENSE, NOTICE, icon and assets (the wand items and the UI's staff model) into bin\vawe_<version>.zip -->
+  <!-- The in-game manual is made from README.md (tools/make-manual.ps1, Windows only), so the two never disagree -->
+  <Target Name="MakeManual" BeforeTargets="BeforeBuild" Condition="'$(OS)' == 'Windows_NT'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\tools\make-manual.ps1&quot;" />
+  </Target>
+
   <Target Name="PackageMod" AfterTargets="Build">
     <RemoveDir Directories="$(ModOutDir)" />
     <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)\modinfo.json;$(MSBuildProjectDirectory)\LICENSE;$(MSBuildProjectDirectory)\NOTICE;$(MSBuildProjectDirectory)\modicon.png" DestinationFolder="$(ModOutDir)" ContinueOnError="true" />
     <Copy SourceFiles="@(ModAssets)" DestinationFiles="@(ModAssets->'$(ModOutDir)\assets\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(CuiAssets)" DestinationFiles="@(CuiAssets->'$(ModOutDir)\assets\%(RecursiveDir)%(Filename)%(Extension)')" />
     <ZipDirectory SourceDirectory="$(ModOutDir)" DestinationFile="$(MSBuildProjectDirectory)\bin\vawe_$(ModVersion).zip" Overwrite="true" />
   </Target>
 </Project>

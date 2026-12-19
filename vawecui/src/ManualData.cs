@@ -21,7 +21,7 @@ namespace Vawe.Cui
         {
             try
             {
-                using var s = typeof(ManualData).Assembly.GetManifestResourceStream("manual.json");
+                using var s = typeof(ManualData).Assembly.GetManifestResourceStream("vawe-manual.json");
                 if (s == null) return new ManualData();
                 using var r = new StreamReader(s);
                 return JsonConvert.DeserializeObject<ManualData>(r.ReadToEnd()) ?? new ManualData();

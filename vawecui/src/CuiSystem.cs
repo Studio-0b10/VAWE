@@ -6,7 +6,8 @@ using Vintagestory.API.Common;
 namespace Vawe.Cui
 {
     /// <summary>
-    /// VAWE CUI: the optional client add-on for VAWE. It says Hello on the "vawecui" channel when the server runs
+    /// VAWE's client UI (was the separate VAWE CUI add-on, now in the same zip as VAWE). It only loads on clients, and
+    /// stays asleep on servers without VAWE. It says Hello on the "vawecui" channel when the server runs
     /// VAWE 1.7.0+, then shows what the server sends. Every button and hotkey just types a /vawe command.
     /// </summary>
     public class CuiSystem : ModSystem
@@ -41,6 +42,12 @@ namespace Vawe.Cui
         public override void StartClientSide(ICoreClientAPI api)
         {
             Capi = api;
+            // The old separate add-on does the same job on the same channel: if it is still installed, let it and stay out of the way
+            if (api.ModLoader.IsModEnabled("vawecui"))
+            {
+                api.Logger.Warning("[vawe] The old VAWE CUI add-on (vawecui) is still installed. VAWE now has it built in: remove vawecui_x.y.z.zip from your Mods folder. Using the old add-on for now.");
+                return;
+            }
             try { Cfg = api.LoadModConfig<CuiConfig>(ConfigFile); } catch (Exception e) { api.Logger.Warning("[vawecui] Bad config, using defaults: " + e.Message); }
             Cfg ??= new CuiConfig();
             SaveConfig();
