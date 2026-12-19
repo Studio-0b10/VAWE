@@ -280,7 +280,17 @@ Only import builds you have the right to use, and keep the original creator's cr
 
 ## Roadmap
 
-Patterns everywhere, background stack and move, overlay and naturalize, admin limits with a job queue and log for big servers, import polish. Village, dungeon and temple generators will be a separate optional add-on (VAWEnilla Plus) so VAWE stays lean; its village layouts will be inspired by [minecraft-citygen](https://github.com/chengmarc/minecraft-citygen) by chengmarc (Apache-2.0).
+Core (VAWE):
+- Patterns everywhere, background stack and move, overlay and naturalize, a job log for big servers, import polish.
+- `/vawe materials <file>`: the block list a build needs, for building it by hand in survival.
+- Blend edges: imported terrain slopes into the ground around it.
+
+VAWE CUI (optional client add-on):
+- Build-by-hand ghost: a see-through copy of a build where it will stand, layer by layer, with the material list and what you still need. In the spirit of Litematica.
+
+Separate optional add-ons, so VAWE stays lean:
+- **Survival building tools:** quick walls, copies and fills that cost real materials from your inventory, in the spirit of Building Gadgets. Live symmetry and repeat while you place by hand (mirror on an axis, radial, arrays), in the spirit of Effortless Building.
+- **VAWEnilla Plus:** village, dungeon and temple generators. Its village layouts will be inspired by [minecraft-citygen](https://github.com/chengmarc/minecraft-citygen) by chengmarc (Apache-2.0).
 
 ## Building from source
 
