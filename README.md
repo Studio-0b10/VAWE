@@ -280,13 +280,11 @@ Only import builds you have the right to use, and keep the original creator's cr
 
 ## Roadmap
 
+**Next up: build-by-hand ghost.** Place a build as a ghost (no blocks), then build it yourself in survival, layer by layer, with a material list and progress. Works for everyone through server highlights; VAWE CUI adds a true see-through ghost and an inventory-aware material panel. In the spirit of Litematica.
+
 Core (VAWE):
 - Patterns everywhere, background stack and move, overlay and naturalize, a job log for big servers, import polish.
-- `/vawe materials <file>`: the block list a build needs, for building it by hand in survival.
 - Blend edges: imported terrain slopes into the ground around it.
-
-VAWE CUI (optional client add-on):
-- Build-by-hand ghost: a see-through copy of a build where it will stand, layer by layer, with the material list and what you still need. In the spirit of Litematica.
 
 Separate optional add-ons, so VAWE stays lean:
 - **Survival building tools:** quick walls, copies and fills that cost real materials from your inventory, in the spirit of Building Gadgets. Live symmetry and repeat while you place by hand (mirror on an axis, radial, arrays), in the spirit of Effortless Building.
