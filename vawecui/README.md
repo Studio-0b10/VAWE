@@ -26,7 +26,10 @@ An optional client add-on for [VAWE](../README.md) (Vintage Async WorldEdit): it
 | Chunk borders | Lines every 32 blocks on your selection's faces |
 | Job box and printer trail | The running job's box (blue), the piece being printed (yellow), and a fading trail of the last pieces |
 | True shape outlines | A held sphere, cylinder or pyramid shows its real shell and rings, not just a box |
-| Paste ghost | A held paste shows a see-through copy of its outer blocks, turned and mirrored like the job |
+| Paste ghost | A held paste shows see-through copies of its real blocks where it will sit, turned and mirrored like the job, before you build it. Any size: the server sends its whole surface in parts, nearest you first, and the part near you is drawn first (VAWE 1.9+; older servers send at most `CuiGhostMaxBlocks`) |
+| Build-by-hand ghost | `/vawe ghost <file>` (or Place as ghost in the wizard) lays a build out to build yourself. The layer you are on shows bright, the rest of the build faintly; placed blocks disappear from the ghost, wrong ones turn red, ones turned the wrong way orange, and the next block to place is yellow. VAWE 1.9+ |
+| Ghost panel (Ctrl+Shift+G) | Progress bar, wrong and unchecked counts, layer slider with Up, Down, Auto and All, the next block and how far it is, and the materials still to place with what is in your bags (counted live) and how many more to get |
+| Ghost memory budget | Ghost models are made a few per frame, nearest first, up to `GhostMemoryMB`; walk on and far parts make room for near ones. No fixed block cap |
 | Wizard (Ctrl+Shift+M) | Tabs for Paste (pick a saved build from the server's list, with its size and block count; where, turn, water and lava, speed, preview; pieces of a batch list stay on the Batch tab), Batch (piece lists, previewed as one box), Shapes (live outline that follows your numbers), Fill (fill, replace, walls, hollow box or clear on your selection) and Undo. The x y z boxes are always on screen, filled with where you stand when you open it (Where I stand refills them). Each tab keeps its own pick, shows the exact `/vawe` command it sends (with a Copy button) and the server's answer under it (Server says), so a typo or "nothing to confirm" is never missed. The build list and batch preview need VAWE 1.8 on the server |
 | Manual | Every command with a one-line explanation and an example, the guides (block mixes, masks, batch lists), search, and Copy (or Try it, for commands that change nothing). Made from VAWE's README when the mod is built, so they always match |
 | Server settings | The server's `vawe.json` values with what each one does (VAWE 1.8+) |
@@ -49,6 +52,8 @@ All are Ctrl+Shift plus a key, and can be changed in the game's Controls setting
 | Ctrl+Shift+H | Show or hide the HUD |
 | Ctrl+Shift+O | Open the settings |
 | Ctrl+Shift+M | Open the wizard and manual |
+| Ctrl+Shift+G | Open the ghost panel (build by hand) |
+| Ctrl+Shift+Up / Down | Ghost: one layer up or down (`/vawe ghost next`, `prev`) |
 
 ## Settings
 
@@ -75,6 +80,14 @@ Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or 
 | `ShapeOutlines` | true | True outlines of held shapes |
 | `PasteGhost` | true | See-through ghost of held pastes |
 | `GhostAlpha` | 90 | Ghost opacity (10-200) |
+| `GhostStyle` | "blocks" | How ghosts look: `blocks` (see-through copies of the real blocks) or `tint` (coloured boxes, if your graphics card shows nothing with blocks) |
+| `GhostMemoryMB` | 256 | Memory for ghost models. A huge build shows the part near you and fills in as you walk |
+| `GhostViewRange` | 192 | Ghosts further than this are not drawn |
+| `GhostBuildMsPerFrame` | 3 | Time per frame spent making ghost models (more fills in faster) |
+| `GhostHighlightMax` | 6000 | Tint style and wrong blocks: most boxes, nearest first |
+| `PlanGhost` | true | Show your build-by-hand ghost |
+| `PlanShowWhole` | true | Build by hand: show the whole build faintly as well as your layer |
+| `HudPlan` | true | Build by hand: progress, layer and next block on the HUD |
 | `ShapeMaxBlocks` | 40000 | Bigger shapes are drawn with rings of lines only |
 | `BoxesInsteadOfLines` | false | Draw boxes as highlighted blocks, if lines don't show on your graphics card |
 | `LineWidth` | 2 | Line width |
@@ -84,7 +97,7 @@ Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or 
 
 ## How it works
 
-On joining, the add-on says hello on the `vawecui` network channel. A server with VAWE 1.7.0+ then sends it, only when something changed and at most twice a second: the running job, the queue, speed and load, undo steps, your selection, and your held shape or paste. It sends the ghost once per held paste, capped at `CuiGhostMaxBlocks` (server setting). Vanilla clients and players who never said hello get nothing.
+On joining, the add-on says hello on the `vawecui` network channel. A server with VAWE 1.7.0+ then sends it, only when something changed and at most twice a second: the running job, the queue, speed and load, undo steps, your selection, and your held shape or paste. It sends a held paste's ghost once: to CUI 1.3+ the whole outer surface in parts (`CuiGhostPartBlocks` each, nearest you first), to older add-ons at most `CuiGhostMaxBlocks`. A build-by-hand ghost (VAWE 1.9+) also sends its progress, the blocks of the layer you are on with their state, and the materials, when they change. Players who may only use ghosts (`GhostPrivilege`, not `worldedit`) get just their ghost. Vanilla clients and players who never said hello get nothing.
 
 ## Building
 

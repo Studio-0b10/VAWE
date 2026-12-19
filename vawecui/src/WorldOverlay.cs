@@ -89,8 +89,16 @@ namespace Vawe.Cui
             // paste ghost
             var g = sys.Ghost;
             bool ghostOn = cfg.PasteGhost && held != null && g != null && st.GhostJobId == g.JobId && held.Id == g.JobId;
-            string gk = ghostOn ? $"{g.JobId}@{cfg.GhostAlpha}" : "";
-            if (gk != ghostShown) { ghostShown = gk; if (ghostOn) ShowGhost(g); else Clear(SlotGhost); }
+            // paste ghost: real block models from GhostRenderer (big ones arrive in parts, nearest first); "tint" style = coloured boxes
+            bool tint = string.Equals(cfg.GhostStyle, "tint", StringComparison.OrdinalIgnoreCase);
+            string gk = ghostOn ? $"{g.JobId}@{cfg.GhostAlpha}:{sys.GhostGen}:{cfg.GhostStyle}" + (tint ? ":" + g.Positions.Count : "") : "";
+            if (gk != ghostShown)
+            {
+                ghostShown = gk;
+                sys.Ghosts.Remove("preview"); Clear(SlotGhost);
+                if (ghostOn && tint) ShowGhost(g);
+                else if (ghostOn) sys.Ghosts.Set("preview", g.OriginX, g.OriginY, g.OriginZ, g.Positions, g.BlockIds, GhostRenderer.Alpha(cfg.GhostAlpha));
+            }
 
             // true shape outline
             var s = cfg.ShapeOutlines ? st.HeldShape : null;
@@ -104,34 +112,8 @@ namespace Vawe.Cui
             return new CuiBox(p[0], p[1], p[2], p[3], p[4], p[5]);
         }
 
-        void ShowGhost(CuiGhost g)
-        {
-            int alpha = Math.Clamp(sys.Cfg.GhostAlpha, 10, 200);
-            var blocks = new List<BlockPos>(g.Positions.Count);
-            var colors = new List<int>(g.Positions.Count);
-            var colorOf = new Dictionary<int, int>();
-            var tmp = new BlockPos(0, 0, 0);
-            for (int i = 0; i < g.Positions.Count; i++)
-            {
-                int idx = g.Positions[i];
-                var pos = new BlockPos(g.OriginX + (idx & 0x3ff), g.OriginY + ((idx >> 20) & 0x3ff), g.OriginZ + ((idx >> 10) & 0x3ff));
-                int id = i < g.BlockIds.Count ? g.BlockIds[i] : 0;
-                if (!colorOf.TryGetValue(id, out int col))
-                {
-                    col = Hl(120, 200, 255, alpha);
-                    try
-                    {
-                        var b = capi.World.GetBlock(id);
-                        if (b != null && b.BlockId != 0) col = (b.GetColorWithoutTint(capi, pos) & 0xFFFFFF) | (alpha << 24);
-                    }
-                    catch { }
-                    colorOf[id] = col;
-                }
-                blocks.Add(pos);
-                colors.Add(col);
-            }
-            Highlight(SlotGhost, blocks, colors, EnumHighlightShape.Arbitrary);
-        }
+        /// <summary>GhostStyle "tint": coloured boxes, the nearest GhostHighlightMax only.</summary>
+        void ShowGhost(CuiGhost g) => sys.Ghosts.TintBlocks(SlotGhost, g.OriginX, g.OriginY, g.OriginZ, g.Positions, g.BlockIds, Math.Clamp(sys.Cfg.GhostAlpha, 10, 200) / 255f);
 
         /// <summary>Wire rings always; the block skin too when it is small enough. Worked out off the main thread.</summary>
         void BuildShape(CuiShape s, string key)

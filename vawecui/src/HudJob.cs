@@ -16,6 +16,7 @@ namespace Vawe.Cui
         {
             this.sys = sys;
             sys.StateChanged += Refresh;
+            sys.PlanChanged += Refresh;
             capi.Event.RegisterGameTickListener(_ =>
             {
                 if (!sys.Active) return;
@@ -78,6 +79,15 @@ namespace Vawe.Cui
                 if (st.RelightColumns > 0 && !lightingRuns) extra.Add($"lighting {st.RelightColumns:N0} chunk columns");
                 if (st.Paused && st.Running == null) extra.Add("paused");
                 if (extra.Count > 0) l.Add(("queue", "Queue: " + string.Join(", ", extra)));
+            }
+            var gp = sys.Plan;
+            if (c.HudPlan && gp != null && gp.Total > 0)
+            {
+                int pct = (int)Math.Floor(100.0 * gp.Placed / gp.Total);
+                string lay = gp.Layer >= 0 ? $" - layer {gp.Layer + 1}/{gp.SizeY}: {gp.LayerLeft:N0} to go" : " - all layers";
+                string bad = gp.Wrong > 0 ? $" - {gp.Wrong:N0} wrong" : "";
+                l.Add(("plan", $"Ghost {gp.Label}: {pct}% placed{lay}{bad} (Ctrl+Shift+G)"));
+                if (gp.HasNext) l.Add(("plannext", $"  Next: {gp.NextName} at {sys.Show(gp.NextX, gp.NextY, gp.NextZ)} (yellow)"));
             }
             if (c.HudSelection && st.Selection != null)
             {

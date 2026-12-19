@@ -43,6 +43,22 @@ namespace Vawe.Cui
         public bool PasteGhost = true;
         /// <summary>Ghost opacity, 10-200.</summary>
         public int GhostAlpha = 90;
+        /// <summary>How ghosts look: blocks (see-through copies of the real blocks) or tint (coloured boxes, for graphics cards that show nothing with blocks).</summary>
+        public string GhostStyle = "blocks";
+        /// <summary>Memory for ghost block models, in MB. Big builds show the part near you; walk on and the rest fills in.</summary>
+        public int GhostMemoryMB = 256;
+        /// <summary>Ghosts further than this many blocks are not drawn.</summary>
+        public int GhostViewRange = 192;
+        /// <summary>Milliseconds per frame spent making ghost models (more fills in faster, less keeps the frame rate up).</summary>
+        public int GhostBuildMsPerFrame = 3;
+        /// <summary>Tint style, wrong blocks: at most this many boxes, nearest first.</summary>
+        public int GhostHighlightMax = 6000;
+        /// <summary>Show your build-by-hand ghost (/vawe ghost).</summary>
+        public bool PlanGhost = true;
+        /// <summary>Build-by-hand: show the whole build faintly as well as the layer you are on.</summary>
+        public bool PlanShowWhole = true;
+        /// <summary>Build-by-hand: progress, layer and the next block on the HUD.</summary>
+        public bool HudPlan = true;
         /// <summary>Above this many blocks a shape outline is drawn as rings of lines only.</summary>
         public int ShapeMaxBlocks = 40000;
 

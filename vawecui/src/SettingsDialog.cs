@@ -60,6 +60,9 @@ namespace Vawe.Cui
             Toggle("Printer trail", () => cfg.PrinterTrail, v => cfg.PrinterTrail = v);
             Toggle("True shape outlines for held shapes", () => cfg.ShapeOutlines, v => cfg.ShapeOutlines = v);
             Toggle("See-through ghost of held pastes", () => cfg.PasteGhost, v => cfg.PasteGhost = v);
+            Toggle("Ghosts as real blocks (off: coloured boxes)", () => !string.Equals(cfg.GhostStyle, "tint", StringComparison.OrdinalIgnoreCase), v => cfg.GhostStyle = v ? "blocks" : "tint");
+            Toggle("Build-by-hand ghost: show the whole build faintly", () => cfg.PlanShowWhole, v => cfg.PlanShowWhole = v);
+            Toggle("Build-by-hand ghost on the HUD", () => cfg.HudPlan, v => cfg.HudPlan = v);
             Button($"Ghost opacity {cfg.GhostAlpha} (click to change)", () => cfg.GhostAlpha = cfg.GhostAlpha >= 180 ? 30 : cfg.GhostAlpha + 30);
             Toggle("Boxes as highlighted blocks, not lines", () => cfg.BoxesInsteadOfLines, v => cfg.BoxesInsteadOfLines = v);
             Button($"Wand look: {cfg.WandLook} (click: server, staff, axe, vanilla)", () => { cfg.WandLook = WandLook.Next(cfg.WandLook); sys.Wand?.Refresh(); });

@@ -200,7 +200,7 @@ namespace Vawe.Cui
             Dropdown(x, "Water and lava", LiquidNames, liquids, i => { liquids = i; Cmd(); });
             Dropdown(x, "Speed", SpeedNames, speed, i => { speed = i; Cmd(); });
             Switch(x, "Preview first (green box, then Build it)", preview, v => { preview = v; Cmd(); });
-            Footer(x, "Paste it", pick == null ? null : (Func<List<string>>)(() => PasteCommands(batch)));
+            Footer(x, "Paste it", pick == null ? null : (Func<List<string>>)(() => PasteCommands(batch)), batch || pick == null || (sys.State.Features & CuiProtocol.FeatureGhostPlan) == 0 ? null : (Func<string>)GhostCommand);
         }
 
         List<string> PasteCommands(bool batch)
@@ -216,6 +216,9 @@ namespace Vawe.Cui
             else list.Add($"pasteat {pick}{where}{(rot > 0 ? " " + RotNames[rot] : "")}{flags}");
             return list;
         }
+
+        /// <summary>The Paste tab's pick laid out as a ghost to build by hand: same spot, same turn, nothing placed.</summary>
+        string GhostCommand() => pick == null ? null : $"ghost {pick}" + (spot == 2 ? $" {tx} {ty} {tz}" : "") + (rot > 0 ? " " + RotNames[rot] : "");
 
         // ---------------------------------------------------------------- Shapes
 
@@ -496,7 +499,7 @@ namespace Vawe.Cui
         Func<List<string>> footerCommands;
 
         /// <summary>The command it will send, and the button that sends it.</summary>
-        void Footer(Ctx x, string button, Func<List<string>> commands)
+        void Footer(Ctx x, string button, Func<List<string>> commands, Func<string> ghost = null)
         {
             footerCommands = commands;
             x.c.AddStaticText("Command:", x.dim, ElementBounds.Fixed(0, x.y, W, 18)); x.y += 18;
@@ -505,6 +508,7 @@ namespace Vawe.Cui
             if (commands != null)
             {
                 x.c.AddSmallButton(button, () => { SendAll(commands()); return true; }, ElementBounds.Fixed(0, x.y, 160, 28));
+                if (ghost != null) { x.c.AddSmallButton("Place as ghost", () => { var g = ghost(); if (g != null) sys.Command(g); return true; }, ElementBounds.Fixed(0, x.y + 32, 160, 28)); x.c.AddStaticText("Lays it out see-through, to build by hand (nothing placed; Ctrl+Shift+G for its panel)", x.dim, ElementBounds.Fixed(170, x.y + 38, W - 170, 22)); }
                 x.c.AddSmallButton("Copy command", () => { Copy(string.Join("\n", commands().Select(s => "/vawe " + s))); return true; }, ElementBounds.Fixed(170, x.y, 140, 28));
             }
             var held = HeldMine();
@@ -513,7 +517,7 @@ namespace Vawe.Cui
                 x.c.AddSmallButton("Build it", () => { sys.Command("confirm"); return true; }, ElementBounds.Fixed(320, x.y, 100, 28));
                 x.c.AddSmallButton("Drop it", () => { sys.Command("cancel " + held.Id); return true; }, ElementBounds.Fixed(430, x.y, 100, 28));
             }
-            x.y += 36;
+            x.y += ghost != null && commands != null ? 68 : 36;
             x.c.AddDynamicText(ReplyText(), CairoFont.WhiteSmallText().WithColor(sys.LastReplyError ? new double[] { 1, 0.55, 0.45, 1 } : new double[] { 0.85, 0.85, 1, 1 }), ElementBounds.Fixed(0, x.y, W, 40), "reply");
             x.y += 44;
         }

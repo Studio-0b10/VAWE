@@ -73,6 +73,7 @@ namespace Vawe
             undoRecords.Sort((a, b) => a.JobId.CompareTo(b.JobId));
             // job numbers keep counting across restarts (not only past the undo records kept), so logs never repeat one
             try { if (int.TryParse(File.ReadAllText(Path.Combine(undoRoot, "next-job.txt")).Trim(), out int nj)) nextJobId = Math.Max(nextJobId, nj); } catch { }
+            StartGhosts();
             if (cfg.ResumeAfterRestart) sapi.Event.RegisterCallback(_ => ResumeQueue(), 5000); else resumeChecked = true;
             if (Environment.GetEnvironmentVariable("VAWE_SELFTEST") == "1") sapi.Event.RegisterCallback(_ => StartSelfTest(), 6000);
         }
@@ -177,7 +178,7 @@ namespace Vawe
                 .RequiresPrivilege(cfg.RequiredPrivilege)
                 .HandleWith(_ => TextCommandResult.Success(HelpText()))
 
-                .BeginSubCommand("help").WithDescription("Show the commands, or /vawe help <command> for one in detail").WithArgs(p.OptionalAll("command")).HandleWith(OnHelp).EndSubCommand()
+                .BeginSubCommand("help").WithDescription("Show the commands, or /vawe help <command> for one in detail").RequiresPrivilege(cfg.GhostPrivilege).WithArgs(p.OptionalAll("command")).HandleWith(OnHelp).EndSubCommand()
 
                 .BeginSubCommand("paste")
                     .WithDescription("Paste a schematic from the WorldEdit folder at your WorldEdit start mark (or your feet). Optional rotation 0/90/180/270, and -nolava, -nowater or -noliquids to leave liquids out.")
@@ -333,8 +334,21 @@ namespace Vawe
                     .HandleWith(OnSpeed)
                 .EndSubCommand()
 
+                .BeginSubCommand("ghost")
+                    .WithDescription("Lay a build out as a ghost to build by hand (nothing is placed): /vawe ghost <file> [x y z] [rotation] [mirror:x|z], progress, layer <n>|all|auto, next, prev, off, list")
+                    .RequiresPrivilege(cfg.GhostPrivilege)
+                    .WithArgs(p.OptionalAll("file or progress|layer|next|prev|off|list"))
+                    .HandleWith(OnGhost)
+                .EndSubCommand()
+                .BeginSubCommand("materials")
+                    .WithDescription("Blocks a build needs: /vawe materials <file>, or ghost for what your ghost still needs and what you have")
+                    .RequiresPrivilege(cfg.GhostPrivilege)
+                    .WithArgs(p.OptionalAll("file or ghost"))
+                    .HandleWith(OnMaterials)
+                .EndSubCommand()
                 .BeginSubCommand("list")
                     .WithDescription("List schematics in the WorldEdit folder (optional name filter)")
+                    .RequiresPrivilege(cfg.GhostPrivilege)
                     .WithArgs(p.OptionalWord("filter"))
                     .HandleWith(OnList)
                 .EndSubCommand();
@@ -359,6 +373,8 @@ namespace Vawe
             "/vawe cyl|hcyl <blocks> <radius> <height> [thickness] [x y z], pyramid|hpyramid <blocks> <size> [thickness] [x y z]\n" +
             "/vawe relight [x y z x y z | pending] - fix dark or wrongly lit patches (done by itself once all queued building is finished)\n" +
             "/vawe preview [on|off] - see the box first, then /vawe confirm; /vawe size - size of your selection\n" +
+            "/vawe ghost <file> [x y z] [rotation] - lay a build out as a ghost to build by hand (nothing placed); progress, layer <n>|all|auto, next, prev, off\n" +
+            "/vawe materials <file>|ghost - the blocks a build needs, or what your ghost still needs and what you have\n" +
             "/vawe status, pause, resume, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
             "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.\n" + LimitsText() + "\nType /vawe help <command> for details and an example, e.g. /vawe help pasteat";
 

@@ -55,11 +55,16 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 **The wand**
 - **The VAWE axe or the wizard staff:** VAWE turns the game's magic wand into its own wooden axe, or (`WandStyle` = `staff`) a gnarled wizard staff with a glowing blue gem and sparks, for everyone, with nothing to install. Server owners can switch back to the vanilla wand. VAWE CUI players get a sharper staff and can pick their own look.
 
+**Build by hand (ghost)**
+- **Ghost blueprint:** `/vawe ghost <file>` lays a build out where it goes without placing a block, so anyone (survival players too, by default) can build it themselves. VAWE keeps comparing it with the world: blocks placed, missing, wrong (red) or turned the wrong way (orange), layer by layer, with the next block to place in yellow. It stays across restarts.
+- **Materials:** `/vawe materials <file>` counts what a build needs; `/vawe materials ghost` lists what is still to place, what you carry and what you still have to get.
+- Works for everyone through the game's own block highlights. VAWE CUI draws it as see-through copies of the real blocks, with a panel (Ctrl+Shift+G): progress bar, layer slider, the next block, and a material list that counts your bags live.
+
 **Optional VAWE CUI client add-on (never required)**
 - **Wizard and manual (Ctrl+Shift+M):** pick a build from a list with its size and block count, set spot, turn, liquids and speed, preview, confirm. Also shapes with a live outline, fills, batches, undo, the full searchable manual and the server's settings. Each wizard shows the command it sends. Classic mode hides it all.
 - **HUD:** job bar, blocks per second, time left, queue, selection size, speed, amber lighting bar. Top-left by default, movable.
 - **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
-- **In the world:** grid lines, chunk borders, true shape outlines and a see-through ghost of held pastes.
+- **In the world:** grid lines, chunk borders, true shape outlines, and see-through ghosts made of the real blocks: a held paste shows exactly where it will sit before you confirm, however big (the part near you first, then the rest).
 
 Real numbers from testing (VS 1.22.7):
 
@@ -106,7 +111,7 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 |---|---|
 | `/vawe count <mask> [area]` | Count blocks that match the mask. |
 | `/vawe distr [area] [m:<mask>]` | List the blocks in the area, most common first. |
-| `/vawe list [filter]` | List schematic files in the `WorldEdit` folder. |
+| `/vawe list [filter]` | List schematic files in the `WorldEdit` folder (anyone with `GhostPrivilege` may, to pick a ghost). |
 
 ### Control
 
@@ -136,6 +141,23 @@ Coordinates:
 - `=n` is absolute (small `=x`/`=z` values are read as on-screen)
 - `==n` is always raw absolute
 
+
+### Build by hand
+
+Nothing here places a block. Who may use these is `GhostPrivilege` (default `chat`: everyone).
+
+| Command | What it does |
+|---|---|
+| `/vawe ghost <file> [x y z] [rotation] [mirror:x\|z]` | Lay the build out as a ghost to build by hand. Its low north-west corner goes at x y z, or your WorldEdit start mark, or where you stand. One ghost per player; a new one replaces the old. |
+| `/vawe ghost progress` | Placed, missing, wrong and turned blocks, the layer you are on and the next block. |
+| `/vawe ghost layer <n>\|all\|auto` | Show one layer (1 = bottom), all of them, or auto: the lowest layer with work left (the default). |
+| `/vawe ghost next` | One layer up (`prev` for one down). |
+| `/vawe ghost off` | Remove your ghost. |
+| `/vawe ghost list` | Every ghost on the server, whose it is and how far along. |
+| `/vawe materials <file>` | The blocks a build needs, most first. |
+| `/vawe materials ghost` | What your ghost still needs, what is in your hotbar and backpack, and how many more to get. |
+
+Without VAWE CUI you see the layer's missing spots as blue boxes, wrong blocks red, turned ones orange and the next block yellow (nearest `GhostHighlightMax`). A block counts as placed when it is exactly the block in the file; the same block another way round (or joined to its neighbours differently, like fences and panes) counts as placed and shows orange. Liquids in the file are left out.
 
 ### Block mixes (patterns)
 
@@ -231,7 +253,15 @@ All in the game's data folder.
 | `CuiEnabled` | true | Talk to the optional VAWE CUI add-on. Only players whose client has it get anything |
 | `CuiUpdateMs` | 500 | How often VAWE CUI players get an update (only when something changed) |
 | `CuiQueueShown` | 12 | Queued jobs listed in the VAWE CUI panel |
-| `CuiGhostMaxBlocks` | 30000 | Most surface blocks sent for the see-through ghost of a held paste |
+| `CuiGhostMaxBlocks` | 30000 | Old VAWE CUI (before 1.3) only: most surface blocks sent for the ghost of a held paste. CUI 1.3+ gets the whole surface |
+| `CuiGhostPartBlocks` | 40000 | VAWE CUI 1.3+: ghost blocks per packet. A ghost's whole surface goes in parts, nearest the player first |
+| `CuiGhostPartsPerUpdate` | 1 | VAWE CUI 1.3+: ghost packets per player per update |
+| `GhostPrivilege` | "chat" | Who may use `/vawe ghost`, `/vawe materials`, `/vawe list` and `/vawe help` (they place nothing). `chat` = everyone |
+| `GhostMaxBlocks` | 4000000 | Largest build a ghost may hold. About 13 bytes a block on the server while its owner is online |
+| `GhostTickMs` | 250 | How often ghosts are compared with the world |
+| `GhostChecksPerTick` | 20000 | Blocks compared per ghost each time: the layer being built, and again for a slow pass over the whole build |
+| `GhostHighlightMax` | 4000 | Players without VAWE CUI: most missing and wrong spots highlighted, nearest first |
+| `MaterialsShown` | 15 | Kinds of block `/vawe materials` lists |
 
 `PrefetchColumns` is an old setting that no longer does anything.
 
@@ -280,7 +310,7 @@ Only import builds you have the right to use, and keep the original creator's cr
 
 ## Roadmap
 
-**Next up: build-by-hand ghost.** Place a build as a ghost (no blocks), then build it yourself in survival, layer by layer, with a material list and progress. Works for everyone through server highlights; VAWE CUI adds a true see-through ghost and an inventory-aware material panel. In the spirit of Litematica.
+**Done in 1.9: build-by-hand ghost** (see Build by hand above), in the spirit of Litematica. Next for it: a "this block next" path order and ghost sharing between players.
 
 Core (VAWE):
 - Patterns everywhere, background stack and move, overlay and naturalize, a job log for big servers, import polish.

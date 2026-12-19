@@ -118,7 +118,7 @@
                      {
                          "group":  "Looking",
                          "syntax":  "/vawe list [filter]",
-                         "text":  "List schematic files in the WorldEdit folder.",
+                         "text":  "List schematic files in the WorldEdit folder (anyone with GhostPrivilege may, to pick a ghost).",
                          "example":  "/vawe list"
                      },
                      {
@@ -216,6 +216,54 @@
                          "syntax":  "/vawe help [command]",
                          "text":  "Short help in game; with a command, its syntax, what it does and an example (e.g. /vawe help pasteat).",
                          "example":  "/vawe help"
+                     },
+                     {
+                         "group":  "Build by hand",
+                         "syntax":  "/vawe ghost \u003cfile\u003e [x y z] [rotation] [mirror:x|z]",
+                         "text":  "Lay the build out as a ghost to build by hand. Its low north-west corner goes at x y z, or your WorldEdit start mark, or where you stand. One ghost per player; a new one replaces the old.",
+                         "example":  "/vawe ghost mytower"
+                     },
+                     {
+                         "group":  "Build by hand",
+                         "syntax":  "/vawe ghost progress",
+                         "text":  "Placed, missing, wrong and turned blocks, the layer you are on and the next block.",
+                         "example":  "/vawe ghost progress"
+                     },
+                     {
+                         "group":  "Build by hand",
+                         "syntax":  "/vawe ghost layer \u003cn\u003e|all|auto",
+                         "text":  "Show one layer (1 = bottom), all of them, or auto: the lowest layer with work left (the default).",
+                         "example":  "/vawe ghost layer 3"
+                     },
+                     {
+                         "group":  "Build by hand",
+                         "syntax":  "/vawe ghost next",
+                         "text":  "One layer up (prev for one down).",
+                         "example":  "/vawe ghost next"
+                     },
+                     {
+                         "group":  "Build by hand",
+                         "syntax":  "/vawe ghost off",
+                         "text":  "Remove your ghost.",
+                         "example":  "/vawe ghost off"
+                     },
+                     {
+                         "group":  "Build by hand",
+                         "syntax":  "/vawe ghost list",
+                         "text":  "Every ghost on the server, whose it is and how far along.",
+                         "example":  "/vawe ghost list"
+                     },
+                     {
+                         "group":  "Build by hand",
+                         "syntax":  "/vawe materials \u003cfile\u003e",
+                         "text":  "The blocks a build needs, most first.",
+                         "example":  "/vawe materials mytower"
+                     },
+                     {
+                         "group":  "Build by hand",
+                         "syntax":  "/vawe materials ghost",
+                         "text":  "What your ghost still needs, what is in your hotbar and backpack, and how many more to get.",
+                         "example":  "/vawe materials ghost"
                      }
                  ],
     "guides":  [
@@ -461,7 +509,47 @@
                      {
                          "name":  "CuiGhostMaxBlocks",
                          "default":  "30000",
-                         "text":  "Most surface blocks sent for the see-through ghost of a held paste"
+                         "text":  "Old VAWE CUI (before 1.3) only: most surface blocks sent for the ghost of a held paste. CUI 1.3+ gets the whole surface"
+                     },
+                     {
+                         "name":  "CuiGhostPartBlocks",
+                         "default":  "40000",
+                         "text":  "VAWE CUI 1.3+: ghost blocks per packet. A ghost\u0027s whole surface goes in parts, nearest the player first"
+                     },
+                     {
+                         "name":  "CuiGhostPartsPerUpdate",
+                         "default":  "1",
+                         "text":  "VAWE CUI 1.3+: ghost packets per player per update"
+                     },
+                     {
+                         "name":  "GhostPrivilege",
+                         "default":  "\"chat\"",
+                         "text":  "Who may use /vawe ghost, /vawe materials, /vawe list and /vawe help (they place nothing). chat = everyone"
+                     },
+                     {
+                         "name":  "GhostMaxBlocks",
+                         "default":  "4000000",
+                         "text":  "Largest build a ghost may hold. About 13 bytes a block on the server while its owner is online"
+                     },
+                     {
+                         "name":  "GhostTickMs",
+                         "default":  "250",
+                         "text":  "How often ghosts are compared with the world"
+                     },
+                     {
+                         "name":  "GhostChecksPerTick",
+                         "default":  "20000",
+                         "text":  "Blocks compared per ghost each time: the layer being built, and again for a slow pass over the whole build"
+                     },
+                     {
+                         "name":  "GhostHighlightMax",
+                         "default":  "4000",
+                         "text":  "Players without VAWE CUI: most missing and wrong spots highlighted, nearest first"
+                     },
+                     {
+                         "name":  "MaterialsShown",
+                         "default":  "15",
+                         "text":  "Kinds of block /vawe materials lists"
                      }
                  ]
 }

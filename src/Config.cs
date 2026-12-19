@@ -159,8 +159,32 @@ namespace Vawe
         /// <summary>How many queued jobs VAWE CUI players see in the queue panel.</summary>
         public int CuiQueueShown = 12;
 
-        /// <summary>At most this many surface blocks are sent for the see-through ghost of a held paste preview.</summary>
+        /// <summary>Old VAWE CUI (before 1.3) only: at most this many surface blocks are sent for the ghost of a held paste preview. CUI 1.3+ gets the whole surface in parts.</summary>
         public int CuiGhostMaxBlocks = 30000;
+
+        /// <summary>Who may use /vawe ghost and /vawe materials (they place nothing, so survival players may too). Default chat = everyone.</summary>
+        public string GhostPrivilege = "chat";
+
+        /// <summary>Largest build a ghost may hold (blocks). About 13 bytes each on the server while its owner is online.</summary>
+        public int GhostMaxBlocks = 4000000;
+
+        /// <summary>How often ghosts are compared with the world, in milliseconds.</summary>
+        public int GhostTickMs = 250;
+
+        /// <summary>Blocks compared per ghost per check, for the layer being built and again for the slow pass over the whole build.</summary>
+        public int GhostChecksPerTick = 20000;
+
+        /// <summary>Players without VAWE CUI: at most this many missing and wrong spots are highlighted (nearest first).</summary>
+        public int GhostHighlightMax = 4000;
+
+        /// <summary>Kinds of block listed by /vawe materials.</summary>
+        public int MaterialsShown = 15;
+
+        /// <summary>VAWE CUI 1.3+: ghost blocks per packet (big ghosts go in parts, nearest the player first).</summary>
+        public int CuiGhostPartBlocks = 40000;
+
+        /// <summary>VAWE CUI 1.3+: ghost packets per player per CUI update.</summary>
+        public int CuiGhostPartsPerUpdate = 1;
     }
 }
 

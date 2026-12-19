@@ -16,7 +16,13 @@ namespace Vawe.Cui
         public ICoreClientAPI Capi;
         public CuiConfig Cfg;
         public CuiState State;            // null until the server answers
-        public CuiGhost Ghost;            // last ghost received
+        public CuiGhost Ghost;            // the held preview's ghost (parts put together)
+        public CuiGhost PlanShell;        // the build-by-hand ghost's outer surface (parts put together)
+        public CuiPlan Plan;              // the build-by-hand ghost, null = none
+        public int GhostGen, PlanShellGen;  // bump when a new ghost starts (not on its later parts)
+        public event Action PlanChanged;
+        public GhostRenderer Ghosts;
+        GhostDialog ghostDialog;
         public double StateMs;            // when State arrived
         public readonly HashSet<int> ShownJobs = new HashSet<int>(); // queued jobs whose box is shown from the panel
         public event Action StateChanged;
@@ -49,9 +55,12 @@ namespace Vawe.Cui
                 .RegisterMessageType<CuiRequest>()
                 .RegisterMessageType<CuiBuild>()
                 .RegisterMessageType<CuiInfo>()
+                .RegisterMessageType<CuiPlan>()
+                .RegisterMessageType<CuiMaterial>()
                 .SetMessageHandler<CuiState>(OnState)
                 .SetMessageHandler<CuiGhost>(OnGhost)
-                .SetMessageHandler<CuiInfo>(OnInfo);
+                .SetMessageHandler<CuiInfo>(OnInfo)
+                .SetMessageHandler<CuiPlan>(OnPlan);
 
             hud = new HudJob(api, this);
             panel = new PanelDialog(api, this);
@@ -61,6 +70,9 @@ namespace Vawe.Cui
             overlay = new WorldOverlay(api, this);
             Wand = new WandLook(api, this);
             api.Event.RegisterRenderer(overlay, EnumRenderStage.Opaque, "vawecui");
+            Ghosts = new GhostRenderer(api, this);
+            api.Event.RegisterRenderer(Ghosts, EnumRenderStage.Opaque, "vawecui-ghost");
+            ghostDialog = new GhostDialog(api, this);
 
             RegisterHotkeys();
             api.Event.ChatMessage += OnChat;
@@ -111,11 +123,44 @@ namespace Vawe.Cui
             StateChanged?.Invoke();
         }
 
+        /// <summary>Ghosts come whole from old servers, in parts (nearest you first) from VAWE 1.9+. JobId -1 = the build-by-hand ghost.</summary>
         void OnGhost(CuiGhost g)
         {
-            Ghost = g;
-            StateChanged?.Invoke();
+            var have = g.JobId == -1 ? PlanShell : Ghost;
+            bool more = have != null && g.Part > 0 && have.JobId == g.JobId && have.OriginX == g.OriginX && have.OriginY == g.OriginY && have.OriginZ == g.OriginZ;
+            var newRel = g.Positions; var newIds = g.BlockIds;
+            if (more)
+            {
+                have.Positions.AddRange(g.Positions);
+                have.BlockIds.AddRange(g.BlockIds);
+                have.Part = g.Part;
+                g = have;
+            }
+            if (g.JobId == -1)
+            {
+                PlanShell = g;
+                if (!more) PlanShellGen++;
+                // later parts add on, so a big ghost fills in around you without being rebuilt from scratch
+                if (more && Ghosts.Has("planshell")) Ghosts.Add("planshell", g.OriginX, g.OriginY, g.OriginZ, newRel, newIds);
+                else PlanChanged?.Invoke();
+            }
+            else
+            {
+                Ghost = g;
+                if (!more) GhostGen++;
+                if (more && Ghosts.Has("preview")) Ghosts.Add("preview", g.OriginX, g.OriginY, g.OriginZ, newRel, newIds);
+                else StateChanged?.Invoke();
+            }
         }
+
+        void OnPlan(CuiPlan p)
+        {
+            if (p == null || !p.Active) { Plan = null; PlanShell = null; }
+            else Plan = p;
+            PlanChanged?.Invoke();
+        }
+
+        public void OpenGhostDialog() { if (ghostDialog.IsOpened()) ghostDialog.TryClose(); else ghostDialog.TryOpen(); }
 
         public void SaveConfig() => Capi.StoreModConfig(Cfg, ConfigFile);
 
@@ -152,7 +197,7 @@ namespace Vawe.Cui
                 inp.RegisterHotKey(code, name, key, HotkeyType.GUIOrOtherControls, false, true, true); // Ctrl+Shift+key
                 inp.SetHotKeyHandler(code, _ => handler());
             }
-            Key("vawecui-panel", "VAWE: open the VAWE panel", GlKeys.V, () => { if (panel.IsOpened()) panel.TryClose(); else panel.TryOpen(); return true; });
+            Key("vawecui-panel", "VAWE: open the VAWE panel", GlKeys.V, () => { if (State?.GhostOnly == true) { OpenGhostDialog(); return true; } if (panel.IsOpened()) panel.TryClose(); else panel.TryOpen(); return true; });
             Key("vawecui-confirm", "VAWE: build the held preview (/vawe confirm)", GlKeys.Enter, () => { if (Active) Command("confirm"); return Active; });
             Key("vawecui-cancel", "VAWE: cancel the running job or held preview (/vawe cancel)", GlKeys.BackSpace, () => { if (Active) Command("cancel"); return Active; });
             Key("vawecui-pause", "VAWE: pause or resume (/vawe pause, /vawe resume)", GlKeys.P, () => { if (Active) Command(State.Paused ? "resume" : "pause"); return Active; });
@@ -160,7 +205,10 @@ namespace Vawe.Cui
             Key("vawecui-faster", "VAWE: faster (/vawe speed)", GlKeys.PageUp, () => ChangeSpeed(+1));
             Key("vawecui-slower", "VAWE: slower (/vawe speed)", GlKeys.PageDown, () => ChangeSpeed(-1));
             Key("vawecui-settings", "VAWE: open VAWE CUI settings", GlKeys.O, () => { if (settings.IsOpened()) settings.TryClose(); else settings.TryOpen(); return true; });
-            Key("vawecui-wizard", "VAWE: open the wizard and manual", GlKeys.M, () => { if (Cfg.ClassicMode) return false; if (wizard.IsOpened()) wizard.TryClose(); else wizard.TryOpen(); return true; });
+            Key("vawecui-wizard", "VAWE: open the wizard and manual", GlKeys.M, () => { if (Cfg.ClassicMode || State?.GhostOnly == true) return false; if (wizard.IsOpened()) wizard.TryClose(); else wizard.TryOpen(); return true; });
+            Key("vawecui-ghost", "VAWE: open the ghost panel (build by hand)", GlKeys.G, () => { OpenGhostDialog(); return true; });
+            Key("vawecui-ghostup", "VAWE: ghost, next layer up", GlKeys.Up, () => { if (Plan == null) return false; Command("ghost next"); return true; });
+            Key("vawecui-ghostdown", "VAWE: ghost, next layer down", GlKeys.Down, () => { if (Plan == null) return false; Command("ghost prev"); return true; });
         }
 
         bool ChangeSpeed(int dir)
@@ -188,6 +236,7 @@ namespace Vawe.Cui
         public override void Dispose()
         {
             overlay?.Dispose();
+            Ghosts?.Dispose();
             Wand?.Dispose();
             hud?.Dispose();
             base.Dispose();

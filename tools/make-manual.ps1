@@ -1,5 +1,5 @@
 # Builds vawecui/manual.json from README.md, so the in-game manual (VAWE CUI) and the README never disagree.
-# Run by the VaweCui build (BeforeBuild). Command rows come from the "### Building/Looking/Control" tables,
+# Run by the VaweCui build (BeforeBuild). Command rows come from the "### Building/Looking/Control/Build by hand" tables,
 # guide pages from the other "###" parts of "## Commands", setting notes from the "## Settings" table.
 param([string]$Readme = "$PSScriptRoot\..\README.md", [string]$Out = "$PSScriptRoot\..\vawecui\manual.json")
 
@@ -13,7 +13,7 @@ $h2 = ''; $h3 = ''; $guideText = $null
 $samples = @{
   'file' = 'mytower'; 'listfile' = 'castle_town_pieces.txt'; 'script' = 'myscript.txt'; 'blocks' = 'rock-granite';
   'radius' = '10'; 'height' = '12'; 'size' = '10'; 'thickness' = '1'; 'mask' = 'air'; 'x' = '~0'; 'y' = '~0'; 'z' = '~0';
-  'id' = '12'; 'ms' = '20'; 'x1' = '~0'; 'y1' = '~0'; 'z1' = '~0'; 'x2' = '~10'; 'y2' = '~10'; 'z2' = '~10'; 'job' = '#12'
+  'id' = '12'; 'ms' = '20'; 'x1' = '~0'; 'y1' = '~0'; 'z1' = '~0'; 'x2' = '~10'; 'y2' = '~10'; 'z2' = '~10'; 'job' = '#12'; 'n' = '3'
 }
 
 function Clean([string]$s) { return ($s -replace '\\\|', '|' -replace '`', '').Trim() }
@@ -34,9 +34,9 @@ function FlushGuide() {
 
 foreach ($l in $lines) {
   if ($l -match '^## (.+)') { FlushGuide; $h2 = $Matches[1].Trim(); $h3 = ''; continue }
-  if ($l -match '^### (.+)') { FlushGuide; $h3 = $Matches[1].Trim(); if ($h2 -eq 'Commands' -and $h3 -notin @('Building', 'Looking', 'Control')) { $guideText = '' }; continue }
+  if ($l -match '^### (.+)') { FlushGuide; $h3 = $Matches[1].Trim(); if ($h2 -eq 'Commands' -and $h3 -notin @('Building', 'Looking', 'Control', 'Build by hand')) { $guideText = '' }; continue }
 
-  if ($h2 -eq 'Commands' -and $h3 -in @('Building', 'Looking', 'Control') -and $l -match '^\| `/vawe') {
+  if ($h2 -eq 'Commands' -and $h3 -in @('Building', 'Looking', 'Control', 'Build by hand') -and $l -match '^\| `/vawe') {
     $cells = ($l.Trim().Trim('|') -split '(?<!\\)\|')
     if ($cells.Count -lt 2) { continue }
     $cmdCell = $cells[0]; $desc = Clean (($cells[1..($cells.Count - 1)]) -join '|')

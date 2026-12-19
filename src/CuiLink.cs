@@ -17,7 +17,7 @@ namespace Vawe
     public partial class VaweSystem
     {
         IServerNetworkChannel cuiChannel;
-        class CuiClient { public bool DrawsBoxes; public byte[] LastSent; public double LastSentMs; public int GhostSentFor; }
+        class CuiClient { public bool DrawsBoxes; public byte[] LastSent; public double LastSentMs; public int GhostSentFor; public int Version; public bool GhostOnly; }
         readonly Dictionary<string, CuiClient> cuiClients = new Dictionary<string, CuiClient>();
         double lastCuiMs;
         // smoothed blocks per second of the running job
@@ -36,6 +36,8 @@ namespace Vawe
                 .RegisterMessageType<CuiRequest>()
                 .RegisterMessageType<CuiBuild>()
                 .RegisterMessageType<CuiInfo>()
+                .RegisterMessageType<CuiPlan>()
+                .RegisterMessageType<CuiMaterial>()
                 .SetMessageHandler<CuiHello>(OnCuiHello)
                 .SetMessageHandler<CuiRequest>(OnCuiRequest);
             sapi.Event.PlayerDisconnect += pl => cuiClients.Remove(pl.PlayerUID);
@@ -44,8 +46,11 @@ namespace Vawe
 
         void OnCuiHello(IServerPlayer pl, CuiHello hello)
         {
-            if (!pl.HasPrivilege(cfg.RequiredPrivilege)) return; // nothing to show players who cannot use VAWE
-            cuiClients[pl.PlayerUID] = new CuiClient { DrawsBoxes = hello.DrawsBoxes };
+            bool builder = pl.HasPrivilege(cfg.RequiredPrivilege);
+            // nothing to show players who cannot use VAWE; ghost users (VAWE CUI 1.3+) get their ghost only
+            if (!builder && !(hello.Version >= 2 && pl.HasPrivilege(cfg.GhostPrivilege))) return;
+            cuiClients[pl.PlayerUID] = new CuiClient { DrawsBoxes = hello.DrawsBoxes, Version = hello.Version, GhostOnly = !builder };
+            if (ghostPlans.TryGetValue(pl.PlayerUID, out var gp)) { gp.SentSeq = -1; gp.ShellSentSeq = -1; } // a fresh client gets the whole ghost again
             if (cfg.DebugLog) sapi.Logger.Notification($"[vawe] VAWE CUI {hello.Version} connected for {pl.PlayerName}");
             SendCui(pl, force: true);
         }
@@ -84,16 +89,22 @@ namespace Vawe
             if (cuiChannel == null || !cuiClients.TryGetValue(pl.PlayerUID, out var cl)) return;
             double now = sapi.World.ElapsedMilliseconds;
             CuiState st;
-            try { st = BuildCuiState(pl); }
+            try { st = cl.GhostOnly ? new CuiState { ServerVersion = Mod?.Info?.Version, Features = CuiProtocol.FeatureGhostPlan, GhostOnly = true, SpeedMs = cfg.MillisecondsPerTick, MaxSpeedMs = 1 } : BuildCuiState(pl); }
             catch (Exception e) { if (cfg.DebugLog) sapi.Logger.Warning("[vawe] CUI state failed: " + e.Message); return; }
 
-            // The ghost of a held paste goes once per job, before the state that names it
-            var held = queue.Count > 0 && queue.Peek().Held && queue.Peek().OwnerUid == pl.PlayerUID ? queue.Peek() : null;
+            // The ghost of a held paste goes once per job, before the state that names it: whole, in parts, to CUI 1.3+
+            var held = !cl.GhostOnly && queue.Count > 0 && queue.Peek().Held && queue.Peek().OwnerUid == pl.PlayerUID ? queue.Peek() : null;
             if (held != null && held.Kind == JobKind.Paste && held.Schem != null && cl.GhostSentFor != held.Id)
             {
-                try { cuiChannel.SendPacket(BuildGhost(held), pl); } catch (Exception e) { sapi.Logger.Warning("[vawe] CUI ghost failed: " + e.Message); }
+                try
+                {
+                    if (cl.Version >= 2) { var g = BuildGhost(held, int.MaxValue); SendShell(pl, held.Id, g.OriginX, g.OriginY, g.OriginZ, g.Positions.Zip(g.BlockIds, (a, b) => (a, b)).ToList(), pl.Entity?.Pos); }
+                    else cuiChannel.SendPacket(BuildGhost(held, cfg.CuiGhostMaxBlocks), pl);
+                }
+                catch (Exception e) { sapi.Logger.Warning("[vawe] CUI ghost failed: " + e.Message); }
                 cl.GhostSentFor = held.Id;
             }
+            if (cl.Version >= 2) PumpShells(pl);
             st.GhostJobId = held != null && cl.GhostSentFor == held.Id ? held.Id : 0;
 
             byte[] bytes;
@@ -154,7 +165,7 @@ namespace Vawe
                 Paused = paused,
                 ServerVersion = Mod?.Info?.Version,
                 Lighting = LightingStage(),
-                Features = CuiProtocol.FeatureRequests | CuiProtocol.FeatureBatchPreview,
+                Features = CuiProtocol.FeatureRequests | CuiProtocol.FeatureBatchPreview | CuiProtocol.FeatureGhostPlan,
             };
             foreach (var j in queue.Take(Math.Max(1, cfg.CuiQueueShown))) st.Queue.Add(ToCuiJob(j, uid, false));
 
@@ -179,8 +190,8 @@ namespace Vawe
             return st;
         }
 
-        /// <summary>The outer surface of a held paste (blocks with an empty neighbour), at most CuiGhostMaxBlocks of them.</summary>
-        CuiGhost BuildGhost(Job job)
+        /// <summary>The outer surface of a held paste (blocks with an empty neighbour), at most cap of them (old CUI clients: CuiGhostMaxBlocks).</summary>
+        CuiGhost BuildGhost(Job job, int cap)
         {
             var schem = job.Schem;
             uint mask = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
@@ -202,7 +213,7 @@ namespace Vawe
                 if (open) surface.Add((kv.Key, kv.Value));
             }
             var g = new CuiGhost { JobId = job.Id, OriginX = job.Origin.X, OriginY = job.Origin.Y, OriginZ = job.Origin.Z, SurfaceTotal = surface.Count };
-            int cap = Math.Max(0, cfg.CuiGhostMaxBlocks);
+            cap = Math.Max(0, cap);
             // Over the cap: thin out evenly, so the whole outline still shows
             IEnumerable<(uint idx, int id)> pick = surface;
             if (surface.Count > cap)
