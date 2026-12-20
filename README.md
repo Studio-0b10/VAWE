@@ -142,6 +142,8 @@ Coordinates:
 - a plain number is the on-screen coordinate (like `/tp`)
 - `=n` is absolute (small `=x`/`=z` values are read as on-screen)
 - `==n` is always raw absolute
+- in another world (a Manifold or DonJon's Realms realm) use the same on-screen numbers you see there; y is that world's own height (0 at its floor). VAWE works out the realm itself from where you stand.
+- a plain x or z bigger than the world reaches (more than half the map width from spawn, e.g. `511100` on a 1,024,000 map) is refused: it is almost always an absolute coordinate typed without `=`.
 
 
 ### Build by hand

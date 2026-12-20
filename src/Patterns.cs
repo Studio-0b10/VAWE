@@ -196,6 +196,14 @@ namespace Vawe
                 else { baseV = i == 0 ? spawnOffset.X : i == 1 ? (caller != null ? Dims.Base((int)caller.Y) : 0) : spawnOffset.Z; num = s; }
                 double d = 0;
                 if (num.Length > 0 && !double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) { error = $"'{s}' is not a coordinate."; return false; }
+                // A plain x or z further out than the world reaches is an absolute coordinate typed without '=' (in a realm
+                // it would otherwise land half a map away, out of sight).
+                if (i != 1 && s[0] != '~' && s[0] != '=' && MapSizeX > 0 && Math.Abs(d) > (i == 0 ? MapSizeX : MapSizeZ) / 2)
+                {
+                    error = $"{(i == 0 ? "x" : "z")} {s} is a plain number, which means the coordinate shown on screen, but that is further than the world reaches. " +
+                            $"For the game's own (absolute) coordinate put = in front: ={s}. In a realm, use the numbers you see on screen there.";
+                    return false;
+                }
                 v[i] = (int)Math.Floor(baseV + d);
             }
             pos = new BlockPos(v[0], v[1], v[2], 0); // y stays internal (other worlds sit above 32768)

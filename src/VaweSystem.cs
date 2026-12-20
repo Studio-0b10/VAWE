@@ -376,7 +376,7 @@ namespace Vawe
             "/vawe ghost <file> [x y z] [rotation] - lay a build out as a ghost to build by hand (nothing placed); progress, layer <n>|all|auto, next, prev, off\n" +
             "/vawe materials <file>|ghost - the blocks a build needs, or what your ghost still needs and what you have\n" +
             "/vawe status, pause, resume, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
-            "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen.\n" + LimitsText() + "\nType /vawe help <command> for details and an example, e.g. /vawe help pasteat";
+            "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen (in a realm too: the numbers you see there).\n" + LimitsText() + "\nType /vawe help <command> for details and an example, e.g. /vawe help pasteat";
 
         // /vawe help <command>: syntax, what it does and an example, from the same manual the VAWE CUI add-on shows
         List<(string syntax, string text, string example)> manual;
@@ -2419,7 +2419,7 @@ namespace Vawe
             if (!cancelled && job.Kind == JobKind.Count && job.Distr != null) Tell(job, DistrText(job));
             else if (!cancelled && job.Kind == JobKind.Count) Tell(job, $"Count #{job.Id}: {job.Counted:N0} blocks match '{job.Mask.Text}' ({job.CountedFluid:N0} liquid blocks) out of {job.Total:N0}.");
             else if (!cancelled) Tell(job, $"Finished job #{job.Id} {job.Label}: {job.Done:N0} blocks in {Duration(secs)}." + (job.LiquidsSkipped > 0 ? $" {job.LiquidsSkipped:N0} liquid blocks from the file were left out." : "") + (job.Undo != null ? " /vawe undo to take it back." : "")
-                + (job.Kind != JobKind.Count && job.Kind != JobKind.Relight && !LightAsPlaced(job) ? " It went in unlit for speed: the lighting follows in the background once all building is done (dark patches until then)." : ""));
+                + (job.Kind != JobKind.Count && job.Kind != JobKind.Relight && !LightAsPlaced(job) ? (job.Kind == JobKind.Undo ? " The lighting there is redone in the background in a moment." : " It went in unlit for speed: the lighting follows in the background once all building is done (dark patches until then).") : ""));
             // Liquids and then lighting wait until nothing new has been queued for a little while (see OnTick)
             if (queue.Count == 0 && heldCount > 0) liquidsDueMs = sapi.World.ElapsedMilliseconds + 5000;
             if (queue.Count == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste) relightDueMs = sapi.World.ElapsedMilliseconds + 10000;
