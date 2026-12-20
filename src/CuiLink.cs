@@ -41,7 +41,31 @@ namespace Vawe
                 .SetMessageHandler<CuiHello>(OnCuiHello)
                 .SetMessageHandler<CuiRequest>(OnCuiRequest);
             sapi.Event.PlayerDisconnect += pl => cuiClients.Remove(pl.PlayerUID);
+            if (cfg.CuiHint) sapi.Event.PlayerNowPlaying += pl => sapi.Event.RegisterCallback(_ => CuiHint(pl), 30000);
             sapi.Event.RegisterGameTickListener(_ => CuiTick(), Math.Max(100, cfg.CuiUpdateMs));
+        }
+
+        /// <summary>
+        /// The menus are in the same zip as the server part, and the game only loads a player's copy when its version is
+        /// exactly the server's (it leaves any other version out without a word). So a builder whose game has not said
+        /// Hello is told once per VAWE version what to install. Players who cannot use VAWE never see it.
+        /// </summary>
+        void CuiHint(IServerPlayer pl)
+        {
+            try
+            {
+                if (pl == null || pl.ConnectionState != EnumClientState.Playing || cuiClients.ContainsKey(pl.PlayerUID)) return;
+                if (!pl.HasPrivilege(cfg.RequiredPrivilege)) return;
+                string version = Mod?.Info?.Version ?? "";
+                string key = "vawe-cuihint-" + pl.PlayerUID;
+                var seen = sapi.WorldManager.SaveGame.GetData(key);
+                if (seen != null && System.Text.Encoding.UTF8.GetString(seen) == version) return;
+                sapi.WorldManager.SaveGame.StoreData(key, System.Text.Encoding.UTF8.GetBytes(version));
+                pl.SendMessage(Vintagestory.API.Config.GlobalConstants.GeneralChatGroup,
+                    $"VAWE {version}: want the on-screen menus, manual and wizard? Put vawe_{version}.zip in your own Mods folder. It must be exactly version {version}, the same as this server. All /vawe commands work without it. (Shown once.)",
+                    EnumChatType.Notification);
+            }
+            catch (Exception e) { sapi.Logger.Warning("[vawe] menu hint failed: " + e.Message); }
         }
 
         void OnCuiHello(IServerPlayer pl, CuiHello hello)

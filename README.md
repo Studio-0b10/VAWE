@@ -251,6 +251,7 @@ All in the game's data folder.
 | `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install): the WorldEdit magic wand gets a new look and `/therealwand` hands one out. Set false to keep the game's own wand. |
 | `WandStyle` | "axe" | The wand's look: `axe` (the wooden builder's axe), `staff` (a gnarled wizard staff with a glowing blue gem and sparks) or `vanilla`. Made from game files, so players need nothing installed; with VAWE CUI a player gets a sharper staff and can pick their own look. Takes a restart. |
 | `CuiEnabled` | true | Talk to the optional VAWE CUI add-on. Only players whose client has it get anything |
+| `CuiHint` | true | Tell a builder once per VAWE version how to get the on-screen menus when their game does not have this exact version installed |
 | `CuiUpdateMs` | 500 | How often VAWE CUI players get an update (only when something changed) |
 | `CuiQueueShown` | 12 | Queued jobs listed in the VAWE CUI panel |
 | `CuiGhostMaxBlocks` | 30000 | Old VAWE CUI (before 1.3) only: most surface blocks sent for the ghost of a held paste. CUI 1.3+ gets the whole surface |

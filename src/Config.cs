@@ -153,6 +153,9 @@ namespace Vawe
         /// <summary>Talk to the optional VAWE CUI client add-on (HUD, panels, outlines). Only players whose client has it get anything.</summary>
         public bool CuiEnabled = true;
 
+        /// <summary>Tell a builder once (per VAWE version) how to get the on-screen menus when their game does not have this exact VAWE version installed.</summary>
+        public bool CuiHint = true;
+
         /// <summary>How often VAWE CUI players get an update, in milliseconds (only sent when something changed).</summary>
         public int CuiUpdateMs = 500;
 
