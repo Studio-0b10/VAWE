@@ -270,7 +270,7 @@ namespace Vawe.Cui
                 foreach (var j in st.Queue) if (j.Box != null && sys.ShownJobs.Contains(j.Id)) BoxLines(j.Box, Col(230, 230, 230, 200));
                 if (cfg.ShapeOutlines && st.HeldShape != null && shapeWire.Count > 0)
                 {
-                    var o = new BlockPos(st.HeldShape.CX, st.HeldShape.CY, st.HeldShape.CZ);
+                    var o = new BlockPos(st.HeldShape.CX, st.HeldShape.CY, st.HeldShape.CZ, 0); // y kept internal: the camera counts in internal y too
                     int col = Col(80, 255, 120, 255);
                     foreach (var (a, b) in shapeWire) Line(o, a.X - o.X, a.Y - o.Y, a.Z - o.Z, b.X - o.X, b.Y - o.Y, b.Z - o.Z, col);
                 }
@@ -280,7 +280,7 @@ namespace Vawe.Cui
 
         void Line(BlockPos origin, double x1, double y1, double z1, double x2, double y2, double z2, int color)
         {
-            if (origin.dimension != sys.MyDim) return; // another world's box: not drawn here
+            if (!sys.InMyWorld(origin.Y)) return; // another world's box: not drawn here (origin.Y is internal y)
             if (linesLeft-- <= 0) return;
             capi.Render.RenderLine(origin, (float)x1, (float)y1, (float)z1, (float)x2, (float)y2, (float)z2, color);
         }
@@ -288,7 +288,7 @@ namespace Vawe.Cui
         /// <summary>The 12 edges of a box (min and max inclusive, so the far faces are at max + 1).</summary>
         void BoxLines(CuiBox b, int col)
         {
-            var o = new BlockPos(b.X1, b.Y1, b.Z1);
+            var o = new BlockPos(b.X1, b.Y1, b.Z1, 0); // y kept internal: the game's line drawing takes origin.Y against the camera's internal y
             double w = b.Width, h = b.Height, l = b.Length;
             const double e = 0.01; // just outside the blocks, so the lines are not hidden in them
             double x0 = -e, y0 = -e, z0 = -e, x1 = w + e, y1 = h + e, z1 = l + e;
@@ -303,7 +303,7 @@ namespace Vawe.Cui
         {
             long w = b.Width, h = b.Height, l = b.Length;
             while (spacing < 4096 && 4 * ((w + h + l) / spacing + 3) > Math.Max(50, linesLeft / 2)) spacing *= 2;
-            var o = new BlockPos(b.X1, b.Y1, b.Z1);
+            var o = new BlockPos(b.X1, b.Y1, b.Z1, 0); // y kept internal: the game's line drawing takes origin.Y against the camera's internal y
             const double e = 0.02;
             double X = w + e, Y = h + e, Z = l + e;
             IEnumerable<long> Cuts(int from, long size)
