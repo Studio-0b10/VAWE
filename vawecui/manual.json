@@ -165,6 +165,12 @@
                      },
                      {
                          "group":  "Control",
+                         "syntax":  "/vawe next \u003cid\u003e",
+                         "text":  "Move a queued job to the front: it runs as soon as the job (or batch piece) running now is done. Handy for a small job stuck behind a big batch. /vawe status lists the ids.",
+                         "example":  "/vawe next 133"
+                     },
+                     {
+                         "group":  "Control",
                          "syntax":  "/vawe speed gentle|slow|normal|fast|turbo|\u003cms\u003e",
                          "text":  "How much of each tick VAWE may use (2, 3, 8, 20 or 60 ms). gentle is for busy servers: every block is lit as it goes in and at most 20,000 blocks change per second. The other presets put big jobs (20,000+ blocks) in unlit so you see them beam in, and light them in the background after.",
                          "example":  "/vawe speed slow"
