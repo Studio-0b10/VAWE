@@ -2529,7 +2529,7 @@ namespace Vawe
                     ? ", about " + Duration((now - j.EtaFromMs) / 1000 * (j.Total - j.Done) / (j.Done - j.EtaFromDone)) + " left"
                     : ", estimating the time left";
             string wait = j == current && noFreezeNote != null ? $" - {noFreezeNote}"
-                : j.WaitingSinceMs > 0 && now - j.WaitingSinceMs > 2000 ? " - waiting for the ground there to be loaded or made" : "";
+                : j.WaitingSinceMs > 0 && now - j.WaitingSinceMs > 2000 ? (j.Cells != null && j.Next < j.Cells.Count && Dims.Of(j.Cells[j.Next].MinY) != 0 ? " - waiting for the ground there to be loaded or made" : " - waiting for chunks to load") : "";
             return $"Job #{j.Id} {j.Label}: {Percent(j)}% ({j.Done:N0} of {j.Total:N0} blocks, piece {j.Next:N0} of {j.Cells?.Count ?? 0:N0}{eta}){wait}";
         }
 
