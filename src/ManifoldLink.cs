@@ -39,9 +39,12 @@ namespace Vawe
                 var get = ext?.GetMethods(BindingFlags.Public | BindingFlags.Static).FirstOrDefault(m => m.Name == "GetManifoldServer" && m.GetParameters().Length == 1);
                 if (get == null) { Problem = "Manifold's API was not found"; return false; }
                 server = get.Invoke(null, new object[] { sapi });
-                registry = server?.GetType().GetProperty("Registry")?.GetValue(server);
-                generate = server?.GetType().GetMethod("GenerateRegion", new[] { typeof(AssetLocation), typeof(BlockPos) });
-                byId = registry?.GetType().GetMethod("GetByInternalId", new[] { typeof(int) });
+                // Manifold implements some of these explicitly (GetByInternalId), so look them up on its public interfaces
+                var iServer = asm.GetType("Manifold.Api.Server.IManifoldServer");
+                var iRegistry = asm.GetType("Manifold.Api.Server.IDimensionRegistry");
+                registry = server == null ? null : iServer?.GetProperty("Registry")?.GetValue(server);
+                generate = iServer?.GetMethod("GenerateRegion", new[] { typeof(AssetLocation), typeof(BlockPos) });
+                byId = iRegistry?.GetMethod("GetByInternalId", new[] { typeof(int) });
                 if (server == null || generate == null || byId == null) { Problem = "Manifold's API has changed"; server = null; return false; }
                 sapi.Logger.Notification("[vawe] Manifold found: VAWE works in its worlds too.");
                 return true;

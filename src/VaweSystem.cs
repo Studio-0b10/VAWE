@@ -1120,7 +1120,7 @@ namespace Vawe
                 for (int cz = z1 / CS; cz <= z2 / CS; cz++)
                     for (int s = y1 / CellHeight; s <= y2 / CellHeight; s++)
                     {
-                        var c = NewCell(cx, cz, s, mapY);
+                        var c = NewCell(cx, cz, s, yLo + mapY); // ceiling of this box's own world
                         c.MinX = Math.Max(c.MinX, x1); c.MaxX = Math.Min(c.MaxX, x2 + 1);
                         c.MinY = Math.Max(c.MinY, y1); c.MaxY = Math.Min(c.MaxY, y2 + 1);
                         c.MinZ = Math.Max(c.MinZ, z1); c.MaxZ = Math.Min(c.MaxZ, z2 + 1);
@@ -1220,7 +1220,7 @@ namespace Vawe
                 for (int cz = z1 / CS; cz <= z2 / CS; cz++)
                     for (int s = y1 / CellHeight; s <= y2 / CellHeight; s++)
                     {
-                        var cell = NewCell(cx, cz, s, mapY);
+                        var cell = NewCell(cx, cz, s, sLo + mapY); // ceiling of this shape's own world
                         cell.MinX = Math.Max(cell.MinX, x1); cell.MaxX = Math.Min(cell.MaxX, x2 + 1);
                         cell.MinY = Math.Max(cell.MinY, y1); cell.MaxY = Math.Min(cell.MaxY, y2 + 1);
                         cell.MinZ = Math.Max(cell.MinZ, z1); cell.MaxZ = Math.Min(cell.MaxZ, z2 + 1);
@@ -2066,7 +2066,8 @@ namespace Vawe
             {
                 if (!map.TryGetValue(schem.BlockIds[i], out Block b) || b == null) continue;
                 uint idx = schem.Indices[i];
-                var pos = new BlockPos(origin.X + (int)(idx & mask), origin.Y + (int)((idx >> 20) & mask), origin.Z + (int)((idx >> 10) & mask));
+                var pos = new BlockPos(0, 0, 0);
+                pos.SetAndCorrectDimension(origin.X + (int)(idx & mask), origin.InternalY + (int)((idx >> 20) & mask), origin.Z + (int)((idx >> 10) & mask)); // InternalY: the origin may be in either form (undo pieces pass the game's form); the result is the game's form
                 if (skipAir && b.BlockId == 0) continue;
                 if (pmask != null && !pmask.Matches(sapi.World.BlockAccessor, pos)) continue;
                 if (b.ForFluidsLayer)
