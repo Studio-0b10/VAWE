@@ -30,8 +30,8 @@ namespace Vawe
         Job placingJob;   // the paste or fill whose late blocks are being held back right now
         bool[] fallsCache;
 
-        static int LocalKey(BlockPos p) => (p.X & 31) | ((p.Z & 31) << 5) | (p.Y << 10);
-        static long ColKey(BlockPos p) => ((long)(p.X >> 5) << 32) | (uint)(p.Z >> 5);
+        static int LocalKey(BlockPos p) => (p.X & 31) | ((p.Z & 31) << 5) | (Dims.Local(p.InternalY) << 10);
+        static long ColKey(BlockPos p) => Dims.ColKey(p.X >> 5, p.Z >> 5, Dims.Of(p.InternalY));
 
         /// <summary>Does this block fall when it has nothing under it (sand, gravel, ...)?</summary>
         bool Falls(int blockId)
@@ -119,12 +119,13 @@ namespace Vawe
             var liquid = new List<Cell>();
             foreach (var kv in heldBlocks)
             {
-                int cx = (int)(kv.Key >> 32), cz = (int)(uint)kv.Key;
+                var (cx, cz, dim) = Dims.FromColKey(kv.Key);
+                int lo = dim * Dims.Boundary;
                 int minY = int.MaxValue, maxY = 0;
                 bool anySolid = false, anyFluid = false;
                 foreach (var e in kv.Value)
                 {
-                    int y = e.Key >> 10;
+                    int y = lo + (e.Key >> 10);
                     minY = Math.Min(minY, y); maxY = Math.Max(maxY, y + 1);
                     if (e.Value.Solid >= 0) { anySolid = true; job.Total++; }
                     if (e.Value.Fluid >= 0) { anyFluid = true; job.Total++; }
@@ -150,7 +151,7 @@ namespace Vawe
             // synchronize=false: the game would otherwise poke every changed block on its next tick, which wakes the
             // liquid (it flows) and makes sand fall. The changed chunks are still marked dirty and sent to players.
             var ba = sapi.World.GetBlockAccessorBulkUpdate(false, cfg.Relight);
-            int baseX = cell.CX * CS, baseZ = cell.CZ * CS;
+            int baseX = cell.CX * CS, baseZ = cell.CZ * CS, baseY = Dims.Base(cell.MinY);
             int n = 0;
             // bottom up, so held sand lands on held sand below it
             foreach (var kv in d.OrderBy(kv => kv.Key >> 10).ToList())
@@ -158,7 +159,7 @@ namespace Vawe
                 var h = kv.Value;
                 int id = gravityPhase ? h.Solid : h.Fluid;
                 if (id < 0) continue;
-                var pos = new BlockPos(baseX + (kv.Key & 31), kv.Key >> 10, baseZ + ((kv.Key >> 5) & 31));
+                var pos = new BlockPos(baseX + (kv.Key & 31), baseY + (kv.Key >> 10), baseZ + ((kv.Key >> 5) & 31));
                 if (gravityPhase) ba.SetBlock(id, pos); else ba.SetBlock(id, pos, BlockLayersAccess.Fluid);
                 blocksWritten++;
                 n++;

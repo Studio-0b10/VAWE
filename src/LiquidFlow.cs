@@ -102,12 +102,13 @@ namespace Vawe
             var cells = new List<Cell>();
             foreach (var kv in flowBlocks)
             {
-                int cx = (int)(kv.Key >> 32), cz = (int)(uint)kv.Key;
+                var (cx, cz, dim) = Dims.FromColKey(kv.Key);
+                int lo = dim * Dims.Boundary;
                 int minY = int.MaxValue, maxY = 0, n = 0;
                 foreach (var e in kv.Value)
                 {
                     if (!manualToo && e.Value.Mode != FlowAfterLighting) continue;
-                    int y = e.Key >> 10; minY = Math.Min(minY, y); maxY = Math.Max(maxY, y + 1); n++;
+                    int y = lo + (e.Key >> 10); minY = Math.Min(minY, y); maxY = Math.Max(maxY, y + 1); n++;
                 }
                 if (n == 0) continue;
                 job.Total += n;
@@ -128,19 +129,19 @@ namespace Vawe
             // synchronize=true: the game pokes every changed block on its next tick, which wakes the liquid up so it
             // flows. relight=true: the game's own lighting thread lights the lava glow.
             var ba = sapi.World.GetBlockAccessorBulkUpdate(true, true);
-            int baseX = cell.CX * CS, baseZ = cell.CZ * CS, n = 0;
+            int baseX = cell.CX * CS, baseZ = cell.CZ * CS, baseY = Dims.Base(cell.MinY), n = 0;
             // per paste: where its liquids were let go, so its undo can clear what spreads (SpreadCleanup.cs)
             var touched = new Dictionary<int, (HashSet<long> cols, HashSet<string> kinds, int maxY)>();
             foreach (var kv in d.OrderBy(kv => kv.Key >> 10).ToList())
             {
                 if (!manualToo && kv.Value.Mode != FlowAfterLighting) continue;
-                var pos = new BlockPos(baseX + (kv.Key & 31), kv.Key >> 10, baseZ + ((kv.Key >> 5) & 31));
+                var pos = new BlockPos(baseX + (kv.Key & 31), baseY + (kv.Key >> 10), baseZ + ((kv.Key >> 5) & 31));
                 ba.SetBlock(kv.Value.Fluid, pos, BlockLayersAccess.Fluid);
                 if (!touched.TryGetValue(kv.Value.JobId, out var t)) t = (new HashSet<long>(), new HashSet<string>(), 0);
                 t.cols.Add(cell.ColumnKey);
                 var lb = sapi.World.GetBlock(kv.Value.Fluid);
                 if (lb?.LiquidCode != null) t.kinds.Add(lb.LiquidCode);
-                touched[kv.Value.JobId] = (t.cols, t.kinds, Math.Max(t.maxY, pos.Y));
+                touched[kv.Value.JobId] = (t.cols, t.kinds, Math.Max(t.maxY, pos.InternalY));
                 if (kv.Value.Mode == FlowAfterLighting) flowAuto--;
                 d.Remove(kv.Key); flowCount--; n++;
             }

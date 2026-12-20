@@ -186,19 +186,19 @@ namespace Vawe
                 else if (s.StartsWith("="))
                 {
                     num = s[1..];
-                    baseV = 0;
+                    baseV = i == 1 && caller != null ? Dims.Base((int)caller.Y) : 0;
                     // '=' is the game's absolute coordinate (around 512000 on a normal world). A small '=' x or z
                     // (or a negative one) can only be meant as the coordinate shown on screen, so treat it that way.
                     if (i != 1 && double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out double raw) && MapSizeX > 0
                         && Math.Abs(raw) < (i == 0 ? MapSizeX : MapSizeZ) / 4)
                         baseV = i == 0 ? spawnOffset.X : spawnOffset.Z;
                 }
-                else { baseV = i == 0 ? spawnOffset.X : i == 1 ? 0 : spawnOffset.Z; num = s; }
+                else { baseV = i == 0 ? spawnOffset.X : i == 1 ? (caller != null ? Dims.Base((int)caller.Y) : 0) : spawnOffset.Z; num = s; }
                 double d = 0;
                 if (num.Length > 0 && !double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) { error = $"'{s}' is not a coordinate."; return false; }
                 v[i] = (int)Math.Floor(baseV + d);
             }
-            pos = new BlockPos(v[0], v[1], v[2]);
+            pos = new BlockPos(v[0], v[1], v[2], 0); // y stays internal (other worlds sit above 32768)
             return true;
         }
     }

@@ -27,7 +27,7 @@ namespace Vawe
         // Lighting: the chunk columns this 3x3 tile covers (null for other jobs)
         public List<(int cx, int cz)> Members;
 
-        public long ColumnKey => ((long)CX << 32) | (uint)CZ;
+        public long ColumnKey => Dims.ColKey(CX, CZ, Dims.Of(MinY));
         public long Volume => (long)(MaxX - MinX) * (MaxY - MinY) * (MaxZ - MinZ);
     }
 

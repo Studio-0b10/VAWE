@@ -169,7 +169,7 @@ namespace Vawe
             {
                 var ws = GetWorldEditMarks(uid);
                 if (args.Caller.Pos == null && uid == "console") return TextCommandResult.Error("From the console, give x y z: " + GhostUsage());
-                at = ws.start != null ? ws.start.Copy() : args.Caller.Pos.AsBlockPos;
+                at = ws.start != null ? Dims.Flat(ws.start) : Dims.Flat(args.Caller.Pos.AsBlockPos);
             }
             int rot = 0;
             if (rest.Length > ri && (!int.TryParse(rest[ri], out rot) || rot % 90 != 0)) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
@@ -368,7 +368,7 @@ namespace Vawe
                     if (IsLiquid(b)) { liquids++; continue; }
                     uint idx = schem.Indices[i];
                     int x = (int)(idx & mask), y = (int)((idx >> 20) & mask), z = (int)((idx >> 10) & mask);
-                    if (spec.X + x >= mapX || spec.Y + y >= mapY || spec.Z + z >= mapZ || spec.Y + y < 0) { cut++; continue; }
+                    if (spec.X + x >= mapX || spec.Y + y >= Dims.Base(spec.Y) + mapY || spec.Z + z >= mapZ || spec.Y + y < Dims.Base(spec.Y)) { cut++; continue; }
                     list.Add(((uint)x | ((uint)z << 10) | ((uint)y << 20), b.BlockId));
                 }
                 if (list.Count > cfg.GhostMaxBlocks) { plan.Error = $"{list.Count:N0} blocks is more than a ghost may hold (GhostMaxBlocks {cfg.GhostMaxBlocks:N0})"; return; }
@@ -503,7 +503,7 @@ namespace Vawe
             if (ba.GetChunk(x / CS, y / CS, z / CS) == null) st = GUnknown;
             else
             {
-                tmpPos.Set(x, y, z);
+                tmpPos.SetAndCorrectDimension(x, y, z);
                 int have = ba.GetBlockId(tmpPos);
                 int want = p.Ids[i];
                 if (have == want) st = GDone;

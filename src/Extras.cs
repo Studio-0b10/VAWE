@@ -41,7 +41,7 @@ namespace Vawe
                         foreach (var be in chunk.BlockEntities.Values)
                         {
                             var p = be?.Pos;
-                            if (p == null || p.X < minX || p.X >= maxX || p.Y < minY || p.Y >= maxY || p.Z < minZ || p.Z >= maxZ) continue;
+                            if (p == null || p.X < minX || p.X >= maxX || p.InternalY < minY || p.InternalY >= maxY || p.Z < minZ || p.Z >= maxZ) continue;
                             var beams = be.GetBehavior<BEBehaviorSupportBeam>()?.Beams;
                             if (beams != null && beams.Length > 0) list.Add((p.Copy(), beams));
                         }

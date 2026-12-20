@@ -24,6 +24,26 @@ namespace Vawe
         /// <summary>Slow down automatically when the server falls behind, so players do not feel lag.</summary>
         public bool AdaptToServerLoad = true;
 
+        /// <summary>No-freeze mode: a safety margin on top of the speed. While players are online VAWE never uses more than
+        /// MaxMsPerTickWithPlayers of a tick, backs off sooner when ticks come late, stops for a moment after a hitch, and
+        /// waits while the game's own lighting is far behind. With nobody online the /vawe speed setting applies as is.</summary>
+        public bool NoFreeze = true;
+
+        /// <summary>No-freeze mode: most milliseconds of each tick VAWE may use while players are online, whatever /vawe speed says.</summary>
+        public int MaxMsPerTickWithPlayers = 20;
+
+        /// <summary>No-freeze mode: with players online, a gap between VAWE's ticks longer than this (ms) counts as lag and VAWE slows down.</summary>
+        public int LagTickMs = 80;
+
+        /// <summary>No-freeze mode: a gap between ticks longer than this (ms) is a hitch; VAWE then rests for PauseAfterHitchSeconds.</summary>
+        public int HitchMs = 400;
+
+        /// <summary>No-freeze mode: how long VAWE rests after a hitch.</summary>
+        public double PauseAfterHitchSeconds = 2;
+
+        /// <summary>No-freeze mode: building waits while the game has more than this many light updates still to do (its lighting runs behind). 0 = never wait.</summary>
+        public int MaxGameLightQueue = 50000;
+
         /// <summary>"printer" = thin layers from the bottom up across the whole build (default). "columns" = one chunk column at a time, bottom to top.</summary>
         public string BuildOrder = "printer";
 
@@ -105,6 +125,8 @@ namespace Vawe
 
         /// <summary>With background lighting: rest this long between tiles, so the game catches up on its own light updates and players' changes.</summary>
         public double SecondsBetweenBackgroundLighting = 0.25;
+        /// <summary>No-freeze mode: with players online, rest this long between background lighting tiles instead (slower lighting, smoother play).</summary>
+        public double SecondsBetweenBackgroundLightingWithPlayers = 1;
 
         /// <summary>Easter egg: the WorldEdit magic wand looks like a wooden builder's axe, and //therealwand hands one out (needs the worldedit privilege). Server-side only; players need nothing installed.</summary>
         public bool EnableTheRealWand = true;

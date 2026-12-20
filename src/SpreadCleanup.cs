@@ -53,19 +53,19 @@ namespace Vawe
                 sc.Boxes.Add((minX, minZ, maxX, maxZ));
                 foreach (var c in r.Cells)
                 {
-                    long key = ((long)c.CX << 32) | (uint)c.CZ;
+                    long key = Dims.ColKey(c.CX, c.CZ, Dims.Of(c.MinY));
                     if (!sc.Pasted.TryGetValue(key, out var l)) sc.Pasted[key] = l = new List<(int, int)>();
                     l.Add((c.MinY, c.MaxY));
                 }
                 foreach (long col in r.FlowColumns)
                 {
-                    int cx = (int)(col >> 32), cz = (int)(uint)col;
+                    var (cx, cz, cdim) = Dims.FromColKey(col);
                     for (int dx = -1; dx <= 1; dx++)
                         for (int dz = -1; dz <= 1; dz++)
                         {
                             int x = cx + dx, z = cz + dz;
                             if (x * CS >= maxX || x * CS + CS <= minX || z * CS >= maxZ || z * CS + CS <= minZ) continue;
-                            long k = ((long)x << 32) | (uint)z;
+                            long k = Dims.ColKey(x, z, cdim);
                             cols[k] = Math.Max(cols.TryGetValue(k, out int t) ? t : 0, r.FlowMaxY + 1);
                         }
                 }
@@ -74,9 +74,10 @@ namespace Vawe
             int mapY = sapi.WorldManager.MapSizeY;
             foreach (var kv in cols)
             {
-                int cx = (int)(kv.Key >> 32), cz = (int)(uint)kv.Key;
-                for (int y = 0; y < Math.Min(mapY, kv.Value); y += CS)
-                    cells.Add(new Cell { CX = cx, CZ = cz, Slice = 3, MinX = cx * CS, MaxX = cx * CS + CS, MinZ = cz * CS, MaxZ = cz * CS + CS, MinY = y, MaxY = Math.Min(mapY, Math.Min(kv.Value, y + CS)) });
+                var (cx, cz, dim) = Dims.FromColKey(kv.Key);
+                int lo = dim * Dims.Boundary, top = lo + mapY;
+                for (int y = lo; y < Math.Min(top, kv.Value); y += CS)
+                    cells.Add(new Cell { CX = cx, CZ = cz, Slice = 3, MinX = cx * CS, MaxX = cx * CS + CS, MinZ = cz * CS, MaxZ = cz * CS + CS, MinY = y, MaxY = Math.Min(top, Math.Min(kv.Value, y + CS)) });
             }
             if (cells.Count == 0) return;
             var job = new Job { Id = nextJobId++, Kind = JobKind.Liquids, Label = "clearing liquid that spread from the undone build", OwnerUid = relightOwner, Ready = true, Spread = sc, Flow = FlowManual };
@@ -102,7 +103,7 @@ namespace Vawe
                     for (int z = cell.MinZ; z < cell.MaxZ; z++)
                     {
                         if (!sc.Boxes.Any(b => x >= b.minX && x < b.maxX && z >= b.minZ && z < b.maxZ)) continue;
-                        pos.Set(x, y, z);
+                        pos.SetAndCorrectDimension(x, y, z);
                         var f = acc.GetBlock(pos, BlockLayersAccess.Fluid);
                         if (f == null || f.BlockId == 0 || f.LiquidCode == null || !sc.Kinds.Contains(f.LiquidCode)) continue;
                         if (inPasted && f.Variant != null && f.Variant.TryGetValue("flow", out string flow) && flow == "still") continue; // put back by the undo

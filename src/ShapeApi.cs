@@ -127,7 +127,7 @@ namespace Vawe
             }
             else
             {
-                c = args.Caller.Pos?.AsBlockPos;
+                c = Dims.Flat(args.Caller.Pos?.AsBlockPos);
                 if (c == null) return TextCommandResult.Error("From the console, add the centre: x y z.");
             }
 

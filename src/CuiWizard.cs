@@ -104,7 +104,7 @@ namespace Vawe
                 x1 = Math.Min(x1, pc.at.X); y1 = Math.Min(y1, pc.at.Y); z1 = Math.Min(z1, pc.at.Z);
                 x2 = Math.Max(x2, pc.at.X + sx - 1); y2 = Math.Max(y2, pc.at.Y + sy - 1); z2 = Math.Max(z2, pc.at.Z + sz - 1);
             }
-            head.BatchBox = new[] { x1, y1, z1, x2, Math.Min(y2, sapi.WorldManager.MapSizeY - 1), z2 };
+            head.BatchBox = new[] { x1, y1, z1, x2, Math.Min(y2, Dims.Base(y1) + sapi.WorldManager.MapSizeY - 1), z2 };
             head.BatchPieces = pieces.Count;
         }
 

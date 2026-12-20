@@ -262,7 +262,7 @@ namespace Vawe.Cui
         {
             int sx = 0, sz = 0;
             try { var sp = Capi.World.DefaultSpawnPosition; if (sp != null) { sx = (int)sp.X; sz = (int)sp.Z; } } catch { }
-            return $"{x - sx} {y} {z - sz}";
+            return $"{x - sx} {y % 32768} {z - sz}"; // y as seen, in whatever world (other worlds sit above 32768)
         }
 
         public string JobLine(CuiJob j)

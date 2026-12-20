@@ -494,7 +494,8 @@ namespace Vawe
             if (!isAdmin && cfg.MaxSpeedMs > 0 && ms > cfg.MaxSpeedMs) { ms = cfg.MaxSpeedMs; capped = true; }
             cfg.MillisecondsPerTick = ms;
             sapi.StoreModConfig(cfg, ConfigFile);
-            return TextCommandResult.Success($"VAWE speed set to {ms} ms per tick ({SpeedName(ms)})." + (capped ? " That is the top speed this server allows (MaxSpeedMs)." : ""));
+            string nf = cfg.NoFreeze && ms > cfg.MaxMsPerTickWithPlayers ? $" While players are online, no-freeze mode keeps it to {cfg.MaxMsPerTickWithPlayers} ms (MaxMsPerTickWithPlayers)." : "";
+            return TextCommandResult.Success($"VAWE speed set to {ms} ms per tick ({SpeedName(ms)})." + (capped ? " That is the top speed this server allows (MaxSpeedMs)." : "") + nf);
         }
 
         static string SpeedName(int ms) => ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
@@ -521,7 +522,7 @@ namespace Vawe
             }
             else
             {
-                basePos = args.Caller.Pos?.AsBlockPos;
+                basePos = Dims.Flat(args.Caller.Pos?.AsBlockPos);
                 if (basePos == null) return TextCommandResult.Error("From the console, add the base position: x y z.");
             }
 
@@ -611,7 +612,7 @@ namespace Vawe
             else
             {
                 var ws = GetWorldEditMarks(args.Caller.Player?.PlayerUID ?? "console");
-                basePos = ws.start?.Copy() ?? args.Caller.Pos?.AsBlockPos;
+                basePos = Dims.Flat(ws.start?.Copy()) ?? Dims.Flat(args.Caller.Pos?.AsBlockPos);
                 if (basePos == null) return TextCommandResult.Error("No position: set a WorldEdit start mark, stand somewhere, or add x y z.");
             }
 
@@ -651,8 +652,8 @@ namespace Vawe
             if (t.Length > 0 && (!int.TryParse(t[0], out rot) || rot % 90 != 0)) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270. Options: -nolava, -nowater, -noliquids.");
             BlockPos at = null;
             var ws = GetWorldEditMarks(args.Caller.Player?.PlayerUID ?? "console");
-            if (ws.start != null) at = ws.start.Copy();
-            else if (args.Caller.Pos != null) at = args.Caller.Pos.AsBlockPos;
+            if (ws.start != null) at = Dims.Flat(ws.start);
+            else if (args.Caller.Pos != null) at = Dims.Flat(args.Caller.Pos.AsBlockPos);
             if (at == null) return TextCommandResult.Error("No position: set a WorldEdit start mark, stand somewhere, or use /vawe pasteat.");
             return QueuePaste(args, file, at, ((rot % 360) + 360) % 360, ws.start != null ? "your WorldEdit start mark" : "your feet", liquids: liq, flow: flo);
         }
@@ -670,12 +671,19 @@ namespace Vawe
 
             // The area has to be loaded, or the file comes out empty (from the console, or far from every player).
             var missing = new List<(int, int)>();
-            int sy = Math.Min(start.Y, sapi.WorldManager.MapSizeY - 1) / CS;
+            if (Dims.Of(start.Y) != Dims.Of(end.Y - 1)) return TextCommandResult.Error("Both corners must be in the same world.");
+            int exDim = Dims.Of(start.Y);
+            int sy = Math.Min(start.Y, Dims.Base(start.Y) + sapi.WorldManager.MapSizeY - 1) / CS;
             for (int cx = start.X / CS; cx <= (end.X - 1) / CS; cx++)
                 for (int cz = start.Z / CS; cz <= (end.Z - 1) / CS; cz++)
                     if (sapi.World.BlockAccessor.GetChunk(cx, sy, cz) == null) missing.Add((cx, cz));
             if (missing.Count == 0) return TextCommandResult.Success(ExportNow(name, start, end));
             int left = missing.Count;
+            if (exDim != 0)
+            {
+                foreach (var (cx, cz) in missing) LoadColumn(cx, cz, exDim);
+                return TextCommandResult.Error($"VAWE: {missing.Count} chunk column(s) of that area are not loaded yet. Walk over to it (or wait a moment) and try again.");
+            }
             foreach (var (cx, cz) in missing)
                 sapi.WorldManager.LoadChunkColumnPriority(cx, cz, new ChunkLoadOptions
                 {
@@ -904,11 +912,12 @@ namespace Vawe
             uint mask = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
             var cells = new Dictionary<(int, int, int), Cell>();
             int ox = job.Origin.X, oy = job.Origin.Y, oz = job.Origin.Z;
+            int yLo = Dims.Base(oy), yHi = yLo + mapY; // its own world's floor and ceiling
             for (int i = 0; i < schem.Indices.Count; i++)
             {
                 uint idx = schem.Indices[i];
                 int x = ox + (int)(idx & mask), y = oy + (int)((idx >> 20) & mask), z = oz + (int)((idx >> 10) & mask);
-                if (x < 0 || z < 0 || y < 0 || x >= mapX || y >= mapY || z >= mapZ) { job.CutOff++; continue; }
+                if (x < 0 || z < 0 || y < yLo || x >= mapX || y >= yHi || z >= mapZ) { job.CutOff++; continue; }
                 if (!job.Map.TryGetValue(schem.BlockIds[i], out var b) || b == null) continue;
                 if (IsLiquid(b))
                 {
@@ -919,7 +928,7 @@ namespace Vawe
                 var key = (x / CS, z / CS, y / CellHeight);
                 if (!cells.TryGetValue(key, out var cell))
                 {
-                    cell = NewCell(key.Item1, key.Item2, key.Item3, mapY);
+                    cell = NewCell(key.Item1, key.Item2, key.Item3, yHi);
                     cell.Entries = new List<int>();
                     cells[key] = cell;
                 }
@@ -985,12 +994,13 @@ namespace Vawe
             return bestScore >= 3 ? best : null;
         }
 
-        Cell NewCell(int cx, int cz, int slice, int mapY) => new Cell
+        /// <summary>top = the internal y of the ceiling of the piece's world.</summary>
+        Cell NewCell(int cx, int cz, int slice, int top) => new Cell
         {
             CX = cx, CZ = cz, Slice = slice,
             MinX = cx * CS, MaxX = cx * CS + CS,
             MinZ = cz * CS, MaxZ = cz * CS + CS,
-            MinY = slice * CellHeight, MaxY = Math.Min(mapY, slice * CellHeight + CellHeight),
+            MinY = slice * CellHeight, MaxY = Math.Min(top, slice * CellHeight + CellHeight),
         };
 
         /// <summary>Column by column in a back-and-forth sweep, bottom to top inside each column.</summary>
@@ -1088,7 +1098,9 @@ namespace Vawe
             if (!GetArea(args, corners, out BlockPos c1, out BlockPos c2, out string aerr)) return TextCommandResult.Error(aerr);
             int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
             int x1 = GameMath.Clamp(Math.Min(c1.X, c2.X), 0, mapX - 1), x2 = GameMath.Clamp(Math.Max(c1.X, c2.X), 0, mapX - 1);
-            int y1 = GameMath.Clamp(Math.Min(c1.Y, c2.Y), 0, mapY - 1), y2 = GameMath.Clamp(Math.Max(c1.Y, c2.Y), 0, mapY - 1);
+            if (Dims.Of(c1.Y) != Dims.Of(c2.Y)) return TextCommandResult.Error("Both corners must be in the same world.");
+            int yLo = Dims.Base(c1.Y);
+            int y1 = GameMath.Clamp(Math.Min(c1.Y, c2.Y), yLo, yLo + mapY - 1), y2 = GameMath.Clamp(Math.Max(c1.Y, c2.Y), yLo, yLo + mapY - 1);
             int z1 = GameMath.Clamp(Math.Min(c1.Z, c2.Z), 0, mapZ - 1), z2 = GameMath.Clamp(Math.Max(c1.Z, c2.Z), 0, mapZ - 1);
 
             var job = new Job
@@ -1167,7 +1179,7 @@ namespace Vawe
             }
             else
             {
-                c = args.Caller.Pos?.AsBlockPos;
+                c = Dims.Flat(args.Caller.Pos?.AsBlockPos);
                 if (c == null) return TextCommandResult.Error("From the console, add the centre: x y z.");
             }
 
@@ -1185,7 +1197,8 @@ namespace Vawe
             shape.Bounds(out int bx1, out int by1, out int bz1, out int bx2, out int by2, out int bz2);
             int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
             int x1 = Math.Max(bx1, 0), x2 = Math.Min(bx2, mapX - 1);
-            int y1 = Math.Max(by1, 0), y2 = Math.Min(by2, mapY - 1);
+            int sLo = Dims.Base(c.Y);
+            int y1 = Math.Max(by1, sLo), y2 = Math.Min(by2, sLo + mapY - 1);
             int z1 = Math.Max(bz1, 0), z2 = Math.Min(bz2, mapZ - 1);
             if (x1 > x2 || y1 > y2 || z1 > z2) return TextCommandResult.Error("That shape is completely outside the world.");
             bool cut = y1 != by1 || y2 != by2 || x1 != bx1 || x2 != bx2 || z1 != bz1 || z2 != bz2;
@@ -1244,7 +1257,7 @@ namespace Vawe
         /// <summary>The chunk columns of a lighting piece (a tile's members, or the piece's own column).</summary>
         static IEnumerable<long> ColumnKeys(Cell c) => c.Members == null
             ? new[] { c.ColumnKey }
-            : c.Members.Select(m => ((long)m.cx << 32) | (uint)m.cz);
+            : c.Members.Select(m => Dims.ColKey(m.cx, m.cz, Dims.Of(c.MinY)));
 
         /// <summary>Chunk columns a lighting job still has to do, from piece 'from' on.</summary>
         static int LightColumns(Job j, int from = 0)
@@ -1289,7 +1302,8 @@ namespace Vawe
         void BroadcastLit(Cell c)
         {
             int mapY = sapi.WorldManager.MapSizeY;
-            int cy1 = Math.Max(0, c.MinY / CS - 1), cy2 = Math.Min(mapY / CS - 1, (c.MaxY - 1) / CS + 1);
+            int lo = Dims.Base(c.MinY) / CS;
+            int cy1 = Math.Max(lo, c.MinY / CS - 1), cy2 = Math.Min(lo + mapY / CS - 1, (c.MaxY - 1) / CS + 1);
             int x1 = c.Members == null ? c.CX : c.CX - 1, x2 = c.Members == null ? c.CX : c.CX + 1;
             int z1 = c.Members == null ? c.CZ : c.CZ - 1, z2 = c.Members == null ? c.CZ : c.CZ + 1;
             for (int cx = Math.Max(0, x1); cx <= x2; cx++)
@@ -1303,7 +1317,7 @@ namespace Vawe
             $" Note: lighting is still in progress ({LightingColumnsLeft():N0} chunk columns left). More VAWE commands now are not recommended: new building pauses the lighting until it is done, and the server is already working hard.";
 
         /// <summary>Clips the world ceiling: how many block layers of the paste are above world height.</summary>
-        int ClipsCeiling(Job job) => job.Schem == null || job.Origin == null ? 0 : Math.Max(0, job.Origin.Y + job.Schem.SizeY - sapi.WorldManager.MapSizeY);
+        int ClipsCeiling(Job job) => job.Schem == null || job.Origin == null ? 0 : Math.Max(0, Dims.Local(job.Origin.Y) + job.Schem.SizeY - sapi.WorldManager.MapSizeY);
 
         Job QueuePendingRelight(string label)
         {
@@ -1313,9 +1327,10 @@ namespace Vawe
             var cells = new List<Cell>();
             foreach (var kv in pendingRelight)
             {
-                int cx = (int)(kv.Key >> 32), cz = (int)(uint)kv.Key;
+                var (cx, cz, dim) = Dims.FromColKey(kv.Key);
+                int lo = dim * Dims.Boundary;
                 var c = new Cell { CX = cx, CZ = cz, Slice = 0, MinX = cx * CS, MaxX = cx * CS + CS,
-                    MinY = Math.Max(0, kv.Value.minY), MaxY = Math.Min(mapY, kv.Value.maxY), MinZ = cz * CS, MaxZ = cz * CS + CS };
+                    MinY = Math.Max(lo, kv.Value.minY), MaxY = Math.Min(lo + mapY, kv.Value.maxY), MinZ = cz * CS, MaxZ = cz * CS + CS };
                 job.Total += c.Volume;
                 cells.Add(c);
             }
@@ -1347,7 +1362,8 @@ namespace Vawe
         {
             int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
             int x1 = GameMath.Clamp(Math.Min(c1.X, c2.X), 0, mapX - 1), x2 = GameMath.Clamp(Math.Max(c1.X, c2.X), 0, mapX - 1);
-            int y1 = GameMath.Clamp(Math.Min(c1.Y, c2.Y), 0, mapY - 1), y2 = GameMath.Clamp(Math.Max(c1.Y, c2.Y), 0, mapY - 1);
+            int rLo = Dims.Base(c1.Y);
+            int y1 = GameMath.Clamp(Math.Min(c1.Y, c2.Y), rLo, rLo + mapY - 1), y2 = GameMath.Clamp(Math.Max(c1.Y, c2.Y), rLo, rLo + mapY - 1);
             int z1 = GameMath.Clamp(Math.Min(c1.Z, c2.Z), 0, mapZ - 1), z2 = GameMath.Clamp(Math.Max(c1.Z, c2.Z), 0, mapZ - 1);
             if (x1 > x2 || z1 > z2) return null;
             var job = new Job { Id = nextJobId++, Kind = JobKind.Relight, Label = label, OwnerUid = owner, Origin = new BlockPos(x1, y1, z1), Ready = true };
@@ -1357,7 +1373,7 @@ namespace Vawe
                 {
                     var c = new Cell { CX = cx, CZ = cz, Slice = 0,
                         MinX = Math.Max(cx * CS, x1), MaxX = Math.Min(cx * CS + CS, x2 + 1),
-                        MinY = y1, MaxY = Math.Min(mapY, y2 + 1),
+                        MinY = y1, MaxY = Math.Min(rLo + mapY, y2 + 1),
                         MinZ = Math.Max(cz * CS, z1), MaxZ = Math.Min(cz * CS + CS, z2 + 1) };
                     job.Total += c.Volume;
                     cells.Add(c);
@@ -1549,7 +1565,7 @@ namespace Vawe
                     min = t.GetMethod("GetMarkedMinPos")?.Invoke(ws, null) as BlockPos;
                     max = t.GetMethod("GetMarkedMaxPos")?.Invoke(ws, null) as BlockPos;
                 }
-                return (start, min, max);
+                return (Dims.Flat(start), Dims.Flat(min), Dims.Flat(max));
             }
             catch (Exception e)
             {
@@ -1561,6 +1577,18 @@ namespace Vawe
         // ------------------------------------------------------------------ work loop
 
         double loadFactor = 1;
+        // no-freeze mode
+        double hitchPauseUntilMs, lastLightQueueCheckMs;
+        bool lightQueueBehind;
+        int hitches;
+        string noFreezeNote;
+
+        /// <summary>Any player in the game (the console does not count).</summary>
+        bool PlayersOnline()
+        {
+            foreach (var p in sapi.World.AllOnlinePlayers) if (p is IServerPlayer sp && sp.ConnectionState == EnumClientState.Playing) return true;
+            return false;
+        }
 
         void OnTick(float dt)
         {
@@ -1581,12 +1609,21 @@ namespace Vawe
             }
             if (Coords.MapSizeX == 0) { Coords.MapSizeX = sapi.WorldManager.MapSizeX; Coords.MapSizeZ = sapi.WorldManager.MapSizeZ; }
             // Back off when the server is struggling (ticks arriving late), speed back up when it recovers
+            bool playersOn = PlayersOnline();
             if (cfg.AdaptToServerLoad)
             {
-                if (dt * 1000 > cfg.TickIntervalMs * 2.5) loadFactor = Math.Max(0.2, loadFactor * 0.7);
+                // no-freeze mode: with players online, a smaller delay already counts as lag, and the back-off is stronger
+                bool late = cfg.NoFreeze && playersOn ? dt * 1000 > Math.Max(cfg.TickIntervalMs + 10, cfg.LagTickMs) : dt * 1000 > cfg.TickIntervalMs * 2.5;
+                if (late) loadFactor = Math.Max(0.1, loadFactor * (cfg.NoFreeze && playersOn ? 0.5 : 0.7));
                 else loadFactor = Math.Min(1, loadFactor + 0.05);
             }
             else loadFactor = 1;
+            if (cfg.NoFreeze && dt * 1000 > cfg.HitchMs && sapi.World.ElapsedMilliseconds > 60000)
+            {
+                hitchPauseUntilMs = sapi.World.ElapsedMilliseconds + cfg.PauseAfterHitchSeconds * 1000;
+                hitches++;
+                if (cfg.DebugLog) sapi.Logger.Notification($"[vawe] no-freeze: a {dt * 1000:0} ms hitch, resting {cfg.PauseAfterHitchSeconds:0.#} s");
+            }
 
             // Building comes first: if new building is queued while the lighting pass runs, put the lighting back on the waiting list
             if (current != null && current.Kind == JobKind.Relight && current.Replay == null && queue.Any(j => j.Kind != JobKind.Relight))
@@ -1630,11 +1667,25 @@ namespace Vawe
 
             var job = current;
             double now = sapi.World.ElapsedMilliseconds;
+            // no-freeze mode: rest after a hitch, and let the game's own lighting catch up before writing more blocks
+            if (cfg.NoFreeze)
+            {
+                if (now < hitchPauseUntilMs) { noFreezeNote = "resting after a server hitch"; return; }
+                if (cfg.MaxGameLightQueue > 0 && job.Kind != JobKind.Relight && job.Kind != JobKind.Count && now - lastLightQueueCheckMs >= 500)
+                {
+                    lastLightQueueCheckMs = now;
+                    lightGuard ??= MakeLightGuard();
+                    lightQueueBehind = lightGuard.QueuedLightUpdates() > cfg.MaxGameLightQueue;
+                }
+                if (lightQueueBehind && job.Kind != JobKind.Relight && job.Kind != JobKind.Count) { noFreezeNote = "waiting for the game's lighting to catch up"; return; }
+                noFreezeNote = null;
+            }
             UpdateJobPiece(job, now);
             var sw = Stopwatch.StartNew();
             Prefetch(job);
 
             double budget = Math.Max(1, cfg.MillisecondsPerTick * loadFactor);
+            if (cfg.NoFreeze && playersOn) budget = Math.Min(budget, Math.Max(1, cfg.MaxMsPerTickWithPlayers * Math.Max(loadFactor, 0.25)));
             int pieces = 0;
             // Blocks-per-second cap: refill an allowance over time (only blocks really written count)
             if (cfg.MaxBlocksPerSecond > 0)
@@ -1645,7 +1696,7 @@ namespace Vawe
             while (sw.ElapsedMilliseconds < budget && pieces < Math.Max(1, cfg.MaxPiecesPerTick))
             {
                 // Relighting a column freezes the server for about a second, so space them out
-                if (job.Kind == JobKind.Relight && (pieces > 0 || now - lastRelightMs < 1000.0 * (UseLightWorker() ? Math.Max(0, cfg.SecondsBetweenBackgroundLighting) : Math.Max(0.5, cfg.SecondsBetweenRelights)))) break;
+                if (job.Kind == JobKind.Relight && (pieces > 0 || now - lastRelightMs < 1000.0 * (UseLightWorker() ? Math.Max(0, cfg.NoFreeze && playersOn ? Math.Max(cfg.SecondsBetweenBackgroundLighting, cfg.SecondsBetweenBackgroundLightingWithPlayers) : cfg.SecondsBetweenBackgroundLighting) : Math.Max(0.5, cfg.SecondsBetweenRelights)))) break;
                 if (cfg.MaxBlocksPerSecond > 0 && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && blockAllowance <= 0) break;
                 if (job.Next >= job.Cells.Count) { FinishJob(job, cancelled: false); return; }
                 var cell = job.Cells[job.Next];
@@ -1770,17 +1821,32 @@ namespace Vawe
                 if (c.ColumnKey == last || !seenKeys.Add(c.ColumnKey)) continue;
                 last = c.ColumnKey;
                 seen++;
-                if (!columnLoaded.ContainsKey(c.ColumnKey)) RequestColumn(c.CX, c.CZ, now);
+                if (!columnLoaded.ContainsKey(c.ColumnKey)) RequestColumn(c.CX, c.CZ, Dims.Of(c.MinY), now);
             }
         }
 
-        void RequestColumn(int cx, int cz, double now, double retryMs = 30000)
+        void RequestColumn(int cx, int cz, int dim, double now, double retryMs = 30000)
         {
-            long key = ((long)cx << 32) | (uint)cz;
-            if (columnRequested.TryGetValue(key, out double t) && now - t < retryMs) return;
+            long key = Dims.ColKey(cx, cz, dim);
+            if (columnRequested.TryGetValue(key, out double t) && now - t < (dim == 0 ? retryMs : Math.Min(retryMs, 5000))) return;
             columnRequested[key] = now;
-            sapi.WorldManager.LoadChunkColumnPriority(cx, cz, new ChunkLoadOptions { OnLoaded = () => columnLoaded[key] = true });
+            if (dim == 0) sapi.WorldManager.LoadChunkColumnPriority(cx, cz, new ChunkLoadOptions { OnLoaded = () => columnLoaded[key] = true });
+            else LoadColumn(cx, cz, dim);
         }
+
+        /// <summary>
+        /// Loads (or has made) a chunk column of another world. With Manifold its own generator makes it (flat ground, void,
+        /// whatever that world is); without Manifold the game loads it from the save.
+        /// </summary>
+        void LoadColumn(int cx, int cz, int dim)
+        {
+            if (manifold.TryGenerate(dim, cx, cz)) return;
+            try { sapi.WorldManager.LoadChunkColumnForDimension(cx, cz, dim); }
+            catch (Exception e) { if (cfg.DebugLog) sapi.Logger.Warning($"[vawe] could not load chunk column {cx},{cz} of world #{dim}: {e.Message}"); }
+        }
+
+        ManifoldLink manifoldLink;
+        ManifoldLink manifold => manifoldLink ??= new ManifoldLink(sapi);
 
         // Columns the game has told us are fully loaded (and generated). Writing into a column that is
         // still being generated can be thrown away when generation finishes, so we wait for this.
@@ -1803,13 +1869,24 @@ namespace Vawe
             catch { return false; }
         }
 
+        /// <summary>cy = the internal chunk y (it carries the dimension).</summary>
         bool ColumnReady(int cx, int cz, int cy, double now, double retryMs = 30000)
         {
-            long key = ((long)cx << 32) | (uint)cz;
+            int dim = cy * CS / Dims.Boundary;
+            long key = Dims.ColKey(cx, cz, dim);
             bool here = sapi.WorldManager.GetChunk(cx, cy, cz) != null;
+            if (dim != 0)
+            {
+                // Other worlds: no load callback and no world generation passes of the game's own. The column is there or it is not;
+                // ask again every few seconds until it is.
+                if (here) { columnLoaded[key] = true; return true; }
+                columnLoaded.TryRemove(key, out _);
+                RequestColumn(cx, cz, dim, now, retryMs);
+                return false;
+            }
             if (here && (columnLoaded.ContainsKey(key) || GenerationDone(cx, cz))) return true;
             if (!here) columnLoaded.TryRemove(key, out _); // unloaded since: wait for a fresh load
-            RequestColumn(cx, cz, now, retryMs);
+            RequestColumn(cx, cz, 0, now, retryMs);
             // Safety net in case the game never calls back for a column that was already loaded:
             // after 15 s, accept it if it is there and nothing is being generated.
             if (here && columnRequested.TryGetValue(key, out double t) && now - t > 15000 && sapi.WorldManager.CurrentGeneratingChunkCount == 0)
@@ -2012,7 +2089,7 @@ namespace Vawe
                 for (int y = c.MinY; y < c.MaxY; y++)
                     for (int z = c.MinZ; z < c.MaxZ; z++)
                     {
-                        pos.Set(x, y, z);
+                        pos.SetAndCorrectDimension(x, y, z);
                         var blk = acc.GetBlock(pos, BlockLayersAccess.Solid);
                         if (job.Mask == null || job.Mask.Matches(acc, pos, blk))
                         {
@@ -2162,7 +2239,7 @@ namespace Vawe
                 uint m = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
                 foreach (var kv in expected)
                 {
-                    pos.Set(cell.MinX + (int)(kv.Key & m), cell.MinY + (int)((kv.Key >> 20) & m), cell.MinZ + (int)((kv.Key >> 10) & m));
+                    pos.SetAndCorrectDimension(cell.MinX + (int)(kv.Key & m), cell.MinY + (int)((kv.Key >> 20) & m), cell.MinZ + (int)((kv.Key >> 10) & m));
                     if ((acc.GetBlock(pos, BlockLayersAccess.Solid)?.BlockId ?? 0) != kv.Value) wrong++;
                 }
             }
@@ -2171,7 +2248,7 @@ namespace Vawe
                 for (int y = cell.MinY; y < cell.MaxY; y++)
                     for (int z = cell.MinZ; z < cell.MaxZ; z++)
                     {
-                        pos.Set(x, y, z);
+                        pos.SetAndCorrectDimension(x, y, z);
                         uint idx = (uint)((y - cell.MinY) << 20 | (z - cell.MinZ) << 10 | (x - cell.MinX));
                         int want = expected.TryGetValue(idx, out int id) ? id : 0;
                         if ((acc.GetBlock(pos, BlockLayersAccess.Solid)?.BlockId ?? 0) != want) wrong++;
@@ -2207,7 +2284,7 @@ namespace Vawe
                 for (int y = cell.MinY; y < cell.MaxY; y++)
                     for (int z = cell.MinZ; z < cell.MaxZ; z++)
                     {
-                        pos.Set(x, y, z);
+                        pos.SetAndCorrectDimension(x, y, z);
                         if (sparse && ((job.Shape != null && !job.Shape.Contains(x, y, z)) || (job.Mask != null && !job.Mask.Matches(acc, pos)))) continue;
                         uint idx = (uint)((y - cell.MinY) << 20 | (z - cell.MinZ) << 10 | (x - cell.MinX));
                         Block solid = acc.GetBlock(pos, BlockLayersAccess.Solid);
@@ -2276,13 +2353,13 @@ namespace Vawe
 
             if (job.Kind == JobKind.Paste && !cancelled && job.Schem?.DecorIndices?.Count > 0)
             {
-                try { job.Schem.PlaceDecors(sapi.World.BlockAccessor, job.Origin); }
+                try { job.Schem.PlaceDecors(sapi.World.BlockAccessor, Dims.Real(job.Origin)); }
                 catch (Exception e) { sapi.Logger.Warning("[vawe] Decors not placed: " + e.Message); }
             }
 
             if (job.Kind == JobKind.Paste && !cancelled && cfg.PasteEntities && job.Schem?.Entities?.Count > 0)
             {
-                var ids = VaweExtras.PlaceEntities(sapi, job.Schem, job.Origin);
+                var ids = VaweExtras.PlaceEntities(sapi, job.Schem, Dims.Real(job.Origin));
                 if (job.Undo != null) job.Undo.Entities = ids;
                 if (ids.Count > 0) Tell(job, $"Placed {ids.Count} creature(s)/armor stand(s) from the file.");
             }
@@ -2324,7 +2401,7 @@ namespace Vawe
             {
                 foreach (var cl in job.Cells.Take(Math.Min(job.Next, job.Cells.Count)).Where(c => !c.Skipped))
                 {
-                    long key = ((long)cl.CX << 32) | (uint)cl.CZ;
+                    long key = cl.ColumnKey;
                     if (pendingRelight.TryGetValue(key, out var r)) pendingRelight[key] = (Math.Min(r.minY, cl.MinY), Math.Max(r.maxY, cl.MaxY));
                     else pendingRelight[key] = (cl.MinY, cl.MaxY);
                 }
@@ -2425,7 +2502,8 @@ namespace Vawe
                 eta = j.Next - j.EtaFromNext >= 2 && j.Done > j.EtaFromDone && now > j.EtaFromMs
                     ? ", about " + Duration((now - j.EtaFromMs) / 1000 * (j.Total - j.Done) / (j.Done - j.EtaFromDone)) + " left"
                     : ", estimating the time left";
-            return $"Job #{j.Id} {j.Label}: {Percent(j)}% ({j.Done:N0} of {j.Total:N0} blocks, piece {j.Next:N0} of {j.Cells?.Count ?? 0:N0}{eta})";
+            return $"Job #{j.Id} {j.Label}: {Percent(j)}% ({j.Done:N0} of {j.Total:N0} blocks, piece {j.Next:N0} of {j.Cells?.Count ?? 0:N0}{eta})"
+                + (j == current && noFreezeNote != null ? $" - {noFreezeNote}" : "");
         }
 
         static string Duration(double s) => s < 60 ? $"{s:0}s" : s < 3600 ? $"{(int)(s / 60)}m {(int)(s % 60)}s" : $"{(int)(s / 3600)}h {(int)(s % 3600 / 60)}m";
@@ -2437,7 +2515,8 @@ namespace Vawe
             try { sp = sapi.World.DefaultSpawnPosition; } catch { }
             int dx = sp != null ? (int)sp.X : sapi.WorldManager.MapSizeX / 2;
             int dz = sp != null ? (int)sp.Z : sapi.WorldManager.MapSizeZ / 2;
-            return $"{p.X - dx} {p.Y} {p.Z - dz}";
+            int dim = Dims.Of(p.InternalY);
+            return $"{p.X - dx} {Dims.Local(p.InternalY)} {p.Z - dz}" + (dim != 0 ? $" in {manifold.Name(dim) ?? "world #" + dim}" : "");
         }
 
         void Tell(Job job, string msg)
