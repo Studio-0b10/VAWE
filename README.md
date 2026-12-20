@@ -11,7 +11,8 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 **Rule one: big builds must never crash your server.**
 
 - Game: Vintage Story 1.22.x (built and tested on 1.22.7)
-- Server side only. Players install nothing. Works in single player.
+- One download. Put it on the server and players install nothing. Works in single player.
+- Players who also put the same zip in their own `Mods` folder get on-screen menus, a manual and a wizard (optional).
 - No other mods required.
 
 ## Features
@@ -60,7 +61,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Materials:** `/vawe materials <file>` counts what a build needs; `/vawe materials ghost` lists what is still to place, what you carry and what you still have to get.
 - Works for everyone through the game's own block highlights. VAWE CUI draws it as see-through copies of the real blocks, with a panel (Ctrl+Shift+G): progress bar, layer slider, the next block, and a material list that counts your bags live.
 
-**Optional VAWE CUI client add-on (never required)**
+**On-screen menus (VAWE CUI), built in and never required**
 - **Wizard and manual (Ctrl+Shift+M):** pick a build from a list with its size and block count, set spot, turn, liquids and speed, preview, confirm. Also shapes with a live outline, fills, batches, undo, the full searchable manual and the server's settings. Each wizard shows the command it sends. Classic mode hides it all.
 - **HUD:** job bar, blocks per second, time left, queue, selection size, speed, amber lighting bar. Top-left by default, movable.
 - **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
@@ -76,8 +77,9 @@ Real numbers from testing (VS 1.22.7):
 ## Install
 
 1. Download `vawe_x.y.z.zip` from [Releases](https://github.com/Studio-0b10/VAWE/releases) or the [mod database](https://mods.vintagestory.at/vawe). Don't unzip it.
-2. Put it in the server's `Mods` folder (your own `Mods` folder for single player). VAWE is server-side only: players don't need to install anything to join.
-3. Start the game and type `/vawe help`.
+2. Put it in the server's `Mods` folder (your own `Mods` folder for single player). Players don't need to install anything to join.
+3. Optional, for builders: put the same zip in your own `Mods` folder to get the on-screen menus (VAWE CUI). It must be exactly the server's VAWE version; the game leaves any other version out without a message, so VAWE tells builders once in chat which version to get (`CuiHint`).
+4. Start the game and type `/vawe help`.
 
 ## Commands
 
@@ -250,7 +252,7 @@ All in the game's data folder.
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |
 | `EnableTheRealWand` | true | A small easter egg for builders with the `worldedit` privilege (server-side, nothing for players to install): the WorldEdit magic wand gets a new look and `/therealwand` hands one out. Set false to keep the game's own wand. |
 | `WandStyle` | "axe" | The wand's look: `axe` (the wooden builder's axe), `staff` (a gnarled wizard staff with a glowing blue gem and sparks) or `vanilla`. Made from game files, so players need nothing installed; with VAWE CUI a player gets a sharper staff and can pick their own look. Takes a restart. |
-| `CuiEnabled` | true | Talk to the optional VAWE CUI add-on. Only players whose client has it get anything |
+| `CuiEnabled` | true | Talk to VAWE CUI (the on-screen menus). Only players whose game has VAWE installed get anything |
 | `CuiHint` | true | Tell a builder once per VAWE version how to get the on-screen menus when their game does not have this exact version installed |
 | `CuiUpdateMs` | 500 | How often VAWE CUI players get an update (only when something changed) |
 | `CuiQueueShown` | 12 | Queued jobs listed in the VAWE CUI panel |
@@ -295,13 +297,13 @@ Server mods can add shapes to VAWE without referencing it. They run like the bui
 
 For mod makers: in `StartServerSide`, take `api.ObjectCache["vawe:registerShape"]` (an `Action<IDictionary<string, object>>`, there only with VAWE 1.8.1+) and call it with `name`, `help`, `args`, `bounds`, `classify` and optionally `finish`. The keys are described in [src/ShapeApi.cs](src/ShapeApi.cs).
 
-## VAWE CUI (optional client add-on)
+## VAWE CUI (the on-screen menus)
 
-VAWE CUI is a small client mod (`vawecui_x.y.z.zip`) for players who build with VAWE. It only does something on servers running VAWE 1.7.0 or newer, and only for players with the VAWE privilege. Nobody needs it to join or to use VAWE; without it you get the server's own boxes and chat messages.
+VAWE CUI is the client part of VAWE, in the same zip since 1.10 (before that it was a separate download, `vawecui_x.y.z.zip`; remove that one). It wakes up when you have the VAWE zip in your own `Mods` folder, in exactly the server's version, and you have the VAWE privilege. In single player it is always there. Nobody needs it to join or to use VAWE; without it you get the server's own boxes and chat messages. On servers without VAWE it stays asleep.
 
 It adds a wizard and manual (Ctrl+Shift+M: paste a saved build picked from a list with its size and block count, batches, shapes with a live outline, fills on your selection, undo, the full command manual with search, and the server's settings; each wizard shows the command it sends; Classic mode hides it), a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, a sharper wizard staff (and your own choice of wand look), and hotkeys. Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
 
-Full list of features, hotkeys and settings: [vawecui/README.md](vawecui/README.md).
+Full list of its features, hotkeys and settings: [vawecui/README.md](vawecui/README.md).
 
 ## Minecraft builds
 
@@ -329,7 +331,7 @@ Needs the .NET 10 SDK and a Vintage Story 1.22.x install.
 dotnet build -c Release
 ```
 
-The build reads the game's DLLs from `%APPDATA%\Vintagestory` (the default Windows install). If the game is somewhere else, pass `-p:VintageStoryPath="D:\Games\Vintagestory"`. The mod zip is written to `bin/vawe_<version>.zip`. For the add-on, run the same command in `vawecui/`; it writes `vawecui/bin/vawecui_<version>.zip`. For the add-on, run the same command in `vawecui/`; it writes `vawecui/bin/vawecui_<version>.zip`.
+The build reads the game's DLLs from `%APPDATA%\Vintagestory` (the default Windows install). If the game is somewhere else, pass `-p:VintageStoryPath="D:\Games\Vintagestory"`. The mod zip is written to `bin/vawe_<version>.zip`. The menus (`vawecui/src`) are compiled into the same dll.
 
 ## Credits
 

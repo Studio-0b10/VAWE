@@ -1,10 +1,10 @@
 # VAWE CUI
 
-An optional client add-on for [VAWE](../README.md) (Vintage Async WorldEdit): it shows what VAWE is doing, on your screen and in the world.
+The on-screen side of [VAWE](../README.md) (Vintage Async WorldEdit): it shows what VAWE is doing, on your screen and in the world. Since VAWE 1.10 it is inside the VAWE zip (it used to be a separate download, `vawecui_x.y.z.zip`; remove that one).
 
-- Client side only. Install it in your own `Mods` folder; the server needs VAWE 1.7.0 or newer.
+- To get it on a server, put the VAWE zip in your own `Mods` folder too, in exactly the server's version. In single player it is always there.
 - VAWE never needs it. Players without it see the server's own boxes and chat messages.
-- It only does something for players with the VAWE privilege (default `worldedit`).
+- It only does something for players with the VAWE privilege (default `worldedit`), and stays asleep on servers without VAWE.
 - Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
 
 ## Features
