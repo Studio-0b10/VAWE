@@ -41,7 +41,7 @@ namespace Vawe
                 .SetMessageHandler<CuiHello>(OnCuiHello)
                 .SetMessageHandler<CuiRequest>(OnCuiRequest);
             sapi.Event.PlayerDisconnect += pl => cuiClients.Remove(pl.PlayerUID);
-            if (cfg.CuiHint) sapi.Event.PlayerNowPlaying += pl => sapi.Event.RegisterCallback(_ => CuiHint(pl), 30000);
+            if (cfg.CuiHint) sapi.Event.PlayerNowPlaying += pl => sapi.Event.RegisterCallback(_ => CuiHint(pl, 0), 30000);
             sapi.Event.RegisterGameTickListener(_ => CuiTick(), Math.Max(100, cfg.CuiUpdateMs));
         }
 
@@ -50,11 +50,18 @@ namespace Vawe
         /// exactly the server's (it leaves any other version out without a word). So a builder whose game has not said
         /// Hello is told once per VAWE version what to install. Players who cannot use VAWE never see it.
         /// </summary>
-        void CuiHint(IServerPlayer pl)
+        void CuiHint(IServerPlayer pl, int tries)
         {
             try
             {
-                if (pl == null || pl.ConnectionState != EnumClientState.Playing || cuiClients.ContainsKey(pl.PlayerUID)) return;
+                if (pl == null || cuiClients.ContainsKey(pl.PlayerUID)) return;
+                if (pl.ConnectionState != EnumClientState.Playing)
+                {
+                    // still picking a character (a first join): look again in a while, as long as they are connected
+                    if (tries < 40 && System.Array.Exists(sapi.World.AllOnlinePlayers, p => p.PlayerUID == pl.PlayerUID))
+                        sapi.Event.RegisterCallback(_ => CuiHint(pl, tries + 1), 30000);
+                    return;
+                }
                 if (!pl.HasPrivilege(cfg.RequiredPrivilege)) return;
                 string version = Mod?.Info?.Version ?? "";
                 string key = "vawe-cuihint-" + pl.PlayerUID;
