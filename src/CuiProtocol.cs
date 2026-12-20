@@ -67,6 +67,7 @@ namespace Vawe.Cui
         [ProtoMember(18)] public int Pieces;
         [ProtoMember(19)] public int ClipTop;        // paste: block layers above world height that will be cut off (0 = fits)
         [ProtoMember(20)] public string LightWait;   // lighting: what the next column waits for (null = not waiting)
+        [ProtoMember(21)] public string WaitNote;    // running job: why it is not placing blocks right now (null = working)
     }
 
     /// <summary>A sphere, cylinder or pyramid waiting in a preview (same fields as Vawe.Shape).</summary>

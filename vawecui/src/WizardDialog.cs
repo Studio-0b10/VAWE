@@ -46,7 +46,7 @@ namespace Vawe.Cui
         static readonly string[] RotNames = { "0", "90", "180", "270" };
         static readonly string[] LiquidNames = { "Keep (still, placed last)", "Skip all liquids", "Flow after the lighting", "Hold until /vawe flow" };
         static readonly string[] LiquidFlags = { "", "-noliquids", "-flowlater", "-flowmanual" };
-        static readonly string[] SpeedNames = { "Leave the speed", "slow", "normal", "fast", "turbo" };
+        static readonly string[] SpeedNames = { "Leave the speed", "gentle", "slow", "normal", "fast", "turbo" };
         static readonly string[] ShapeCodes = { "sphere", "hsphere", "cyl", "hcyl", "pyramid", "hpyramid" };
         static readonly string[] ShapeNames = { "Sphere", "Hollow sphere", "Cylinder", "Hollow cylinder", "Pyramid", "Hollow pyramid" };
         static readonly string[] FillCodes = { "fill", "replace", "walls", "outline", "clear" };

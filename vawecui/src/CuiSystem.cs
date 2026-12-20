@@ -255,7 +255,7 @@ namespace Vawe.Cui
 
         public static string Rate(float bps) => bps >= 1e6 ? $"{bps / 1e6:0.0}M" : bps >= 1e4 ? $"{bps / 1e3:0}k" : bps >= 1e3 ? $"{bps / 1e3:0.0}k" : $"{bps:0}";
 
-        public static string SpeedName(int ms) => ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
+        public static string SpeedName(int ms) => ms <= 2 ? "gentle" : ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
 
         /// <summary>Coordinates as the game shows them on screen (x and z relative to the world spawn).</summary>
         public string Show(int x, int y, int z)
@@ -268,8 +268,9 @@ namespace Vawe.Cui
         public string JobLine(CuiJob j)
         {
             if (j == null) return "";
-            string state = j.Paused ? " - paused" : j.WaitingForChunks ? " - waiting for chunks" : "";
-            string rate = j.BlocksPerSecond > 0 ? $" - {Rate(j.BlocksPerSecond)} blocks/s" : "";
+            string state = j.Paused ? " - paused" : !string.IsNullOrEmpty(j.WaitNote) ? " - " + j.WaitNote : j.WaitingForChunks ? " - waiting for chunks" : "";
+            // while it waits, show why instead of a rate that sinks towards "0 blocks/s" and looks broken
+            string rate = j.BlocksPerSecond >= 1 && state.Length == 0 ? $" - {Rate(j.BlocksPerSecond)} blocks/s" : "";
             string left = j.SecondsLeft >= 0 ? $" - {Duration(j.SecondsLeft)} left" : "";
             return $"#{j.Id} {j.Label}: {j.Percent:0}%{rate}{left}{state}";
         }

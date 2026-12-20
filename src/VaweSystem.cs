@@ -329,7 +329,7 @@ namespace Vawe
                 .BeginSubCommand("reload").WithDescription("Read ModConfig/vawe.json again (settings apply right away, no restart)").HandleWith(_ => OnReload()).EndSubCommand()
 
                 .BeginSubCommand("speed")
-                    .WithDescription("slow, normal, fast, turbo, or a number of milliseconds per tick (1-200)")
+                    .WithDescription("gentle, slow, normal, fast, turbo, or a number of milliseconds per tick (1-200)")
                     .WithArgs(p.OptionalWord("speed"))
                     .HandleWith(OnSpeed)
                 .EndSubCommand()
@@ -375,7 +375,7 @@ namespace Vawe
             "/vawe preview [on|off] - see the box first, then /vawe confirm; /vawe size - size of your selection\n" +
             "/vawe ghost <file> [x y z] [rotation] - lay a build out as a ghost to build by hand (nothing placed); progress, layer <n>|all|auto, next, prev, off\n" +
             "/vawe materials <file>|ghost - the blocks a build needs, or what your ghost still needs and what you have\n" +
-            "/vawe status, pause, resume, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed slow|normal|fast|turbo, list [filter]\n" +
+            "/vawe status, pause, resume, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed gentle|slow|normal|fast|turbo, list [filter]\n" +
             "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen (in a realm too: the numbers you see there).\n" + LimitsText() + "\nType /vawe help <command> for details and an example, e.g. /vawe help pasteat";
 
         // /vawe help <command>: syntax, what it does and an example, from the same manual the VAWE CUI add-on shows
@@ -476,29 +476,44 @@ namespace Vawe
 
         TextCommandResult OnSpeed(TextCommandCallingArgs args)
         {
-            if (args.Parsers[0].IsMissing) return TextCommandResult.Success($"Speed: {cfg.MillisecondsPerTick} ms per tick ({SpeedName(cfg.MillisecondsPerTick)}). Options: slow, normal, fast, turbo, or 1-200.");
+            if (args.Parsers[0].IsMissing) return TextCommandResult.Success($"Speed: {cfg.MillisecondsPerTick} ms per tick ({SpeedName(cfg.MillisecondsPerTick)}). Options: gentle (busy servers), slow, normal, fast, turbo, or 1-200.");
             string w = ((string)args[0]).ToLowerInvariant();
             int ms;
+            bool? gentle = null; // presets also pick how lighting is done; a plain number leaves that alone
             switch (w)
             {
-                case "slow": ms = 3; break;
-                case "normal": ms = 8; break;
-                case "fast": ms = 20; break;
-                case "turbo": ms = 60; break;
+                case "gentle": ms = 2; gentle = true; break; // busy servers: slow, lit as it goes, few blocks a second
+                case "slow": ms = 3; gentle = false; break;
+                case "normal": ms = 8; gentle = false; break;
+                case "fast": ms = 20; gentle = false; break;
+                case "turbo": ms = 60; gentle = false; break;
                 default:
-                    if (!int.TryParse(w, out ms) || ms < 1 || ms > 200) return TextCommandResult.Error("Use slow, normal, fast, turbo, or a number from 1 to 200.");
+                    if (!int.TryParse(w, out ms) || ms < 1 || ms > 200) return TextCommandResult.Error("Use gentle, slow, normal, fast, turbo, or a number from 1 to 200.");
                     break;
             }
             bool capped = false;
             bool isAdmin = args.Caller.HasPrivilege(Privilege.controlserver);
             if (!isAdmin && cfg.MaxSpeedMs > 0 && ms > cfg.MaxSpeedMs) { ms = cfg.MaxSpeedMs; capped = true; }
             cfg.MillisecondsPerTick = ms;
+            string lightNote = "";
+            if (gentle == true)
+            {
+                cfg.LightWhileBuilding = true; cfg.MaxBlocksPerSecond = GentleBlocksPerSecond;
+                lightNote = $" Gentle: every block is lit as it goes in and at most {GentleBlocksPerSecond:N0} blocks change per second, so big pastes take a long while but players barely notice.";
+            }
+            else if (gentle == false)
+            {
+                if (cfg.LightWhileBuilding || cfg.MaxBlocksPerSecond == GentleBlocksPerSecond) lightNote = " Big jobs go in unlit again and are lit in the background after.";
+                cfg.LightWhileBuilding = false;
+                if (cfg.MaxBlocksPerSecond == GentleBlocksPerSecond) cfg.MaxBlocksPerSecond = 200000;
+            }
             sapi.StoreModConfig(cfg, ConfigFile);
             string nf = cfg.NoFreeze && ms > cfg.MaxMsPerTickWithPlayers ? $" While players are online, no-freeze mode keeps it to {cfg.MaxMsPerTickWithPlayers} ms (MaxMsPerTickWithPlayers)." : "";
-            return TextCommandResult.Success($"VAWE speed set to {ms} ms per tick ({SpeedName(ms)})." + (capped ? " That is the top speed this server allows (MaxSpeedMs)." : "") + nf);
+            return TextCommandResult.Success($"VAWE speed set to {ms} ms per tick ({SpeedName(ms)})." + (capped ? " That is the top speed this server allows (MaxSpeedMs)." : "") + nf + lightNote);
         }
 
-        static string SpeedName(int ms) => ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
+        const int GentleBlocksPerSecond = 20000;
+        string SpeedName(int ms) => cfg.LightWhileBuilding && ms <= 2 ? "gentle" : ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
 
         bool runningScript;
 
@@ -1581,6 +1596,7 @@ namespace Vawe
         // no-freeze mode
         double hitchPauseUntilMs, lastLightQueueCheckMs;
         bool lightQueueBehind;
+        long lightBacklog;
         int hitches;
         string noFreezeNote;
 
@@ -1676,9 +1692,10 @@ namespace Vawe
                 {
                     lastLightQueueCheckMs = now;
                     lightGuard ??= MakeLightGuard();
-                    lightQueueBehind = lightGuard.QueuedLightUpdates() > cfg.MaxGameLightBacklog;
+                    lightBacklog = lightGuard.QueuedLightUpdates();
+                    lightQueueBehind = lightBacklog > cfg.MaxGameLightBacklog;
                 }
-                if (lightQueueBehind && job.Kind != JobKind.Relight && job.Kind != JobKind.Count) { noFreezeNote = "waiting for the game's lighting to catch up"; return; }
+                if (lightQueueBehind && job.Kind != JobKind.Relight && job.Kind != JobKind.Count) { noFreezeNote = $"waiting for the game's lighting to catch up ({lightBacklog:N0} light updates queued)"; return; }
                 noFreezeNote = null;
             }
             UpdateJobPiece(job, now);
@@ -1879,8 +1896,10 @@ namespace Vawe
             if (dim != 0)
             {
                 // Other worlds: no load callback and no world generation passes of the game's own. The column is there or it is not;
-                // ask again every few seconds until it is.
-                if (here) { columnLoaded[key] = true; return true; }
+                // ask again every few seconds until it is. In a Manifold world it must also have had its ground made: writing into
+                // a column Manifold has not generated yet would be overwritten (or left without ground) when it does.
+                bool generated = manifold.IsGenerated(dim, cx, cz) ?? true;
+                if (here && generated) { columnLoaded[key] = true; return true; }
                 columnLoaded.TryRemove(key, out _);
                 RequestColumn(cx, cz, dim, now, retryMs);
                 return false;
@@ -2509,8 +2528,9 @@ namespace Vawe
                 eta = j.Next - j.EtaFromNext >= 2 && j.Done > j.EtaFromDone && now > j.EtaFromMs
                     ? ", about " + Duration((now - j.EtaFromMs) / 1000 * (j.Total - j.Done) / (j.Done - j.EtaFromDone)) + " left"
                     : ", estimating the time left";
-            return $"Job #{j.Id} {j.Label}: {Percent(j)}% ({j.Done:N0} of {j.Total:N0} blocks, piece {j.Next:N0} of {j.Cells?.Count ?? 0:N0}{eta})"
-                + (j == current && noFreezeNote != null ? $" - {noFreezeNote}" : "");
+            string wait = j == current && noFreezeNote != null ? $" - {noFreezeNote}"
+                : j.WaitingSinceMs > 0 && now - j.WaitingSinceMs > 2000 ? " - waiting for the ground there to be loaded or made" : "";
+            return $"Job #{j.Id} {j.Label}: {Percent(j)}% ({j.Done:N0} of {j.Total:N0} blocks, piece {j.Next:N0} of {j.Cells?.Count ?? 0:N0}{eta}){wait}";
         }
 
         static string Duration(double s) => s < 60 ? $"{s:0}s" : s < 3600 ? $"{(int)(s / 60)}m {(int)(s % 60)}s" : $"{(int)(s / 3600)}h {(int)(s % 3600 / 60)}m";

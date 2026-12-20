@@ -28,7 +28,8 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 
 **Speed and safety**
 - **Background printing:** a few chunk pieces per tick, bottom layer first, in tiles with chunks loaded ahead. It slows down by itself when the server is busy.
-- **Speed control:** `/vawe speed slow|normal|fast|turbo`. Admins set a top speed for everyone else.
+- **Speed control:** `/vawe speed gentle|slow|normal|fast|turbo`. Admins set a top speed for everyone else. `gentle` is for busy servers: slow, lit as it goes.
+- **Beams in, lights later:** big jobs (20,000+ blocks) go in unlit at full speed so you see them appear; the lighting follows in the background once building is done.
 - **Queue:** stack up jobs and walk away. Status, pause, resume, cancel one job, a batch or everything.
 - **Carries on after a restart:** the queue, waiting lighting and running undos are saved and pick up where they stopped.
 - **Read-ahead:** the next files in a batch load while the current one builds.
@@ -125,7 +126,7 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 | `/vawe cancel <id>` | Stop job `<id>` if it is running, or take it out of the queue. `#12` works too. |
 | `/vawe cancel batch` | Stop the running batch, drop the rest of it, and take back what it built. Inside a script it stops just that batch; the script's other jobs carry on. With no batch running it stops the script. |
 | `/vawe undo [#job]` | Put back what the last finished (or cancelled) job changed. A whole batch or script is undone in one go (a script with batches in it too). `#job` names an older step. An undo still running when the server stops carries on after the restart. |
-| `/vawe speed slow\|normal\|fast\|turbo\|<ms>` | How much of each tick VAWE may use (3, 8, 20 or 60 ms). |
+| `/vawe speed gentle\|slow\|normal\|fast\|turbo\|<ms>` | How much of each tick VAWE may use (2, 3, 8, 20 or 60 ms). `gentle` also lights every block as it goes in and caps changes at 20,000 blocks/s (busy servers); the other presets put big jobs in unlit and light them after. A number changes only the ms. |
 | `/vawe reload` | Read `ModConfig/vawe.json` again; the settings apply right away, no restart. |
 | `/vawe gmask <mask>\|off` | A mask for all your edits (fills, shapes, pastes) until you turn it off. |
 | `/vawe relight [area]` | Recalculate light in an area. |
@@ -220,6 +221,9 @@ All in the game's data folder.
 | `MaxPiecesPerTick` | 8 | At most this many pieces per tick |
 | `TickIntervalMs` | 50 | How often the work loop runs |
 | `MaxBlocksPerSecond` | 200000 | Cap on blocks actually changed per second (0 = none) |
+| `LightWhileBuilding` | false | Light every block as it goes in, even in big jobs (slower; `gentle` turns it on) |
+| `LightWhileBuildingBelow` | 20000 | Jobs smaller than this are lit as they go in anyway |
+| `MaxGameLightBacklog` | 500000 | No-freeze: building waits only while the game has more light updates than this queued |
 | `LoadAheadColumns` | 48 | Chunk columns to load ahead of the build |
 | `PrinterTileColumns` | 6 | Tile size (in chunk columns) for printing big builds |
 | `ProgressMessageSeconds` | 5 | How often progress is shown in chat |

@@ -20,6 +20,10 @@ namespace Vawe
         object server;          // IManifoldServer
         object registry;        // IDimensionRegistry
         MethodInfo generate, byId;
+        // Manifold internals (optional): make ONE column now, and ask whether a column was ever made. GenerateRegion makes
+        // a whole region around a point, which is far more than a paste piece needs.
+        object generator, columnStore;
+        MethodInfo ensureColumn, isGenerated;
         bool tried;
         public string Problem;
 
@@ -46,7 +50,19 @@ namespace Vawe
                 generate = iServer?.GetMethod("GenerateRegion", new[] { typeof(AssetLocation), typeof(BlockPos) });
                 byId = iRegistry?.GetMethod("GetByInternalId", new[] { typeof(int) });
                 if (server == null || generate == null || byId == null) { Problem = "Manifold's API has changed"; server = null; return false; }
-                sapi.Logger.Notification("[vawe] Manifold found: VAWE works in its worlds too.");
+                try
+                {
+                    const BindingFlags inst = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+                    object facade = server;
+                    for (int i = 0; i < 3 && facade != null && facade.GetType().GetField("_generator", inst) == null; i++)
+                        facade = facade.GetType().GetField("_shared", inst)?.GetValue(facade);
+                    generator = facade?.GetType().GetField("_generator", inst)?.GetValue(facade);
+                    ensureColumn = generator?.GetType().GetMethod("EnsureColumn", inst, null, new[] { typeof(ICoreServerAPI), typeof(int), typeof(int), typeof(int) }, null);
+                    columnStore = generator?.GetType().GetField("_generatedColumns", inst)?.GetValue(generator);
+                    isGenerated = columnStore?.GetType().GetMethod("IsGenerated", inst, null, new[] { typeof(int), typeof(int), typeof(int) }, null);
+                }
+                catch { ensureColumn = isGenerated = null; }
+                sapi.Logger.Notification("[vawe] Manifold found: VAWE works in its worlds too." + (ensureColumn != null && isGenerated != null ? "" : " (Column-by-column ground making not found; using its region generator.)"));
                 return true;
             }
             catch (Exception e) { Problem = e.Message; server = null; return false; }
@@ -68,11 +84,24 @@ namespace Vawe
         /// <summary>The world's name for messages ("djrealms:build"), or null when Manifold does not know it.</summary>
         public string Name(int dim) => Code(dim)?.ToString();
 
+        /// <summary>Whether Manifold has made this column's ground yet: true/false, or null when it does not own that world or cannot say.</summary>
+        public bool? IsGenerated(int dim, int cx, int cz)
+        {
+            if (Code(dim) == null || isGenerated == null) return null;
+            try { return isGenerated.Invoke(columnStore, new object[] { dim, cx, cz }) as bool?; }
+            catch { return null; }
+        }
+
         /// <summary>Asks Manifold to make (or load) one chunk column of its world. False when Manifold is not there or does not own that world.</summary>
         public bool TryGenerate(int dim, int cx, int cz)
         {
             var code = Code(dim);
             if (code == null) return false;
+            if (ensureColumn != null)
+            {
+                try { ensureColumn.Invoke(generator, new object[] { sapi, dim, cx, cz }); return true; }
+                catch (Exception e) { sapi.Logger.Warning($"[vawe] Manifold could not make chunk column {cx},{cz} of {code}: {(e.InnerException ?? e).Message}"); ensureColumn = null; }
+            }
             try { generate.Invoke(server, new object[] { code, new BlockPos(cx * 32 + 16, 0, cz * 32 + 16, 0) }); return true; }
             catch (Exception e) { sapi.Logger.Warning($"[vawe] Manifold could not make chunk column {cx},{cz} of {code}: {(e.InnerException ?? e).Message}"); return false; }
         }

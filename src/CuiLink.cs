@@ -164,6 +164,7 @@ namespace Vawe
                 cj.Paused = paused;
                 double now = sapi.World.ElapsedMilliseconds;
                 cj.WaitingForChunks = j.WaitingSinceMs > 0 && now - j.WaitingSinceMs > 2000;
+                cj.WaitNote = j == current ? noFreezeNote : null;
                 cj.BlocksPerSecond = rateJobId == j.Id ? Math.Max(0, rate) : 0;
                 if (cj.BlocksPerSecond > 0 && j.Total > j.Done) cj.SecondsLeft = (float)((j.Total - j.Done) / cj.BlocksPerSecond);
                 else if (j.Started && j.Done > 0 && j.Done < j.Total)
