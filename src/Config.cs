@@ -41,8 +41,10 @@ namespace Vawe
         /// <summary>No-freeze mode: how long VAWE rests after a hitch.</summary>
         public double PauseAfterHitchSeconds = 2;
 
-        /// <summary>No-freeze mode: building waits while the game has more than this many light updates still to do (its lighting runs behind). 0 = never wait.</summary>
-        public int MaxGameLightQueue = 50000;
+        /// <summary>No-freeze mode: building waits only while the game has more than this many light updates still to do (a real
+        /// backlog that could freeze the server). 0 = never wait. (Was MaxGameLightQueue = 50000 in 1.11.0-1.11.2: that braked big
+        /// pastes to a crawl, so the old key is no longer read.)</summary>
+        public int MaxGameLightBacklog = 500000;
 
         /// <summary>"printer" = thin layers from the bottom up across the whole build (default). "columns" = one chunk column at a time, bottom to top.</summary>
         public string BuildOrder = "printer";
@@ -101,6 +103,14 @@ namespace Vawe
 
         /// <summary>At most this many blocks actually changed per second (0 = no limit). Keeps the game's lighting (and lighting mods) from being flooded. Empty space inside a hollow shape does not count.</summary>
         public int MaxBlocksPerSecond = 200000;
+
+        /// <summary>Light blocks as they are placed, even in big jobs. Off (default): with RelightAfterPaste on, big jobs go in unlit at full speed so
+        /// the build visibly beams in, and the lighting is done in the background once the building is finished (dark patches until then).
+        /// On: the game lights every block as it goes in (slower, and its light backlog makes no-freeze mode wait).</summary>
+        public bool LightWhileBuilding = false;
+
+        /// <summary>Jobs smaller than this many blocks are lit as they go in anyway (a small edit should not sit dark until the background lighting reaches it).</summary>
+        public long LightWhileBuildingBelow = 20000;
 
         /// <summary>Recalculate light over everything pasted or filled, once the whole queue of building is finished (fixes dark or wrongly lit patches). Overlapping builds are relit only once.</summary>
         public bool RelightAfterPaste = true;

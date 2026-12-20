@@ -1672,11 +1672,11 @@ namespace Vawe
             if (cfg.NoFreeze)
             {
                 if (now < hitchPauseUntilMs) { noFreezeNote = "resting after a server hitch"; return; }
-                if (cfg.MaxGameLightQueue > 0 && job.Kind != JobKind.Relight && job.Kind != JobKind.Count && now - lastLightQueueCheckMs >= 500)
+                if (cfg.MaxGameLightBacklog > 0 && job.Kind != JobKind.Relight && job.Kind != JobKind.Count && now - lastLightQueueCheckMs >= 500)
                 {
                     lastLightQueueCheckMs = now;
                     lightGuard ??= MakeLightGuard();
-                    lightQueueBehind = lightGuard.QueuedLightUpdates() > cfg.MaxGameLightQueue;
+                    lightQueueBehind = lightGuard.QueuedLightUpdates() > cfg.MaxGameLightBacklog;
                 }
                 if (lightQueueBehind && job.Kind != JobKind.Relight && job.Kind != JobKind.Count) { noFreezeNote = "waiting for the game's lighting to catch up"; return; }
                 noFreezeNote = null;
@@ -1948,6 +1948,10 @@ namespace Vawe
         }
         long blocksWritten;
 
+        /// <summary>Whether the game lights blocks as this job places them. Big jobs go in unlit at full speed (the build visibly
+        /// beams in, and no light backlog brakes it); RelightAfterPaste lights them in the background once building is done.</summary>
+        bool LightAsPlaced(Job job) => cfg.Relight && (cfg.LightWhileBuilding || !cfg.RelightAfterPaste || job.Total < cfg.LightWhileBuildingBelow);
+
         void ProcessCell(Job job, Cell cell)
         {
             if (job.Kind == JobKind.Count) { CountBox(job, cell); job.Done += cell.Volume; return; }
@@ -1975,7 +1979,7 @@ namespace Vawe
                 else if (job.Kind == JobKind.Paste) SidingGuests.Clear(sapi, oldGuests.Where(g => PasteWrites(job, cell, g)).ToList());
             }
 
-            var ba = sapi.World.GetBlockAccessorBulkUpdate(true, cfg.Relight);
+            var ba = sapi.World.GetBlockAccessorBulkUpdate(true, LightAsPlaced(job));
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
             BlockSchematic undoSnap = null;
             if (cfg.KeepBeamSupportMap)
@@ -2414,7 +2418,8 @@ namespace Vawe
             double secs = (sapi.World.ElapsedMilliseconds - job.StartedMs) / 1000;
             if (!cancelled && job.Kind == JobKind.Count && job.Distr != null) Tell(job, DistrText(job));
             else if (!cancelled && job.Kind == JobKind.Count) Tell(job, $"Count #{job.Id}: {job.Counted:N0} blocks match '{job.Mask.Text}' ({job.CountedFluid:N0} liquid blocks) out of {job.Total:N0}.");
-            else if (!cancelled) Tell(job, $"Finished job #{job.Id} {job.Label}: {job.Done:N0} blocks in {Duration(secs)}." + (job.LiquidsSkipped > 0 ? $" {job.LiquidsSkipped:N0} liquid blocks from the file were left out." : "") + (job.Undo != null ? " /vawe undo to take it back." : ""));
+            else if (!cancelled) Tell(job, $"Finished job #{job.Id} {job.Label}: {job.Done:N0} blocks in {Duration(secs)}." + (job.LiquidsSkipped > 0 ? $" {job.LiquidsSkipped:N0} liquid blocks from the file were left out." : "") + (job.Undo != null ? " /vawe undo to take it back." : "")
+                + (job.Kind != JobKind.Count && job.Kind != JobKind.Relight && !LightAsPlaced(job) ? " It went in unlit for speed: the lighting follows in the background once all building is done (dark patches until then)." : ""));
             // Liquids and then lighting wait until nothing new has been queued for a little while (see OnTick)
             if (queue.Count == 0 && heldCount > 0) liquidsDueMs = sapi.World.ElapsedMilliseconds + 5000;
             if (queue.Count == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste) relightDueMs = sapi.World.ElapsedMilliseconds + 10000;
