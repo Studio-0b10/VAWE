@@ -257,6 +257,12 @@ namespace Vawe.Cui
 
         public static string SpeedName(int ms) => ms <= 2 ? "gentle" : ms <= 4 ? "slow" : ms <= 12 ? "normal" : ms <= 35 ? "fast" : "turbo";
 
+        /// <summary>The world (dimension) an internal y lies in: main world 0, other worlds (Manifold, DonJon's Realms) sit above 32768.</summary>
+        public static int DimOf(int y) => y >= 32768 ? y / 32768 : 0;
+        /// <summary>The world this player is in now. VAWE draws only what is in this world (a realm paste must not show in the main world).</summary>
+        public int MyDim => Capi?.World?.Player?.Entity?.Pos?.Dimension ?? 0;
+        public bool InMyWorld(int y) => DimOf(y) == MyDim;
+
         /// <summary>Coordinates as the game shows them on screen (x and z relative to the world spawn).</summary>
         public string Show(int x, int y, int z)
         {

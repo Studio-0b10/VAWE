@@ -184,6 +184,7 @@ namespace Vawe.Cui
         IPlayer Me => capi.World.Player;
         void Highlight(int slot, List<BlockPos> blocks, List<int> colors)
         {
+            if (blocks.Count > 0 && !sys.InMyWorld(blocks[0].InternalY)) { Clear(slot); return; }
             try { capi.World.HighlightBlocks(Me, slot, blocks, colors, EnumHighlightBlocksMode.Absolute, EnumHighlightShape.Arbitrary, 1f); } catch { }
         }
         void Clear(int slot) { try { capi.World.HighlightBlocks(Me, slot, new List<BlockPos>()); } catch { } }
@@ -257,9 +258,13 @@ namespace Vawe.Cui
             }
         }
 
-        static double Dist(Section sec, Vec3d me)
+        /// <summary>The section's y as the camera counts it (0 at its own world's floor).</summary>
+        static int LocalY(Section sec) => sec.Y - CuiSystem.DimOf(sec.Y) * 32768;
+
+        double Dist(Section sec, Vec3d me)
         {
-            double dx = sec.X + 8 - me.X, dy = sec.Y + 8 - me.Y, dz = sec.Z + 8 - me.Z;
+            if (!sys.InMyWorld(sec.Y)) return double.MaxValue; // another world: never built or drawn here
+            double dx = sec.X + 8 - me.X, dy = LocalY(sec) + 8 - me.Y, dz = sec.Z + 8 - me.Z;
             return dx * dx + dy * dy + dz * dz;
         }
 
@@ -327,7 +332,7 @@ namespace Vawe.Cui
                         if (sec.Mesh == null) continue;
                         if (Dist(sec, cam) > range * range) continue;
                         var prog = rpi.PreparedStandardShader(sec.X + 8, sec.Y + 8, sec.Z + 8);
-                        prog.ModelMatrix = model.Identity().Translate((float)(sec.X - cam.X), (float)(sec.Y - cam.Y), (float)(sec.Z - cam.Z)).Values;
+                        prog.ModelMatrix = model.Identity().Translate((float)(sec.X - cam.X), (float)(LocalY(sec) - cam.Y), (float)(sec.Z - cam.Z)).Values;
                         prog.ViewMatrix = rpi.CameraMatrixOriginf;
                         prog.ProjectionMatrix = rpi.CurrentProjectionMatrix;
                         prog.RgbaTint = tint;

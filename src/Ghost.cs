@@ -598,16 +598,18 @@ namespace Vawe
                 if (s == GMissing) miss.Add((d, bp)); else wrong.Add((d, bp, s == GTurned));
             }
             int cap = Math.Max(0, cfg.GhostHighlightMax);
+            bool here = Dims.Of(p.Spec.Y) == (pl?.Entity?.Pos?.Dimension ?? 0); // only in the ghost's own world
+            if (!here) cap = 0;
             var m = miss.OrderBy(t => t.d).Take(cap).Select(t => t.pos).ToList();
             var w = wrong.OrderBy(t => t.d).Take(cap).ToList();
-            string key = $"{a}:{m.Count}:{w.Count}:{p.Seq}:{(int)pos.X >> 3},{(int)pos.Z >> 3}";
+            string key = $"{a}:{m.Count}:{w.Count}:{p.Seq}:{(int)pos.X >> 3},{(int)pos.Z >> 3}:{here}";
             if (key == p.HighlightKey) return;
             p.HighlightKey = key;
             try
             {
                 sapi.World.HighlightBlocks(pl, SlotGhostMissing, m, new List<int> { ColorUtil.ColorFromRgba(90, 170, 255, 70) }, EnumHighlightBlocksMode.Absolute, EnumHighlightShape.Arbitrary);
                 sapi.World.HighlightBlocks(pl, SlotGhostWrong, w.Select(t => t.pos).ToList(), w.Select(t => t.turned ? ColorUtil.ColorFromRgba(255, 160, 40, 110) : ColorUtil.ColorFromRgba(255, 50, 40, 120)).ToList(), EnumHighlightBlocksMode.Absolute, EnumHighlightShape.Arbitrary);
-                var n = p.Next;
+                var n = here ? p.Next : null;
                 sapi.World.HighlightBlocks(pl, SlotGhostNext, n == null ? new List<BlockPos>() : new List<BlockPos> { new BlockPos(n.Value.x, n.Value.y, n.Value.z) }, new List<int> { ColorUtil.ColorFromRgba(255, 230, 60, 140) }, EnumHighlightBlocksMode.Absolute, EnumHighlightShape.Arbitrary);
             }
             catch (Exception e) { if (cfg.DebugLog) sapi.Logger.Warning("[vawe] ghost highlight failed: " + e.Message); }

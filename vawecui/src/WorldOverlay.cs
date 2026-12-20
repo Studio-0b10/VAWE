@@ -25,6 +25,7 @@ namespace Vawe.Cui
         // what the highlights currently show, so they are only rebuilt on change
         string pieceShown = "", ghostShown = "", shapeShown = "", jobBoxShown = "", heldBoxShown = "";
         string shapeWanted = "";
+        int shownDim;
         List<(Vec3d a, Vec3d b)> shapeWire = new List<(Vec3d, Vec3d)>();
 
         // printer trail: the last pieces printed, fading out
@@ -50,6 +51,8 @@ namespace Vawe.Cui
 
         void Highlight(int slot, List<BlockPos> blocks, List<int> colors, EnumHighlightShape shape)
         {
+            // only what is in the player's own world (the game would draw another world's blocks at the same x, y, z here)
+            if (blocks.Count > 0 && !sys.InMyWorld(blocks[0].InternalY)) { Clear(slot); return; }
             try { capi.World.HighlightBlocks(Me, slot, blocks, colors, EnumHighlightBlocksMode.Absolute, shape, 1f); }
             catch (Exception e) { capi.Logger.Warning("[vawecui] highlight failed: " + e.Message); }
         }
@@ -230,6 +233,14 @@ namespace Vawe.Cui
         {
             var st = sys.State; var cfg = sys.Cfg;
             if (st == null || Me == null) return;
+            int dim = sys.MyDim;
+            if (dim != shownDim)
+            {
+                // moved to another world: redo the highlights so only this world's show
+                shownDim = dim;
+                pieceShown = ghostShown = shapeShown = jobBoxShown = heldBoxShown = shapeWanted = "\u0001";
+                OnStateChanged();
+            }
             linesLeft = Math.Max(100, cfg.MaxLines);
             const float oldWidth = 1.6f; // the game's usual width (LineWidth can only be set)
             capi.Render.LineWidth = Math.Clamp(cfg.LineWidth, 1, 8);
@@ -269,6 +280,7 @@ namespace Vawe.Cui
 
         void Line(BlockPos origin, double x1, double y1, double z1, double x2, double y2, double z2, int color)
         {
+            if (origin.dimension != sys.MyDim) return; // another world's box: not drawn here
             if (linesLeft-- <= 0) return;
             capi.Render.RenderLine(origin, (float)x1, (float)y1, (float)z1, (float)x2, (float)y2, (float)z2, color);
         }

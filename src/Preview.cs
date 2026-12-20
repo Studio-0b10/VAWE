@@ -50,6 +50,8 @@ namespace Vawe
         void Box(IPlayer pl, int slot, BlockPos min, BlockPos max, int color)
         {
             if (CuiDrawsBoxes(pl)) return; // VAWE CUI draws its own (nicer) boxes for this player
+            // a box in another world must not show in the world this player is in (the game draws it at the same x, y, z)
+            if (Dims.Of(min.InternalY) != (pl?.Entity?.Pos?.Dimension ?? 0)) { ClearBox(pl, slot); return; }
             try
             {
                 // Cube mode takes the start block and the block past the end corner
