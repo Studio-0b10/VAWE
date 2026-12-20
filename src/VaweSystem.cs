@@ -310,6 +310,12 @@ namespace Vawe
                     .HandleWith(OnCancel)
                 .EndSubCommand()
 
+                .BeginSubCommand("next")
+                    .WithDescription("Move a queued job to the front, so it runs as soon as the job (or batch piece) running now is done: /vawe next <id>. /vawe status lists the ids.")
+                    .WithArgs(p.Int("id"))
+                    .HandleWith(args => OnNext((int)args[0]))
+                .EndSubCommand()
+
                 .BeginSubCommand("pause").WithDescription("Pause the running job").HandleWith(_ => { paused = true; return TextCommandResult.Success("VAWE paused. /vawe resume to go on."); }).EndSubCommand()
                 .BeginSubCommand("resume").WithDescription("Resume after /vawe pause").HandleWith(_ => { paused = false; return TextCommandResult.Success("VAWE resumed."); }).EndSubCommand()
 
@@ -375,7 +381,7 @@ namespace Vawe
             "/vawe preview [on|off] - see the box first, then /vawe confirm; /vawe size - size of your selection\n" +
             "/vawe ghost <file> [x y z] [rotation] - lay a build out as a ghost to build by hand (nothing placed); progress, layer <n>|all|auto, next, prev, off\n" +
             "/vawe materials <file>|ghost - the blocks a build needs, or what your ghost still needs and what you have\n" +
-            "/vawe status, pause, resume, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed gentle|slow|normal|fast|turbo, list [filter]\n" +
+            "/vawe status, pause, resume, next <id>, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed gentle|slow|normal|fast|turbo, list [filter]\n" +
             "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen (in a realm too: the numbers you see there).\n" + LimitsText() + "\nType /vawe help <command> for details and an example, e.g. /vawe help pasteat";
 
         // /vawe help <command>: syntax, what it does and an example, from the same manual the VAWE CUI add-on shows
@@ -1489,6 +1495,23 @@ namespace Vawe
         }
 
         /// <summary>/vawe cancel &lt;id&gt;: stop the running job or take one job out of the queue.</summary>
+        /// <summary>/vawe next: a queued job jumps to the front (e.g. a small platform stuck behind a big batch).</summary>
+        TextCommandResult OnNext(int id)
+        {
+            if (current != null && current.Id == id) return TextCommandResult.Success($"Job #{id} is already running.");
+            var q = queue.FirstOrDefault(x => x.Id == id);
+            if (q == null) return TextCommandResult.Error($"No queued job #{id}. /vawe status lists them.");
+            var front = queue.Count > 0 ? queue.Peek() : null;
+            if (front != null && front.Held && front != q) ClearBox(OwnerOf(front), SlotPreview);
+            var rest = queue.Where(x => x != q).ToList();
+            queue.Clear();
+            queue.Enqueue(q);
+            foreach (var x in rest) queue.Enqueue(x);
+            try { SaveQueueState(); } catch { }
+            string after = current != null ? $" It runs as soon as job #{current.Id} ({current.Label}) is done" + (current.Group != 0 ? ", before the rest of that batch" : "") + "." : " It runs next.";
+            return TextCommandResult.Success($"Moved job #{q.Id} ({q.Label}) to the front of the queue." + after + (paused ? " VAWE is paused: /vawe resume to go on." : ""));
+        }
+
         TextCommandResult CancelById(int id)
         {
             if (current != null && current.Id == id)

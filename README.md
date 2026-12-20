@@ -122,6 +122,7 @@ Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivil
 |---|---|
 | `/vawe status` | Progress of the running job and the queue. |
 | `/vawe pause`, `/vawe resume` | Pause and resume. |
+| `/vawe next <id>` | Move a queued job to the front: it runs as soon as the job (or batch piece) running now is done. Handy for a small job stuck behind a big batch. |
 | `/vawe cancel [all]` | Stop the running job (and with `all`, the whole queue). What is done stays, and can be undone. |
 | `/vawe cancel <id>` | Stop job `<id>` if it is running, or take it out of the queue. `#12` works too. |
 | `/vawe cancel batch` | Stop the running batch, drop the rest of it, and take back what it built. Inside a script it stops just that batch; the script's other jobs carry on. With no batch running it stops the script. |
