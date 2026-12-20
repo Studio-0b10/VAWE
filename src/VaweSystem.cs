@@ -761,7 +761,7 @@ namespace Vawe
             string path = ResolveSchematic(file, out string err);
             if (path == null) return TextCommandResult.Error(err);
             { string le = QueueLimitError(args); if (le != null) return TextCommandResult.Error(le); }
-            if (at.X < 0 || at.Z < 0 || at.X >= sapi.WorldManager.MapSizeX || at.Z >= sapi.WorldManager.MapSizeZ)
+            if (at.X < 0 || at.Z < 0 || at.X >= Dims.Width(at.Y, sapi.WorldManager.MapSizeX) || at.Z >= Dims.Width(at.Y, sapi.WorldManager.MapSizeZ))
                 return TextCommandResult.Error($"{Show(at)} is outside the world. Use the coordinates shown on your screen (plain numbers), or ~ for relative to you.");
 
             var job = new Job
@@ -913,6 +913,7 @@ namespace Vawe
             var cells = new Dictionary<(int, int, int), Cell>();
             int ox = job.Origin.X, oy = job.Origin.Y, oz = job.Origin.Z;
             int yLo = Dims.Base(oy), yHi = yLo + mapY; // its own world's floor and ceiling
+            mapX = Dims.Width(oy, mapX); mapZ = Dims.Width(oy, mapZ); // other worlds run past the main map's edge
             for (int i = 0; i < schem.Indices.Count; i++)
             {
                 uint idx = schem.Indices[i];
@@ -1096,7 +1097,7 @@ namespace Vawe
             }
             if (!count) mask = BlockMask.And(mask, GlobalMask(args));
             if (!GetArea(args, corners, out BlockPos c1, out BlockPos c2, out string aerr)) return TextCommandResult.Error(aerr);
-            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+            int mapX = Dims.Width(c1.Y, sapi.WorldManager.MapSizeX), mapY = sapi.WorldManager.MapSizeY, mapZ = Dims.Width(c1.Y, sapi.WorldManager.MapSizeZ);
             int x1 = GameMath.Clamp(Math.Min(c1.X, c2.X), 0, mapX - 1), x2 = GameMath.Clamp(Math.Max(c1.X, c2.X), 0, mapX - 1);
             if (Dims.Of(c1.Y) != Dims.Of(c2.Y)) return TextCommandResult.Error("Both corners must be in the same world.");
             int yLo = Dims.Base(c1.Y);
@@ -1195,7 +1196,7 @@ namespace Vawe
         TextCommandResult QueueShape(TextCommandCallingArgs args, Shape shape, BlockPattern pattern, BlockMask smask, string replay, BlockPos c)
         {
             shape.Bounds(out int bx1, out int by1, out int bz1, out int bx2, out int by2, out int bz2);
-            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+            int mapX = Dims.Width(c.Y, sapi.WorldManager.MapSizeX), mapY = sapi.WorldManager.MapSizeY, mapZ = Dims.Width(c.Y, sapi.WorldManager.MapSizeZ);
             int x1 = Math.Max(bx1, 0), x2 = Math.Min(bx2, mapX - 1);
             int sLo = Dims.Base(c.Y);
             int y1 = Math.Max(by1, sLo), y2 = Math.Min(by2, sLo + mapY - 1);
@@ -1360,7 +1361,7 @@ namespace Vawe
 
         Job MakeRelightJob(string owner, BlockPos c1, BlockPos c2, string label)
         {
-            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+            int mapX = Dims.Width(c1.Y, sapi.WorldManager.MapSizeX), mapY = sapi.WorldManager.MapSizeY, mapZ = Dims.Width(c1.Y, sapi.WorldManager.MapSizeZ);
             int x1 = GameMath.Clamp(Math.Min(c1.X, c2.X), 0, mapX - 1), x2 = GameMath.Clamp(Math.Max(c1.X, c2.X), 0, mapX - 1);
             int rLo = Dims.Base(c1.Y);
             int y1 = GameMath.Clamp(Math.Min(c1.Y, c2.Y), rLo, rLo + mapY - 1), y2 = GameMath.Clamp(Math.Max(c1.Y, c2.Y), rLo, rLo + mapY - 1);

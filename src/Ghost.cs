@@ -174,7 +174,7 @@ namespace Vawe
             int rot = 0;
             if (rest.Length > ri && (!int.TryParse(rest[ri], out rot) || rot % 90 != 0)) return TextCommandResult.Error("Rotation must be 0, 90, 180 or 270.");
             rot = ((rot % 360) + 360) % 360;
-            if (at.X < 0 || at.Z < 0 || at.X >= sapi.WorldManager.MapSizeX || at.Z >= sapi.WorldManager.MapSizeZ) return TextCommandResult.Error($"{Show(at)} is outside the world.");
+            if (at.X < 0 || at.Z < 0 || at.X >= Dims.Width(at.Y, sapi.WorldManager.MapSizeX) || at.Z >= Dims.Width(at.Y, sapi.WorldManager.MapSizeZ)) return TextCommandResult.Error($"{Show(at)} is outside the world.");
 
             var spec = new GhostSpec { Owner = uid, OwnerName = pl?.PlayerName ?? "Console", File = Path.GetRelativePath(WorldEditFolder(), path).Replace('\\', '/'), X = at.X, Y = at.Y, Z = at.Z, Rot = rot, Mirror = mirror };
             ghostSpecs[uid] = spec;
@@ -350,7 +350,7 @@ namespace Vawe
             ghostPlans[spec.Owner] = plan;
             string path = Path.Combine(WorldEditFolder(), spec.File);
             if (!File.Exists(path)) { plan.Error = $"the file {spec.File} is gone from the WorldEdit folder"; return; }
-            int mapX = sapi.WorldManager.MapSizeX, mapY = sapi.WorldManager.MapSizeY, mapZ = sapi.WorldManager.MapSizeZ;
+            int mapX = Dims.Width(spec.Y, sapi.WorldManager.MapSizeX), mapY = sapi.WorldManager.MapSizeY, mapZ = Dims.Width(spec.Y, sapi.WorldManager.MapSizeZ);
             EnumAxis? mirror = spec.Mirror == null ? null : VaweExtras.TryParseAxis(spec.Mirror, out var ax) ? ax : null;
             Task.Run(() =>
             {

@@ -24,6 +24,13 @@ namespace Vawe
         /// <summary>The game's form (Y as seen, dimension set), for anything the game looks up by position (block entities, decor, creatures).</summary>
         public static BlockPos Real(BlockPos p) => p == null ? null : new BlockPos(p.X, p.InternalY, p.Z);
 
+        /// <summary>How far x and z may go in another world. The game lets other dimensions run past the main map's width
+        /// (WorldMap.IsValidPos), and Manifold/DonJon's Realms put their worlds there, so only the main world uses the map size.
+        /// 2^25 keeps every chunk inside VAWE's column keys (20 bits of chunks).</summary>
+        public const int OtherWorldWidth = 1 << 25;
+        /// <summary>The x (or z) size of the world an internal y lies in: the map size in the main world, OtherWorldWidth elsewhere.</summary>
+        public static int Width(int y, int mapSize) => Of(y) == 0 ? mapSize : OtherWorldWidth;
+
         /// <summary>A chunk column of one dimension. Main world keys are the same numbers VAWE always used (saved queues still read).</summary>
         public static long ColKey(int cx, int cz, int dim) => ((long)(cx + (dim << 20)) << 32) | (uint)cz;
         public static (int cx, int cz, int dim) FromColKey(long key) { int hi = (int)(key >> 32); return (hi & 0xFFFFF, (int)(uint)key, hi >> 20); }

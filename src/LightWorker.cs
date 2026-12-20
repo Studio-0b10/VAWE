@@ -20,6 +20,7 @@ namespace Vawe
     {
         readonly ICoreServerAPI sapi;
         readonly object illuminator;
+        readonly object illuminatorOther; // other worlds run past the main map's width, so their calculator is sized wider
         readonly MethodInfo fullRelight;
         volatile int state;                 // 0 idle, 1 work handed over, 2 working, 3 done
         BlockPos workMin, workMax;
@@ -45,8 +46,10 @@ namespace Vawe
                 fullRelight = type.GetMethod("FullRelight", new[] { typeof(BlockPos), typeof(BlockPos) });
                 if (ctor == null || init == null || fullRelight == null) { Problem = "game lighting methods not found"; return; }
                 illuminator = ctor.Invoke(new object[] { worldMap, sapi.World.GetBlockAccessor(false, false, false), 32 });
+                illuminatorOther = ctor.Invoke(new object[] { worldMap, sapi.World.GetBlockAccessor(false, false, false), 32 });
                 int sun = server.GetType().GetField("sunBrightness", all)?.GetValue(server) is int sb ? sb : sapi.World.SunBrightness;
                 init.Invoke(illuminator, new object[] { sapi.World.Blocks, (ushort)sun, sapi.WorldManager.MapSizeX, sapi.WorldManager.MapSizeY, sapi.WorldManager.MapSizeZ });
+                init.Invoke(illuminatorOther, new object[] { sapi.World.Blocks, (ushort)sun, Dims.OtherWorldWidth, sapi.WorldManager.MapSizeY, Dims.OtherWorldWidth });
                 sapi.Server.AddServerThread("VaweLight", this);
                 Available = true;
             }
@@ -80,7 +83,7 @@ namespace Vawe
             state = 2;
             var sw = Stopwatch.StartNew();
             // Never let an exception out of here: the game shuts the whole server down for one
-            try { fullRelight.Invoke(illuminator, new object[] { workMin, workMax }); }
+            try { fullRelight.Invoke(workMin.InternalY >= Dims.Boundary ? illuminatorOther : illuminator, new object[] { workMin, workMax }); }
             catch (Exception e) { error = (e.InnerException ?? e).Message; }
             workMs = sw.Elapsed.TotalMilliseconds;
             state = 3;
