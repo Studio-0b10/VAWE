@@ -695,32 +695,40 @@ namespace Vawe
             if (end.X - start.X > 1024 || end.Y - start.Y > 1024 || end.Z - start.Z > 1024) return TextCommandResult.Error("The export format holds at most 1024 blocks in each direction.");
 
             // The area has to be loaded, or the file comes out empty (from the console, or far from every player).
-            var missing = new List<(int, int)>();
-            if (Dims.Of(start.Y) != Dims.Of(end.Y - 1)) return TextCommandResult.Error("Both corners must be in the same world.");
-            int exDim = Dims.Of(start.Y);
-            int sy = Math.Min(start.Y, Dims.Base(start.Y) + sapi.WorldManager.MapSizeY - 1) / CS;
-            for (int cx = start.X / CS; cx <= (end.X - 1) / CS; cx++)
-                for (int cz = start.Z / CS; cz <= (end.Z - 1) / CS; cz++)
-                    if (sapi.World.BlockAccessor.GetChunk(cx, sy, cz) == null) missing.Add((cx, cz));
-            if (missing.Count == 0) return TextCommandResult.Success(ExportNow(name, start, end));
-            int left = missing.Count;
-            if (exDim != 0)
+            // a and b carry the world in Y; start and end have it split off, so their Y alone would always say "main world".
+            if (Dims.Of(a.InternalY) != Dims.Of(b.InternalY)) return TextCommandResult.Error("Both corners must be in the same world.");
+            int bottom = Dims.Base(start.InternalY);
+            int cy = Math.Clamp(start.InternalY, bottom, bottom + sapi.WorldManager.MapSizeY - 1) / CS;
+            int mapX = Dims.Width(start.InternalY, sapi.WorldManager.MapSizeX), mapZ = Dims.Width(start.InternalY, sapi.WorldManager.MapSizeZ);
+            var columns = new List<(int cx, int cz)>();
+            for (int cx = Math.Max(0, start.X) / CS; cx <= (Math.Min(end.X, mapX) - 1) / CS; cx++)
+                for (int cz = Math.Max(0, start.Z) / CS; cz <= (Math.Min(end.Z, mapZ) - 1) / CS; cz++)
+                    columns.Add((cx, cz));
+            int missing = columns.Count(c => sapi.World.BlockAccessor.GetChunk(c.cx, cy, c.cz) == null);
+            if (missing == 0) return TextCommandResult.Success(ExportNow(name, start, end));
+            ExportWhenLoaded(args, name, start, end, columns, cy);
+            return TextCommandResult.Success($"VAWE: loading {missing} chunk column(s) first, then saving {name}.");
+        }
+
+        /// <summary>Loads these chunk columns in the area's own world and saves once all of them are there together. Nothing is
+        /// saved when they do not all come within two minutes: a file with holes in it would look like a good one.</summary>
+        void ExportWhenLoaded(TextCommandCallingArgs args, string name, BlockPos start, BlockPos end, List<(int cx, int cz)> columns, int cy)
+        {
+            double giveUpAt = sapi.World.ElapsedMilliseconds + 120000;
+            long listener = 0;
+            listener = sapi.Event.RegisterGameTickListener(_ =>
             {
-                foreach (var (cx, cz) in missing) LoadColumn(cx, cz, exDim);
-                return TextCommandResult.Error($"VAWE: {missing.Count} chunk column(s) of that area are not loaded yet. Walk over to it (or wait a moment) and try again.");
-            }
-            foreach (var (cx, cz) in missing)
-                sapi.WorldManager.LoadChunkColumnPriority(cx, cz, new ChunkLoadOptions
-                {
-                    OnLoaded = () => sapi.Event.EnqueueMainThreadTask(() =>
-                    {
-                        if (--left != 0) return;
-                        string msg;
-                        try { msg = ExportNow(name, start, end); } catch (Exception e) { msg = "VAWE: export failed: " + e.Message; sapi.Logger.Error("[vawe] " + e); }
-                        Tell(args, msg);
-                    }, "vawe-export")
-                });
-            return TextCommandResult.Success($"VAWE: loading {missing.Count} chunk column(s) first, then saving {name}.");
+                double now = sapi.World.ElapsedMilliseconds;
+                int waiting = columns.Count(c => !ColumnReady(c.cx, c.cz, cy, now, 10000));
+                if (waiting > 0 && now < giveUpAt) return;
+                sapi.Event.UnregisterGameTickListener(listener);
+                string msg;
+                if (waiting > 0) msg = $"VAWE: {name} was not saved: {waiting} chunk column(s) of that area did not load. Try again closer to it, or in smaller parts.";
+                else
+                    try { msg = ExportNow(name, start, end); }
+                    catch (Exception e) { msg = "VAWE: export failed: " + e.Message; sapi.Logger.Error("[vawe] " + e); }
+                Tell(args, msg);
+            }, 100);
         }
 
         string ExportNow(string name, BlockPos start, BlockPos end)

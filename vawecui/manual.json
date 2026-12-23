@@ -10,7 +10,7 @@
     {
       "group": "Building",
       "syntax": "/vawe export <file> [x1 y1 z1 x2 y2 z2]",
-      "text": "Save your WorldEdit selection (or the box between two corners) to the WorldEdit folder, with support beams, decor, contents, armor stands and the VS Siding panels that share a block.",
+      "text": "Save your WorldEdit selection (or the box between two corners) to the WorldEdit folder, with support beams, decor, contents, armor stands and the VS Siding panels that share a block. If the area is not loaded yet, in the main world or a realm, it is loaded first; nothing is saved when part of it does not come.",
       "example": "/vawe export mytower"
     },
     {
