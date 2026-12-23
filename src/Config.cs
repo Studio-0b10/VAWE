@@ -67,6 +67,28 @@ namespace Vawe
         /// <summary>How many finished jobs can be undone (older undo data is deleted).</summary>
         public int UndoJobsKept = 3;
 
+        /// <summary>Small edits (under LightWhileBuildingBelow blocks) have their own, longer list: this many steps for each player.</summary>
+        public int SmallUndoJobsKept = 25;
+
+        /// <summary>Undoing also records how to do it again, for //redo.</summary>
+        public bool RedoEnabled = true;
+
+        /// <summary>The // commands (//set, //copy, //undo, ...), named and used as in WorldEdit.</summary>
+        public bool SlashCommands = true;
+
+        /// <summary>Most blocks //copy and //cut take into memory (about 30 bytes each while they are on somebody's clipboard).</summary>
+        public long MaxClipboardBlocks = 20000000;
+
+        /// <summary>Largest brush radius for players, and for players with LimitsBypassPrivilege.</summary>
+        public int MaxBrushRadius = 12;
+        public int MaxBrushRadiusAdmin = 32;
+
+        /// <summary>When somebody uses a built-in WorldEdit command (/we ...) that VAWE does better, ask first: yes runs it, no does not.</summary>
+        public bool AskBeforeBuiltIn = true;
+
+        /// <summary>After a yes, the same built-in command is not asked about again for this many minutes.</summary>
+        public double AskAgainMinutes = 10;
+
         /// <summary>During long jobs, save the world every this many seconds (0 = only at the end).</summary>
         public int SaveIntervalSeconds = 300;
 

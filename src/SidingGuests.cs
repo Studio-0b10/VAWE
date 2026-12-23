@@ -24,6 +24,30 @@ namespace Vawe
     {
         [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
         public List<SidingGuest> VaweSidingGuests;
+
+        /// <summary>//schem save: where the player stood and the shape of the area, so //schem load gives the same clipboard back.</summary>
+        [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public ClipInfo VaweClip;
+    }
+
+    public class ClipInfo
+    {
+        public int[] Offset;      // from the player's block to the lowest corner
+        public string Kind;       // Box, Cylinder or Ball
+        public double[] Round;    // middle x y z and radii x y z, from the lowest corner
+
+        public static ClipInfo Of(Region r)
+        {
+            var i = new ClipInfo { Offset = new[] { r.Min.X, r.Min.Y, r.Min.Z }, Kind = r.Kind.ToString() };
+            if (r.Kind != RegionKind.Box) i.Round = new[] { r.CX - r.Min.X, r.CY - r.Min.Y, r.CZ - r.Min.Z, r.RX, r.RY, r.RZ };
+            return i;
+        }
+
+        public Region Region(Region box)
+        {
+            if (!Enum.TryParse(Kind, out RegionKind k) || k == RegionKind.Box || Round?.Length != 6) return box;
+            return new Region { Kind = k, Min = box.Min, Max = box.Max, CX = Round[0], CY = Round[1], CZ = Round[2], RX = Round[3], RY = Round[4], RZ = Round[5] };
+        }
     }
 
     /// <summary>Talks to VS Siding by reflection, so VAWE still runs without it.</summary>

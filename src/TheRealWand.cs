@@ -55,6 +55,9 @@ namespace Vawe
             api.Logger.Notification("[vawe] The Real Wand: gave {0} magic wand item(s) the {1} look", n, style == "staff" ? "wizard staff" : "builder's axe");
         }
 
+        /// <summary>The game's own magic wand (whatever it looks like), which every player's game knows.</summary>
+        Item WandItem() => sapi.World.Items.FirstOrDefault(i => i?.Code != null && i.Class == "ItemMagicWand" && !i.Code.Equals(TheRealWandCode) && !i.Code.Equals(WizardStaffCode)) ?? sapi.World.GetItem(TheRealWandCode);
+
         void RegisterTheRealWand()
         {
             foreach (var name in new[] { "therealwand", "/therealwand" })
@@ -67,13 +70,12 @@ namespace Vawe
                         .RequiresPlayer()
                         .HandleWith(args =>
                         {
-                            var item = sapi.World.Items.FirstOrDefault(i => i?.Code != null && i.Class == "ItemMagicWand" && !i.Code.Equals(TheRealWandCode) && !i.Code.Equals(WizardStaffCode))
-                                       ?? sapi.World.GetItem(TheRealWandCode);
+                            var item = WandItem();
                             if (item == null) return TextCommandResult.Error("No magic wand item found in this game.");
                             var stack = new ItemStack(item);
                             if (!args.Caller.Player.InventoryManager.TryGiveItemstack(stack, true))
                                 sapi.World.SpawnItemEntity(stack, args.Caller.Player.Entity.Pos.XYZ);
-                            const string how = " To mark an area: type .we (or press your WorldEdit key), pick the Select tool, then left and right click two corners.";
+                            string how = cfg.SlashCommands ? " Left click marks one corner, right click the other." : " To mark an area: type .we (or press your WorldEdit key), pick the Select tool, then left and right click two corners.";
                             return WandStyleOf(cfg) switch
                             {
                                 "staff" => TextCommandResult.Success("A gnarled wizard staff drops, its blue gem humming. Don't worry about the wooden axe, laddie. Grab the wizard staff and make some magic." + how),

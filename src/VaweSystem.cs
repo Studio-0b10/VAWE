@@ -43,12 +43,14 @@ namespace Vawe
             if (cfg == null) { cfg = new VaweConfig(); }
             api.StoreModConfig(cfg, ConfigFile);
 
+            BlockMask.World = api.World;
             RegisterCommands();
+            StartSlashCommands();
             OpenShapeApi();
             if (cfg.EnableTheRealWand) RegisterTheRealWand();
             StartCuiLink();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { lightGuard?.Release(); RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { lightGuard?.Release(); CloseUnfinished(); RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
             // (no RestoreFalling on world save any more: see Liquids.cs)
             api.Event.RegisterGameTickListener(OnTick, Math.Max(10, cfg.TickIntervalMs));
             if (cfg.KeepBeamSupportMap) api.Event.ChunkColumnLoaded += (col, chunks) => VaweExtras.OnColumnLoaded(sapi, col, chunks);
@@ -65,12 +67,13 @@ namespace Vawe
                 {
                     var rec = JsonConvert.DeserializeObject<UndoRecord>(File.ReadAllText(Path.Combine(dir, "manifest.json")));
                     rec.Dir = dir;
-                    undoRecords.Add(rec);
+                    (rec.IsRedo ? redoRecords : undoRecords).Add(rec);
                     nextJobId = Math.Max(nextJobId, rec.JobId + 1);
                 }
                 catch { /* half-written folder from a crash: ignore */ }
             }
             undoRecords.Sort((a, b) => a.JobId.CompareTo(b.JobId));
+            redoRecords.Sort((a, b) => a.JobId.CompareTo(b.JobId));
             // job numbers keep counting across restarts (not only past the undo records kept), so logs never repeat one
             try { if (int.TryParse(File.ReadAllText(Path.Combine(undoRoot, "next-job.txt")).Trim(), out int nj)) nextJobId = Math.Max(nextJobId, nj); } catch { }
             StartGhosts();
@@ -361,7 +364,7 @@ namespace Vawe
         }
 
         string HelpText() =>
-            "VAWE commands (the area is your WorldEdit selection: type .we, pick Select, click two corners with the magic wand; or add two corners x y z x y z):\n" +
+            "VAWE commands (the area is your WorldEdit selection: //wand, then left and right click two corners; or add two corners x y z x y z):\n" +
             "/vawe paste <file> [rotation] [-nolava|-nowater|-noliquids] - paste at your WorldEdit start mark, or where you stand\n" +
             "/vawe pasteat <file> <x y z> [rotation] [mirror:x|z] [-a] [-nolava|-nowater|-noliquids] - also brings support beams, decor and armor stands\n" +
             "/vawe export <file> [x y z x y z] - save your selection like /we export, plus VS Siding panels that share a block\n" +
@@ -374,13 +377,14 @@ namespace Vawe
             "/vawe count <mask> - count matching blocks; /vawe distr - list the blocks in an area\n" +
             "/vawe walls|outline <blocks> - walls or a hollow box around the selection\n" +
             "/vawe gmask <mask>|off - limit all your edits to matching blocks\n" +
-            "Masks: rock-*, !air, air, solid, surface, exposed, >soil-* (on soil), <air (under air), a&b (both). Add m:<mask> to shapes, fill and paste; -a on pasteat skips the file's air\n" +
+            "Masks: rock-*, !air, air, solid, existing, liquid, %30 (random), surface, exposed, >soil-* (on soil), <air (under air), a&b (both). Add m:<mask> to shapes, fill and paste; -a on pasteat skips the file's air\n" +
             "/vawe sphere|hsphere <blocks> <radius> [thickness] [x y z] - centred where you stand\n" +
             "/vawe cyl|hcyl <blocks> <radius> <height> [thickness] [x y z], pyramid|hpyramid <blocks> <size> [thickness] [x y z]\n" +
             "/vawe relight [x y z x y z | pending] - fix dark or wrongly lit patches (done by itself once all queued building is finished)\n" +
             "/vawe preview [on|off] - see the box first, then /vawe confirm; /vawe size - size of your selection\n" +
             "/vawe ghost <file> [x y z] [rotation] - lay a build out as a ghost to build by hand (nothing placed); progress, layer <n>|all|auto, next, prev, off\n" +
             "/vawe materials <file>|ghost - the blocks a build needs, or what your ghost still needs and what you have\n" +
+            "If you know WorldEdit, you already know the // commands: //help lists them. Same engine, same undo\n" +
             "/vawe status, pause, resume, next <id>, cancel [all|batch|<id>], undo (a batch or script undoes as one), speed gentle|slow|normal|fast|turbo, list [filter]\n" +
             "Coordinates: ~ = relative to you, = absolute, plain = as shown on screen (in a realm too: the numbers you see there).\n" + LimitsText() + "\nType /vawe help <command> for details and an example, e.g. /vawe help pasteat";
 
@@ -408,7 +412,7 @@ namespace Vawe
         static IEnumerable<string> CommandWords(string syntax)
         {
             var parts = syntax.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 2) return Enumerable.Empty<string>();
+            if (parts.Length < 2 || parts[0] != "/vawe") return Enumerable.Empty<string>();
             return parts[1].Split('|').Select(w => w.Trim(',', '[', ']').ToLowerInvariant()).Where(w => w.Length > 0);
         }
 
@@ -1102,13 +1106,15 @@ namespace Vawe
         }
 
         TextCommandResult OnFill(TextCommandCallingArgs args, string patternText, string maskText, int cornersArg, int boxMode = 0, bool distr = false)
+            => FillCore(args, patternText, maskText, args.Parsers[cornersArg].IsMissing ? null : (string)args[cornersArg], boxMode, distr);
+
+        TextCommandResult FillCore(TextCommandCallingArgs args, string patternText, string maskText, string corners, int boxMode = 0, bool distr = false)
         {
             bool count = patternText == null;
             BlockPattern pattern = null;
             if (!count) { pattern = BlockPattern.Parse(sapi.World, patternText, out string perr); if (pattern == null) return TextCommandResult.Error(perr); }
             BlockMask mask = null;
             if (maskText != null) { mask = BlockMask.Parse(maskText, out string merr); if (mask == null) return TextCommandResult.Error(merr); }
-            string corners = args.Parsers[cornersArg].IsMissing ? null : (string)args[cornersArg];
             if (corners != null)
             {
                 var ct = corners.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -1149,12 +1155,22 @@ namespace Vawe
                         job.Total += c.Volume;
                         cells.Add(c);
                     }
+            // a cylinder or sphere selection (//sel cyl): only what is inside it
+            var region = corners == null ? SelectedRegion(args.Caller.Player?.PlayerUID ?? "console") : null;
+            if (region != null && region.Kind != RegionKind.Box)
+            {
+                job.Shape = region.ToShape(boxMode);
+                job.Label = distr || count ? job.Label : job.Shape.Describe() + " of " + pattern.Text;
+                cells.RemoveAll(c => !job.Shape.BoxMayContain(c.MinX, c.MinY, c.MinZ, c.MaxX, c.MaxY, c.MaxZ));
+                job.Total = cells.Sum(c => c.Volume);
+            }
             string box = $"=={x1} =={y1} =={z1} =={x2} =={y2} =={z2}";
             if (!count) job.Replay = boxMode > 0 ? $"{(boxMode == 2 ? "outline" : "walls")} {pattern.Text} {box}" + (mask != null ? " m:" + mask.Text : "")
                                    : mask != null ? $"replace {mask.Text} {pattern.Text} {box}" : $"fill {pattern.Text} {box}";
+            if (!count && region != null && region.Kind != RegionKind.Box) job.Replay = ShapeReplay(job.Shape, pattern, mask);
             job.Cells = OrderCells(cells, count);
             job.Ready = true;
-            if (!count) { string le = QueueLimitError(args) ?? BlockLimitError(Unlimited(args.Caller), job.Total, "That area"); if (le != null) return TextCommandResult.Error(le); }
+            if (!count) { string le = QueueLimitError(args) ?? SessionLimitError(args, job.Total) ?? BlockLimitError(Unlimited(args.Caller), job.Total, "That area"); if (le != null) return TextCommandResult.Error(le); }
             queue.Enqueue(job);
             int ahead = queue.Count - 1 + (current != null ? 1 : 0);
             return TextCommandResult.Success($"VAWE job #{job.Id}: {job.Label}, {x2 - x1 + 1}x{y2 - y1 + 1}x{z2 - z1 + 1} = {job.Total:N0} blocks, from {Show(new BlockPos(x1, y1, z1))} to {Show(new BlockPos(x2, y2, z2))}." + (ahead > 0 ? $" {ahead} job(s) ahead." : "") + LightingNote());
@@ -1170,9 +1186,13 @@ namespace Vawe
                 ShapeKind.Pyramid => $"/vawe {cmd} <blocks> <size>" + (hollow ? " [thickness]" : "") + " [x y z]",
                 _ => $"/vawe {cmd} <blocks> <radius>" + (hollow ? " [thickness]" : "") + " [x y z]",
             };
-            var pattern = BlockPattern.Parse(sapi.World, (string)args[0], out string perr);
+            return ShapeCore(args, kind, hollow, cmd, usage, (string)args[0], args.Parsers[1].IsMissing ? new string[0] : ((string)args[1]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        TextCommandResult ShapeCore(TextCommandCallingArgs args, ShapeKind kind, bool hollow, string cmd, string usage, string blocks, string[] t)
+        {
+            var pattern = BlockPattern.Parse(sapi.World, blocks, out string perr);
             if (pattern == null) return TextCommandResult.Error(perr);
-            var t = args.Parsers[1].IsMissing ? new string[0] : ((string)args[1]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             int half = 0;
             if (t.Any(w => w.Equals("top", StringComparison.OrdinalIgnoreCase))) half = 1;
             if (t.Any(w => w.Equals("bottom", StringComparison.OrdinalIgnoreCase))) half = -1;
@@ -1182,6 +1202,20 @@ namespace Vawe
             int need = kind == ShapeKind.Cylinder ? 2 : 1;
             if (t.Length < need) return TextCommandResult.Error("Usage: " + usage);
             var nums = new int[need];
+            // an oval, as in WorldEdit: 5,7 (cylinder: north-south, east-west) or 5,3,7 (sphere: north-south, up-down, east-west)
+            double[] oval = null;
+            string radiusText = t[0];
+            if (kind != ShapeKind.Pyramid && (t[0].Contains(',') || t[0].Contains('.')))
+            {
+                var parts = t[0].Split(',');
+                oval = new double[parts.Length];
+                for (int i = 0; i < parts.Length; i++)
+                    if (!double.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out oval[i]) || oval[i] < 0 || double.IsInfinity(oval[i]) || double.IsNaN(oval[i])) return TextCommandResult.Error($"'{t[0]}' is not a radius. Usage: {usage}");
+                int want = kind == ShapeKind.Sphere ? 3 : 2;
+                if (oval.Length != 1 && oval.Length != want) return TextCommandResult.Error($"Give one radius, or {want} with commas between them. Usage: {usage}");
+                if (oval.Length == 1) oval = Enumerable.Repeat(oval[0], want).ToArray();
+                t[0] = Math.Max(1, (int)Math.Ceiling(oval.Max())).ToString();
+            }
             for (int i = 0; i < need; i++)
                 if (!int.TryParse(t[i], out nums[i]) || nums[i] < 1) return TextCommandResult.Error($"'{t[i]}' should be a whole number of 1 or more. Usage: {usage}");
             int rest = t.Length - need;
@@ -1208,8 +1242,12 @@ namespace Vawe
             int maxSize = sapi.WorldManager.MapSizeY * 4;
             if (nums[0] > maxSize) return TextCommandResult.Error($"That is too big (max {maxSize}).");
             var shape = new Shape { Kind = kind, CX = c.X, CY = c.Y, CZ = c.Z, Radius = nums[0], Height = kind == ShapeKind.Cylinder ? nums[1] : 0, Thickness = hollow ? thickness : 0, Half = kind == ShapeKind.Sphere ? half : 0 };
+            if (oval != null)
+            {
+                shape.RZ = Math.Max(oval[0], 0.01); shape.RX = Math.Max(oval[^1], 0.01); shape.RY = kind == ShapeKind.Sphere ? Math.Max(oval[1], 0.01) : 0;
+            }
             if (hollow && thickness >= (kind == ShapeKind.Pyramid ? nums[0] : nums[0] + 1)) shape.Thickness = 0;
-            string replay = $"{cmd} {pattern.Text} {string.Join(" ", nums)}" + (hollow ? $" {thickness}" : "") + $" =={c.X} =={c.Y} =={c.Z}" + (half > 0 ? " top" : half < 0 ? " bottom" : "");
+            string replay = $"{cmd} {pattern.Text} {(oval != null ? radiusText : nums[0].ToString())}" + (need > 1 ? " " + nums[1] : "") + (hollow ? $" {thickness}" : "") + $" =={c.X} =={c.Y} =={c.Z}" + (half > 0 ? " top" : half < 0 ? " bottom" : "");
             return QueueShape(args, shape, pattern, smask, replay, c);
         }
 
@@ -1254,7 +1292,7 @@ namespace Vawe
             job.Ready = true;
             {
                 bool free = Unlimited(args.Caller);
-                string le = QueueLimitError(args);
+                string le = QueueLimitError(args) ?? (HasSessionLimit(args) ? SessionLimitError(args, ShapeBlocks(shape, cells, SessionLimit(args) + 1)) : null);
                 if (le == null && !free && cfg.MaxJobBlocks > 0 && job.Total > cfg.MaxJobBlocks) le = BlockLimitError(false, ShapeBlocks(shape, cells), "That shape");
                 if (le != null) return TextCommandResult.Error(le);
             }
@@ -1446,7 +1484,17 @@ namespace Vawe
                 Replay = "undo #" + rec.JobId + (batchOnly ? " batch" : ""), // so a restart carries on with it
                 Ready = true,
             };
-            // Newest job first and each job's pieces in reverse, so overlapping snapshots end at the oldest state
+            int pieces = UndoCells(job, recs);
+            queue.Enqueue(job);
+            bool partial = recs.Any(r => !r.Complete);
+            return group
+                ? $"VAWE: undoing {unitLabel}: {recs.Count} job(s), {pieces:N0} pieces" + (partial ? " (it was cancelled part way)." : ".")
+                : $"VAWE: undoing job #{rec.JobId} ({rec.Label}), {rec.Cells.Count:N0} pieces" + (rec.Complete ? "." : " (it was cancelled part way).");
+        }
+
+        /// <summary>The pieces that put these records back: newest job first and each job's pieces in reverse, so overlapping snapshots end at the oldest state.</summary>
+        static int UndoCells(Job job, List<UndoRecord> recs)
+        {
             int pieces = 0;
             for (int r = recs.Count - 1; r >= 0; r--)
             {
@@ -1460,11 +1508,7 @@ namespace Vawe
                     pieces++;
                 }
             }
-            queue.Enqueue(job);
-            bool partial = recs.Any(r => !r.Complete);
-            return group
-                ? $"VAWE: undoing {unitLabel}: {recs.Count} job(s), {pieces:N0} pieces" + (partial ? " (it was cancelled part way)." : ".")
-                : $"VAWE: undoing job #{rec.JobId} ({rec.Label}), {rec.Cells.Count:N0} pieces" + (rec.Complete ? "." : " (it was cancelled part way).");
+            return pieces;
         }
 
         TextCommandResult OnCancel(TextCommandCallingArgs args)
@@ -1587,7 +1631,17 @@ namespace Vawe
 
         // ------------------------------------------------------------------ WorldEdit marks (optional, by reflection)
 
+        /// <summary>The area this player has marked: VAWE's own selection (//pos1, //pos2, the wand), which follows the built-in editor's marks.</summary>
         (BlockPos start, BlockPos min, BlockPos max) GetWorldEditMarks(string uid)
+        {
+            var sel = Selected(uid);
+            if (sel == null) return (null, null, null);
+            var r = sel.Region();
+            if (r == null) return (sel.P1, null, null);
+            return (sel.P1 ?? r.Min, r.Min, r.Max.AddCopy(1, 1, 1)); // max is exclusive, like the built-in editor's
+        }
+
+        (BlockPos start, BlockPos min, BlockPos max) BuiltInMarks(string uid)
         {
             try
             {
@@ -1697,7 +1751,9 @@ namespace Vawe
             PumpPrepare(); // read the next paste's file while this one builds
             if (current == null)
             {
-                if (queue.Count == 0 || !queue.Peek().Ready) return;
+                if (queue.Count == 0) return;
+                if (queue.Peek().Plan != null) { if (!paused) RunPlan(queue.Peek(), playersOn); return; }
+                if (!queue.Peek().Ready) return;
                 if (HoldForPreview(queue.Peek())) return;
                 current = queue.Dequeue();
                 StartJob(current);
@@ -1718,7 +1774,8 @@ namespace Vawe
                     lightBacklog = lightGuard.QueuedLightUpdates();
                     lightQueueBehind = lightBacklog > cfg.MaxGameLightBacklog;
                 }
-                if (lightQueueBehind && job.Kind != JobKind.Relight && job.Kind != JobKind.Count) { noFreezeNote = $"waiting for the game's lighting to catch up ({lightBacklog:N0} light updates queued)"; return; }
+                if (lightQueueBehind && job.Kind != JobKind.Relight && job.Kind != JobKind.Count && job.Kind != JobKind.Copy && job.Total >= cfg.LightWhileBuildingBelow) // small fix-up jobs never wait for it
+                    { noFreezeNote = $"waiting for the game's lighting to catch up ({lightBacklog:N0} light updates queued)"; return; }
                 noFreezeNote = null;
             }
             UpdateJobPiece(job, now);
@@ -1793,13 +1850,19 @@ namespace Vawe
                     }
                     continue;
                 }
-                try { ProcessCell(job, cell); }
-                catch (Exception e) { sapi.Logger.Error($"[vawe] Job #{job.Id} piece at chunk {cell.CX},{cell.CZ} failed: {e}"); }
+                bool ok = false;
+                try
+                {
+                    // the chunk can be unloaded between the check above and here: writes into it would vanish without a word
+                    ok = job.Kind == JobKind.Relight || sapi.WorldManager.GetChunk(cell.CX, cell.MinY / CS, cell.CZ) != null;
+                    if (ok) ProcessCell(job, cell);
+                    ok = ok && (job.Kind == JobKind.Relight || sapi.WorldManager.GetChunk(cell.CX, cell.MinY / CS, cell.CZ) != null);
+                }
+                catch (Exception e) { ok = false; sapi.Logger.Error($"[vawe] Job #{job.Id} piece at chunk {cell.CX},{cell.CZ} failed: {e}"); }
+                if (!ok) RetryPiece(job, cell);
                 // Undo: check the piece against its snapshot right away and put it back again if a write did not stick
-                if (job.Kind == JobKind.Undo) try { CheckUndoCell(job, cell); } catch (Exception e) { sapi.Logger.Warning($"[vawe] undo check of the piece at chunk {cell.CX},{cell.CZ} failed: {e.Message}"); }
+                if (ok && job.Kind == JobKind.Undo) try { CheckUndoCell(job, cell); } catch (Exception e) { sapi.Logger.Warning($"[vawe] undo check of the piece at chunk {cell.CX},{cell.CZ} failed: {e.Message}"); }
                 blockAllowance -= blocksWritten;
-                if (false) try { }
-                catch (Exception e) { sapi.Logger.Error($"[vawe] Job #{job.Id} piece at chunk {cell.CX},{cell.CZ} failed: {e}"); }
                 job.Next++;
                 pieces++;
 
@@ -1814,7 +1877,7 @@ namespace Vawe
             {
                 job.LastMessageMs = now;
                 string extra = job.WaitingSinceMs > 0 && now - job.WaitingSinceMs > 5000 ? " (waiting for chunks to load)" : job.LightWaitNote != null ? $" ({job.LightWaitNote})" : "";
-                Tell(job, ProgressLine(job) + extra);
+                if (!job.Silent) Tell(job, ProgressLine(job) + extra);
             }
             if (cfg.SaveIntervalSeconds > 0 && now - job.LastSaveMs >= cfg.SaveIntervalSeconds * 1000)
             {
@@ -1839,12 +1902,23 @@ namespace Vawe
             job.StartedMs = job.LastMessageMs = job.LastSaveMs = now;
             if (job.Kind == JobKind.Undo && job.Replays != null && heldCount > 0) foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) ForgetHeldOfJob(r.JobId);
             if (job.Kind == JobKind.Undo && job.Replays != null && flowCount > 0) foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) ForgetFlowOfJob(r.JobId);
-            if (cfg.UndoEnabled && job.Kind != JobKind.Undo && job.Kind != JobKind.Count && job.Kind != JobKind.Relight && job.Kind != JobKind.Liquids && undoRoot != null)
+            if (cfg.UndoEnabled && (job.Kind != JobKind.Undo || cfg.RedoEnabled) && job.Kind != JobKind.Count && job.Kind != JobKind.Copy && job.Kind != JobKind.Relight && job.Kind != JobKind.Liquids && undoRoot != null)
             {
-                job.Undo = new UndoRecord { JobId = job.Id, Label = job.Label, Group = job.Group, GroupLabel = job.GroupLabel, Script = job.Script, ScriptLabel = job.ScriptLabel, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Dir = Path.Combine(undoRoot, "job-" + job.Id) };
+                job.Undo = new UndoRecord { JobId = job.Id, Label = job.Label, Group = job.Group, GroupLabel = job.GroupLabel, Script = job.Script, ScriptLabel = job.ScriptLabel, Created = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Dir = Path.Combine(undoRoot, "job-" + job.Id), OwnerUid = job.OwnerUid };
+                if (job.Kind == JobKind.Undo)
+                {
+                    // undoing records how to redo, and redoing how to undo again. The step keeps its own name both ways
+                    var from = job.ReplaysAll ?? new List<UndoRecord> { job.Replays };
+                    job.Undo.IsRedo = !job.Redo;
+                    job.Undo.Label = from.Count > 1 ? UnitLabel(from[0]) : from[0].Label;
+                    job.Undo.OwnerUid = from[^1].OwnerUid;
+                    var fillers = from.SelectMany(r => (job.Redo ? r.CarryFillers : r.Fillers) ?? new List<int[]>()).ToList();
+                    if (fillers.Count > 0) { if (job.Redo) job.Undo.Fillers = fillers; else job.Undo.CarryFillers = fillers; }
+                }
                 Directory.CreateDirectory(job.Undo.Dir);
                 WriteManifest(job.Undo);
             }
+            if (job.Slash) return; // short answers: one line when it is done
             if (job.Kind == JobKind.Relight && job.Replay == null)
                 Tell(job, $"Started job #{job.Id} {job.Label}: {LightColumns(job):N0} chunk columns. Lighting is the slow, important last step; more VAWE commands now are not recommended. /vawe status, /vawe pause, /vawe cancel.");
             else Tell(job, $"Started job #{job.Id} {job.Label}: {job.Total:N0} blocks. /vawe status, /vawe pause, /vawe cancel.");
@@ -1997,6 +2071,7 @@ namespace Vawe
         void ProcessCell(Job job, Cell cell)
         {
             if (job.Kind == JobKind.Count) { CountBox(job, cell); job.Done += cell.Volume; return; }
+            if (job.Kind == JobKind.Copy) { CopyPiece(job, cell); job.Done += cell.Volume; return; }
             if (job.Kind == JobKind.Relight)
             {
                 lastRelightMs = sapi.World.ElapsedMilliseconds;
@@ -2014,28 +2089,48 @@ namespace Vawe
             // piece overwrites before writing (otherwise VS Siding would drop them as items or turn them into walls)
             var oldGuests = SidingGuests.Available(sapi) ? SidingGuests.In(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ) : new List<SidingGuest>();
             var oldControllers = new List<(BlockPos, Block)>();
-            if (job.Undo != null) Snapshot(job, cell, oldGuests, oldControllers);
+            BlockSchematic undoSnap = null;
+            if (job.Kind == JobKind.Undo && cell.UndoFile != null && File.Exists(cell.UndoFile))
+            {
+                string err = null;
+                undoSnap = BlockSchematic.LoadFromFile(cell.UndoFile, ref err);
+                if (undoSnap == null) { sapi.Logger.Warning($"[vawe] Undo piece {cell.UndoFile} unreadable: {err}"); (job.Failed ??= new List<string>()).Add(Show(new BlockPos(cell.MinX, cell.MinY, cell.MinZ))); return; }
+            }
+            if (job.Undo != null && !cell.NoSnapshot) Snapshot(job, cell, oldGuests, oldControllers, cell.Sparse && undoSnap != null ? new HashSet<uint>(undoSnap.Indices) : null);
             if (oldGuests.Count > 0)
             {
                 if (job.Kind == JobKind.Undo) SidingGuests.Clear(sapi, oldGuests);
                 else if (job.Kind == JobKind.Paste) SidingGuests.Clear(sapi, oldGuests.Where(g => PasteWrites(job, cell, g)).ToList());
             }
 
-            var ba = sapi.World.GetBlockAccessorBulkUpdate(true, LightAsPlaced(job));
+            // A small // edit goes in at once, sand and water too (no late pass). The game and the players then hear of it only
+            // when all of it is in (SendQuiet), so water never looks for a way out of a half-built pool
+            bool atOnce = job.Slash && job.Total < cfg.LightWhileBuildingBelow;
+            var ba = sapi.World.GetBlockAccessorBulkUpdate(!atOnce, LightAsPlaced(job));
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
-            BlockSchematic undoSnap = null;
+            changedNow = 0;
             if (cfg.KeepBeamSupportMap)
             {
                 VaweExtras.UnregisterBeams(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ);
                 VaweExtras.AddBeams(sapi, cell.Beams); // the file's beams for this piece stay on the map while it is written
             }
-            placingJob = (cfg.LiquidsLast || cfg.GravityBlocksLast || job.Flow != FlowNow) && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) ? job : null;
+            placingJob = !atOnce && (cfg.LiquidsLast || cfg.GravityBlocksLast || job.Flow != FlowNow) && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill) ? job : null;
             try {
             switch (job.Kind)
             {
+                case JobKind.Paste when job.Exact:
+                    PlaceExact(ba, job.Schem, job.Map, job.Origin.X, job.Origin.InternalY, job.Origin.Z, cell, job.Region, job.SkipAir, job.Mask, blockEntities);
+                    job.Done += job.SkipAir ? cell.Entries.Count : cell.Volume;
+                    break;
+
                 case JobKind.Paste:
                     PlaceEntries(ba, job.Schem, job.Map, job.Origin, cell.Entries, blockEntities, job.Mask, job.SkipAir);
                     job.Done += cell.Entries.Count;
+                    break;
+
+                case JobKind.Fill when cell.Spots != null:
+                    PlaceSpots(ba, cell);
+                    job.Done += cell.Spots.Count;
                     break;
 
                 case JobKind.Fill:
@@ -2044,30 +2139,26 @@ namespace Vawe
                     break;
 
                 case JobKind.Undo:
-                    if (!cell.Sparse) FillBox(ba, cell, AirPattern, null, null); // a sparse piece lists its empty spots as air itself
-                    if (cell.UndoFile != null && File.Exists(cell.UndoFile))
+                    if (undoSnap != null)
                     {
-                        string err = null;
-                        var snap = BlockSchematic.LoadFromFile(cell.UndoFile, ref err);
-                        if (snap != null)
-                        {
-                            undoSnap = snap;
-                            var map = new Dictionary<int, Block>();
-                            foreach (var kv in snap.BlockCodes) map[kv.Key] = sapi.World.GetBlock(kv.Value);
-                            PlaceEntries(ba, snap, map, new BlockPos(cell.MinX, cell.MinY, cell.MinZ), Enumerable.Range(0, snap.Indices.Count), blockEntities);
-                        }
-                        else sapi.Logger.Warning($"[vawe] Undo piece {cell.UndoFile} unreadable: {err}");
+                        // Both layers of a spot together. (Emptying the piece first and then filling it lost liquid that was still in place.)
+                        var map = new Dictionary<int, Block>();
+                        foreach (var kv in undoSnap.BlockCodes) map[kv.Key] = sapi.World.GetBlock(kv.Value);
+                        PlaceExact(ba, undoSnap, map, cell.MinX, cell.MinY, cell.MinZ, cell, null, cell.Sparse, null, blockEntities, true);
                     }
                     job.Done += cell.Sparse ? cell.SparseCount : cell.Volume;
                     break;
             }
             } finally { placingJob = null; }
+            job.Changed += changedNow;
 
+            if (atOnce) NoteQuiet(job, ba.StagedBlocks.Keys);
             CommitStill(ba);
             ApplyBlockEntities(blockEntities);
             RunAfterPlaced();
             TidyMultiblocks(job, cell, oldControllers);
-            if (undoSnap?.DecorIndices?.Count > 0)
+            if (atOnce && undoSnap?.DecorIndices?.Count > 0) (job.QuietDecors ??= new List<(BlockSchematic, BlockPos)>()).Add((undoSnap, new BlockPos(cell.MinX, cell.MinY, cell.MinZ)));
+            else if (undoSnap?.DecorIndices?.Count > 0)
             {
                 try { undoSnap.PlaceDecors(sapi.World.BlockAccessor, new BlockPos(cell.MinX, cell.MinY, cell.MinZ)); }
                 catch (Exception e) { sapi.Logger.Warning("[vawe] Undo decors not put back: " + e.Message); }
@@ -2094,7 +2185,8 @@ namespace Vawe
         {
             uint mask = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
             var pos = new BlockPos(g.X, g.Y, g.Z);
-            foreach (int i in cell.Entries)
+            if (job.Exact && !job.SkipAir) return (job.Region == null || job.Region.Contains(g.X, g.Y, g.Z)) && (job.Mask == null || job.Mask.Matches(sapi.World.BlockAccessor, pos));
+            foreach (int i in cell.Entries ?? new List<int>())
             {
                 uint idx = job.Schem.Indices[i];
                 if (job.Origin.X + (int)(idx & mask) != g.X || job.Origin.Y + (int)((idx >> 20) & mask) != g.Y || job.Origin.Z + (int)((idx >> 10) & mask) != g.Z) continue;
@@ -2131,12 +2223,14 @@ namespace Vawe
 
         void CountBox(Job job, Cell c)
         {
+            var shape = job.Shape;
             var acc = sapi.World.BlockAccessor;
             var pos = new BlockPos(0, 0, 0);
             for (int x = c.MinX; x < c.MaxX; x++)
                 for (int y = c.MinY; y < c.MaxY; y++)
                     for (int z = c.MinZ; z < c.MaxZ; z++)
                     {
+                        if (shape != null && !shape.Contains(x, y, z)) continue;
                         pos.SetAndCorrectDimension(x, y, z);
                         var blk = acc.GetBlock(pos, BlockLayersAccess.Solid);
                         if (job.Mask == null || job.Mask.Matches(acc, pos, blk))
@@ -2153,19 +2247,21 @@ namespace Vawe
         /// <summary>Stage a change of the solid and/or liquid layer (-1 = leave that layer alone). The liquid layer is only touched when it really changes.</summary>
         void Put(IBulkBlockAccessor ba, IBlockAccessor acc, BlockPos pos, int solid, int fluid)
         {
+            bool fluidChange = fluid >= 0 && (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0) != fluid;
+            if (fluidChange || solid >= 0 && (acc.GetBlock(pos, BlockLayersAccess.Solid)?.BlockId ?? 0) != solid) changedNow++;
             if (placingJob != null)
             {
                 // sand, gravel and liquids last: held back until all queued building is done (see Liquids.cs)
                 bool any = solid >= 0 || fluid >= 0;
                 HoldLateBlocks(pos, ref solid, ref fluid);
                 if (any && solid < 0 && fluid < 0) { blocksWritten++; return; }
+                fluidChange &= fluid >= 0;
             }
             else
             {
                 if (heldCount > 0 && (solid >= 0 || fluid >= 0)) Forget(pos, solid >= 0, fluid >= 0);
                 if (flowCount > 0 && fluid >= 0) ForgetFlow(pos);
             }
-            bool fluidChange = fluid >= 0 && (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0) != fluid;
             if (fluidChange) ba.SetBlock(fluid, pos, BlockLayersAccess.Fluid);
             if (solid >= 0) ba.SetBlock(solid, pos);
             blocksWritten++;
@@ -2179,14 +2275,11 @@ namespace Vawe
         AssetLocation airCode;
         AssetLocation AirCode => airCode ??= sapi.World.GetBlock(0)?.Code ?? new AssetLocation("game", "air");
 
-        BlockPattern airPattern;
-        BlockPattern AirPattern => airPattern ??= BlockPattern.Parse(sapi.World, "air", out _);
-
         /// <summary>True when a fill of one block type has nothing to change in this piece: every spot already is that block
         /// (solid and liquid layer). Empty sky chunks are recognised without looking at their blocks.</summary>
         bool AlreadyFilled(Job job, Cell c)
         {
-            if (job.Kind != JobKind.Fill || job.Pattern == null || job.Pattern.Blocks.Count != 1) return false;
+            if (job.Kind != JobKind.Fill || job.Pattern == null || c.Spots != null || job.Pattern.Blocks.Count != 1) return false;
             if (heldCount > 0 && heldBlocks.ContainsKey(c.ColumnKey)) return false; // sand or liquid still waiting here must be dealt with
             var target = job.Pattern.Blocks[0];
             int tid = target.BlockId;
@@ -2303,7 +2396,7 @@ namespace Vawe
                     }
             if (wrong == 0) return;
             sapi.Logger.Notification($"[vawe] undo check: {wrong:N0} block(s) in the piece at {cell.MinX} {cell.MinY} {cell.MinZ} did not stick; putting it back again.");
-            var redo = new Cell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, UndoFile = cell.UndoFile, Sparse = cell.Sparse, SparseCount = cell.SparseCount };
+            var redo = new Cell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, UndoFile = cell.UndoFile, Sparse = cell.Sparse, SparseCount = cell.SparseCount, NoSnapshot = true };
             long done = job.Done;
             ProcessCell(job, redo);
             job.Done = done;
@@ -2311,7 +2404,7 @@ namespace Vawe
         }
 
         /// <summary>Record the current blocks of a cell (solid + fluid layer + block entities) into a small schematic file.</summary>
-        void Snapshot(Job job, Cell cell, List<SidingGuest> guests = null, List<(BlockPos, Block)> controllers = null)
+        void Snapshot(Job job, Cell cell, List<SidingGuest> guests = null, List<(BlockPos, Block)> controllers = null, HashSet<uint> only = null)
         {
             var snap = new BlockSchematic { SizeX = cell.MaxX - cell.MinX, SizeY = cell.MaxY - cell.MinY, SizeZ = cell.MaxZ - cell.MinZ, GameVersion = GameVersion.ShortGameVersion };
             snap.BlockCodes ??= new Dictionary<int, AssetLocation>();
@@ -2327,7 +2420,7 @@ namespace Vawe
             var pos = new BlockPos(0, 0, 0);
             // A shape or masked fill writes only some spots of its piece (a hollow globe: a thin shell). Record just those,
             // empty ones as air, so the undo puts back only them instead of clearing and rewriting the whole box.
-            bool sparse = job.Kind == JobKind.Fill && (job.Shape != null || job.Mask != null);
+            bool sparse = job.Kind == JobKind.Fill && (job.Shape != null || job.Mask != null || cell.Spots != null) || only != null;
             for (int x = cell.MinX; x < cell.MaxX; x++)
                 for (int y = cell.MinY; y < cell.MaxY; y++)
                     for (int z = cell.MinZ; z < cell.MaxZ; z++)
@@ -2335,6 +2428,8 @@ namespace Vawe
                         pos.SetAndCorrectDimension(x, y, z);
                         if (sparse && ((job.Shape != null && !job.Shape.Contains(x, y, z)) || (job.Mask != null && !job.Mask.Matches(acc, pos)))) continue;
                         uint idx = (uint)((y - cell.MinY) << 20 | (z - cell.MinZ) << 10 | (x - cell.MinX));
+                        if (only != null && !only.Contains(idx)) continue;
+                        if (cell.Spots != null && !cell.Spots.ContainsKey(SpotKey(x, y, z))) continue;
                         Block solid = acc.GetBlock(pos, BlockLayersAccess.Solid);
                         if (sparse && (solid == null || solid.BlockId == 0))
                         {
@@ -2342,39 +2437,12 @@ namespace Vawe
                             snap.BlockIds.Add(0);
                             snap.BlockCodes[0] = AirCode;
                         }
-                        if (solid != null && solid.BlockId != 0)
-                        {
-                            snap.Indices.Add(idx);
-                            snap.BlockIds.Add(solid.BlockId);
-                            snap.BlockCodes[solid.BlockId] = solid.Code;
-                            if (controllers != null && Multiblock(solid) != null) controllers.Add((pos.Copy(), solid));
-                            var be = acc.GetBlockEntity(pos);
-                            if (be != null)
-                            {
-                                be.OnStoreCollectibleMappings(snap.BlockCodes, snap.ItemCodes);
-                                snap.BlockEntities[idx] = snap.EncodeBlockEntityData(be);
-                            }
-                            var decors = acc.GetSubDecors(pos);
-                            if (decors != null)
-                                foreach (var dk in decors)
-                                {
-                                    if (dk.Value == null || dk.Value.BlockId == 0) continue;
-                                    snap.DecorIndices.Add(idx);
-                                    snap.DecorIds.Add(((long)dk.Key << 24) + dk.Value.BlockId);
-                                    snap.BlockCodes[dk.Value.BlockId] = dk.Value.Code;
-                                }
-                        }
-                        Block fluid = acc.GetBlock(pos, BlockLayersAccess.Fluid);
-                        if (fluid != null && fluid.BlockId != 0)
-                        {
-                            snap.Indices.Add(idx);
-                            snap.BlockIds.Add(fluid.BlockId);
-                            snap.BlockCodes[fluid.BlockId] = fluid.Code;
-                        }
+                        StoreSpot(snap, idx, pos, solid, controllers);
                     }
 
             string file = $"c{job.Undo.Cells.Count:D6}.json";
             job.Undo.Cells.Add(new UndoCell { CX = cell.CX, CZ = cell.CZ, Slice = cell.Slice, MinX = cell.MinX, MinY = cell.MinY, MinZ = cell.MinZ, MaxX = cell.MaxX, MaxY = cell.MaxY, MaxZ = cell.MaxZ, File = file, Sparse = sparse, Count = sparse ? snap.Indices.Count : 0 });
+            job.Undo.Blocks += sparse ? snap.Indices.Count : cell.Volume;
             string path = Path.Combine(job.Undo.Dir, file);
             if (guests?.Count > 0) { var gj = JsonConvert.SerializeObject(guests); job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path + ".guests", gj))); }
             job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path, snap.ToJson())));
@@ -2399,13 +2467,17 @@ namespace Vawe
                 heldDirty = true;
             }
 
+            SendQuiet(job);
+
             if (job.Kind == JobKind.Paste && !cancelled && job.Schem?.DecorIndices?.Count > 0)
             {
                 try { job.Schem.PlaceDecors(sapi.World.BlockAccessor, Dims.Real(job.Origin)); }
                 catch (Exception e) { sapi.Logger.Warning("[vawe] Decors not placed: " + e.Message); }
             }
 
-            if (job.Kind == JobKind.Paste && !cancelled && cfg.PasteEntities && job.Schem?.Entities?.Count > 0)
+            if (job.Kind == JobKind.Copy) FinishCopy(job, cancelled);
+
+            if (job.Kind == JobKind.Paste && !cancelled && cfg.PasteEntities && (!job.Exact || job.WantEntities) && job.Schem?.Entities?.Count > 0)
             {
                 var ids = VaweExtras.PlaceEntities(sapi, job.Schem, Dims.Real(job.Origin));
                 if (job.Undo != null) job.Undo.Entities = ids;
@@ -2428,7 +2500,8 @@ namespace Vawe
                 if (job.Undo.Cells.Count > 0)
                 {
                     WriteManifest(job.Undo);
-                    undoRecords.Add(job.Undo);
+                    if (job.Undo.IsRedo) redoRecords.Add(job.Undo); else undoRecords.Add(job.Undo);
+                    if (job.Kind != JobKind.Undo) DropRedo(job.OwnerUid); // a new edit: what was undone before it can't be redone any more
                     PruneUndo();
                 }
                 else TryDeleteDir(job.Undo.Dir);
@@ -2439,13 +2512,15 @@ namespace Vawe
                 foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays })
                 {
                     undoRecords.Remove(r);
+                    redoRecords.Remove(r);
                     TryDeleteDir(r.Dir);
                 }
             }
 
             // Lighting is done once, after all queued building is finished: remember which columns changed (undo too: it
             // writes the old blocks back without the game recalculating sunlight through the emptied space)
-            if ((job.Kind == JobKind.Paste || job.Kind == JobKind.Fill || job.Kind == JobKind.Undo) && cfg.RelightAfterPaste && job.Cells != null && job.Done > 0)
+            if ((job.Kind == JobKind.Paste || job.Kind == JobKind.Fill || job.Kind == JobKind.Undo) && cfg.RelightAfterPaste && job.Cells != null && job.Done > 0
+                && !(job.Slash && LightAsPlaced(job))) // a small // edit was lit by the game as it went in: nothing left to redo
             {
                 foreach (var cl in job.Cells.Take(Math.Min(job.Next, job.Cells.Count)).Where(c => !c.Skipped))
                 {
@@ -2456,16 +2531,18 @@ namespace Vawe
                 relightOwner = job.OwnerUid;
             }
 
-            job.Schem = null; job.Cells = null; job.Map = null; // let the memory go
+            ReportFailed(job);
+            job.Schem = null; job.Cells = null; job.Map = null; job.Clip = null; // let the memory go
             double secs = (sapi.World.ElapsedMilliseconds - job.StartedMs) / 1000;
             if (!cancelled && job.Kind == JobKind.Count && job.Distr != null) Tell(job, DistrText(job));
             else if (!cancelled && job.Kind == JobKind.Count) Tell(job, $"Count #{job.Id}: {job.Counted:N0} blocks match '{job.Mask.Text}' ({job.CountedFluid:N0} liquid blocks) out of {job.Total:N0}.");
+            else if (job.Slash) { if (!cancelled && !job.Silent && job.Kind != JobKind.Copy) Tell(job, SlashDone(job)); }
             else if (!cancelled) Tell(job, $"Finished job #{job.Id} {job.Label}: {job.Done:N0} blocks in {Duration(secs)}." + (job.LiquidsSkipped > 0 ? $" {job.LiquidsSkipped:N0} liquid blocks from the file were left out." : "") + (job.Undo != null ? " /vawe undo to take it back." : "")
                 + (job.Kind != JobKind.Count && job.Kind != JobKind.Relight && !LightAsPlaced(job) ? (job.Kind == JobKind.Undo ? " The lighting there is redone in the background in a moment." : " It went in unlit for speed: the lighting follows in the background once all building is done (dark patches until then).") : ""));
             // Liquids and then lighting wait until nothing new has been queued for a little while (see OnTick)
             if (queue.Count == 0 && heldCount > 0) liquidsDueMs = sapi.World.ElapsedMilliseconds + 5000;
             if (queue.Count == 0 && pendingRelight.Count > 0 && cfg.RelightAfterPaste) relightDueMs = sapi.World.ElapsedMilliseconds + 10000;
-            else if (cfg.SaveWhenDone && queue.Count == 0) SaveWorld();
+            else if (cfg.SaveWhenDone && queue.Count == 0 && !shuttingDown && !(job.Slash && job.Total < cfg.LightWhileBuildingBelow)) SaveWorld(); // small // edits wait for the game's own autosave
         }
 
         /// <summary>A /vawe run script: all its jobs are one undo step. It gets its own number, never a batch's
@@ -2499,20 +2576,11 @@ namespace Vawe
         static long UndoUnit(UndoRecord r) => r.Script != 0 ? ((long)r.Script << 32) : r.Group != 0 ? r.Group : -(long)r.JobId - 1;
         static string UnitLabel(UndoRecord r) => r.Script != 0 ? r.ScriptLabel ?? "the script" : r.GroupLabel ?? "the batch";
 
-        /// <summary>Keep the last UndoJobsKept undo units; a whole batch or script counts as one. The data is on disk, not in memory.</summary>
+        /// <summary>Keep the last UndoJobsKept big undo units and SmallUndoJobsKept small ones per player; a whole batch or script counts as one. The data is on disk, not in memory.</summary>
         void PruneUndo()
         {
-            var units = undoRecords.Select(UndoUnit).Distinct().ToList();
-            while (units.Count > Math.Max(0, cfg.UndoJobsKept))
-            {
-                long oldest = units[0];
-                units.RemoveAt(0);
-                foreach (var old in undoRecords.Where(r => UndoUnit(r) == oldest).ToList())
-                {
-                    undoRecords.Remove(old);
-                    TryDeleteDir(old.Dir);
-                }
-            }
+            Prune(undoRecords);
+            Prune(redoRecords);
         }
 
         void WriteManifest(UndoRecord rec)
@@ -2579,16 +2647,3 @@ namespace Vawe
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

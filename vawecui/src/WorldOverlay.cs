@@ -27,6 +27,8 @@ namespace Vawe.Cui
         string shapeWanted = "";
         int shownDim;
         List<(Vec3d a, Vec3d b)> shapeWire = new List<(Vec3d, Vec3d)>();
+        List<(Vec3d, Vec3d)> selWire = new List<(Vec3d, Vec3d)>();
+        string selShapeShown = "";
 
         // printer trail: the last pieces printed, fading out
         readonly List<(CuiBox box, double ms)> trail = new List<(CuiBox, double)>();
@@ -105,8 +107,13 @@ namespace Vawe.Cui
 
             // true shape outline
             var s = cfg.ShapeOutlines ? st.HeldShape : null;
-            string sk = s == null ? "" : $"{s.Kind},{s.CX},{s.CY},{s.CZ},{s.Radius},{s.Height},{s.Thickness},{s.Half},{s.X1},{s.Y1},{s.Z1},{s.X2},{s.Y2},{s.Z2},{s.Faces},{cfg.ShapeMaxBlocks},{s.Name},{s.Skin?.Count}";
+            string sk = s == null ? "" : $"{s.Kind},{s.CX},{s.CY},{s.CZ},{s.Radius},{s.RX},{s.RY},{s.RZ},{s.Height},{s.Thickness},{s.Half},{s.X1},{s.Y1},{s.Z1},{s.X2},{s.Y2},{s.Z2},{s.Faces},{cfg.ShapeMaxBlocks},{s.Name},{s.Skin?.Count}";
             if (sk != shapeWanted) { shapeWanted = sk; BuildShape(s, sk); }
+
+            // a cylinder or sphere selection
+            var r = st.SelectionShape;
+            string rk = r == null ? "" : $"{r.Kind},{r.CX},{r.CY},{r.CZ},{r.Radius},{r.RX},{r.RY},{r.RZ},{r.Height}";
+            if (rk != selShapeShown) { selShapeShown = rk; selWire = r == null ? new List<(Vec3d, Vec3d)>() : Wire(ToShape(r)); }
         }
 
         static CuiBox ParseBox(string k)
@@ -134,8 +141,7 @@ namespace Vawe.Cui
                 else Highlight(SlotShape, list, new List<int> { Hl(80, 255, 120, 70) }, EnumHighlightShape.Arbitrary);
                 return;
             }
-            var shape = new Shape { Kind = (ShapeKind)s.Kind, CX = s.CX, CY = s.CY, CZ = s.CZ, Radius = s.Radius, Height = s.Height, Thickness = s.Thickness, Half = s.Half,
-                X1 = s.X1, Y1 = s.Y1, Z1 = s.Z1, X2 = s.X2, Y2 = s.Y2, Z2 = s.Z2, Faces = s.Faces };
+            var shape = ToShape(s);
             shapeWire = Wire(shape);
             int cap = Math.Max(0, sys.Cfg.ShapeMaxBlocks);
             Task.Run(() =>
@@ -150,6 +156,12 @@ namespace Vawe.Cui
                 }, "vawecui-shape");
             });
         }
+
+        static Shape ToShape(CuiShape s) => new Shape
+        {
+            Kind = (ShapeKind)s.Kind, CX = s.CX, CY = s.CY, CZ = s.CZ, Radius = s.Radius, Height = s.Height, Thickness = s.Thickness, Half = s.Half, RX = s.RX, RY = s.RY, RZ = s.RZ,
+            X1 = s.X1, Y1 = s.Y1, Z1 = s.Z1, X2 = s.X2, Y2 = s.Y2, Z2 = s.Z2, Faces = s.Faces,
+        };
 
         /// <summary>Blocks of the shape with a neighbour outside it (null when there are more than cap).</summary>
         static List<BlockPos> Skin(Shape s, int cap)
@@ -174,6 +186,9 @@ namespace Vawe.Cui
         {
             var w = new List<(Vec3d, Vec3d)>();
             double cx = s.CX + 0.5, cy = s.CY, cz = s.CZ + 0.5;
+            double R = s.Radius + 0.5;
+            double rx = s.RX > 0 ? s.RX + 0.5 : s.Radius + 0.5, rz = s.RZ > 0 ? s.RZ + 0.5 : s.Radius + 0.5, ry = s.RY > 0 ? s.RY + 0.5 : s.Radius + 0.5;
+            // r = the ring's size for a round shape of this radius; an oval one is stretched each way
             void Ring(double y, double r, int axis = 1)
             {
                 if (r <= 0) return;
@@ -183,14 +198,13 @@ namespace Vawe.Cui
                     double a1 = 2 * Math.PI * i / seg, a2 = 2 * Math.PI * (i + 1) / seg;
                     Vec3d P(double a) => axis switch
                     {
-                        0 => new Vec3d(cx, y + Math.Sin(a) * r, cz + Math.Cos(a) * r),   // ring around the x axis
-                        2 => new Vec3d(cx + Math.Cos(a) * r, y + Math.Sin(a) * r, cz),   // ring around the z axis
-                        _ => new Vec3d(cx + Math.Cos(a) * r, y, cz + Math.Sin(a) * r),
+                        0 => new Vec3d(cx, y + Math.Sin(a) * r / R * ry, cz + Math.Cos(a) * r / R * rz),   // ring around the x axis
+                        2 => new Vec3d(cx + Math.Cos(a) * r / R * rx, y + Math.Sin(a) * r / R * ry, cz),   // ring around the z axis
+                        _ => new Vec3d(cx + Math.Cos(a) * r / R * rx, y, cz + Math.Sin(a) * r / R * rz),
                     };
                     w.Add((P(a1), P(a2)));
                 }
             }
-            double R = s.Radius + 0.5;
             switch (s.Kind)
             {
                 case ShapeKind.Sphere:
@@ -200,7 +214,7 @@ namespace Vawe.Cui
                         for (int dy = -s.Radius; dy <= s.Radius; dy += step)
                         {
                             if (s.Half > 0 && dy < 0 || s.Half < 0 && dy >= 0) continue;
-                            Ring(mid + dy, Math.Sqrt(Math.Max(0, R * R - dy * dy)));
+                            Ring(mid + dy / R * ry, Math.Sqrt(Math.Max(0, R * R - dy * dy)));
                         }
                         if (s.Half == 0) { Ring(mid, R, 0); Ring(mid, R, 2); }
                         break;
@@ -211,7 +225,7 @@ namespace Vawe.Cui
                         for (int i = 0; i < 8; i++)
                         {
                             double a = Math.PI * i / 4;
-                            w.Add((new Vec3d(cx + Math.Cos(a) * R, cy, cz + Math.Sin(a) * R), new Vec3d(cx + Math.Cos(a) * R, cy + s.Height, cz + Math.Sin(a) * R)));
+                            w.Add((new Vec3d(cx + Math.Cos(a) * rx, cy, cz + Math.Sin(a) * rz), new Vec3d(cx + Math.Cos(a) * rx, cy + s.Height, cz + Math.Sin(a) * rz)));
                         }
                         break;
                     }
@@ -250,7 +264,9 @@ namespace Vawe.Cui
                 var sel = st.Selection;
                 if (sel != null)
                 {
-                    if (cfg.SelectionBox && !cfg.BoxesInsteadOfLines) BoxLines(sel, Col(255, 255, 255, 200));
+                    var round = st.SelectionShape;
+                    if (round != null && cfg.SelectionBox) ShapeLines(round, selWire, Col(255, 170, 60, 255)); // the cylinder or sphere itself
+                    else if (cfg.SelectionBox && !cfg.BoxesInsteadOfLines) BoxLines(sel, Col(255, 255, 255, 200));
                     if (cfg.ChunkBorders) Grid(sel, 32, Col(255, 90, 200, 200), true);
                     if (cfg.SelectionGrid) Grid(sel, Math.Max(1, cfg.GridSpacing), Col(255, 255, 255, 90), cfg.ChunkBorders);
                 }
@@ -269,13 +285,15 @@ namespace Vawe.Cui
                 if (held?.Box != null && !cfg.BoxesInsteadOfLines) BoxLines(held.Box, held.ClipTop > 0 ? Col(255, 70, 60, 240) : Col(80, 255, 120, 230));
                 foreach (var j in st.Queue) if (j.Box != null && sys.ShownJobs.Contains(j.Id)) BoxLines(j.Box, Col(230, 230, 230, 200));
                 if (cfg.ShapeOutlines && st.HeldShape != null && shapeWire.Count > 0)
-                {
-                    var o = new BlockPos(st.HeldShape.CX, st.HeldShape.CY, st.HeldShape.CZ, 0); // y kept internal: the camera counts in internal y too
-                    int col = Col(80, 255, 120, 255);
-                    foreach (var (a, b) in shapeWire) Line(o, a.X - o.X, a.Y - o.Y, a.Z - o.Z, b.X - o.X, b.Y - o.Y, b.Z - o.Z, col);
-                }
+                    ShapeLines(st.HeldShape, shapeWire, Col(80, 255, 120, 255));
             }
             finally { capi.Render.LineWidth = oldWidth; }
+        }
+
+        void ShapeLines(CuiShape s, List<(Vec3d, Vec3d)> wire, int col)
+        {
+            var o = new BlockPos(s.CX, s.CY, s.CZ, 0); // y kept internal: the camera counts in internal y too
+            foreach (var (a, b) in wire) Line(o, a.X - o.X, a.Y - o.Y, a.Z - o.Z, b.X - o.X, b.Y - o.Y, b.Z - o.Z, col);
         }
 
         void Line(BlockPos origin, double x1, double y1, double z1, double x2, double y2, double z2, int color)

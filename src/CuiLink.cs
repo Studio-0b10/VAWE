@@ -38,6 +38,7 @@ namespace Vawe
                 .RegisterMessageType<CuiInfo>()
                 .RegisterMessageType<CuiPlan>()
                 .RegisterMessageType<CuiMaterial>()
+                .RegisterMessageType<CuiAsk>()
                 .SetMessageHandler<CuiHello>(OnCuiHello)
                 .SetMessageHandler<CuiRequest>(OnCuiRequest);
             sapi.Event.PlayerDisconnect += pl => cuiClients.Remove(pl.PlayerUID);
@@ -181,6 +182,12 @@ namespace Vawe
             return cj;
         }
 
+        static CuiShape ToCuiShape(Shape s) => new CuiShape
+        {
+            Kind = (int)s.Kind, CX = s.CX, CY = s.CY, CZ = s.CZ, Radius = s.Radius, Height = s.Height, Thickness = s.Thickness, Half = s.Half, RX = s.RX, RY = s.RY, RZ = s.RZ,
+            X1 = s.X1, Y1 = s.Y1, Z1 = s.Z1, X2 = s.X2, Y2 = s.Y2, Z2 = s.Z2, Faces = s.Faces,
+        };
+
         CuiState BuildCuiState(IServerPlayer pl)
         {
             string uid = pl.PlayerUID;
@@ -209,15 +216,21 @@ namespace Vawe
                 st.UndoSteps.Add(r.Group != 0 || r.Script != 0 ? $"{UnitLabel(r)} ({g.Count()} jobs)" : $"#{r.JobId} {r.Label}" + (r.Complete ? "" : " (cancelled part way)"));
             }
 
-            var ws = GetWorldEditMarks(uid);
-            if (ws.min != null && ws.max != null) st.Selection = new CuiBox(ws.min.X, ws.min.Y, ws.min.Z, ws.max.X - 1, ws.max.Y - 1, ws.max.Z - 1);
+            var sel = SelectedRegion(uid);
+            if (sel != null)
+            {
+                st.Selection = new CuiBox(sel.Min.X, sel.Min.Y, sel.Min.Z, sel.Max.X, sel.Max.Y, sel.Max.Z);
+                if (sel.Kind != RegionKind.Box) st.SelectionShape = ToCuiShape(sel.ToShape(0));
+            }
 
             var held = queue.Count > 0 && queue.Peek().Held && queue.Peek().OwnerUid == uid ? queue.Peek() : null;
             var s = held?.Shape;
             if (s != null)
-                st.HeldShape = new CuiShape { Kind = (int)s.Kind, CX = s.CX, CY = s.CY, CZ = s.CZ, Radius = s.Radius, Height = s.Height, Thickness = s.Thickness, Half = s.Half,
-                    X1 = s.X1, Y1 = s.Y1, Z1 = s.Z1, X2 = s.X2, Y2 = s.Y2, Z2 = s.Z2, Faces = s.Faces,
-                    Name = s.CustomName, Skin = s.Kind == ShapeKind.Custom ? (held.SkinCache ??= CustomSkin(s, 30000)) : null };
+            {
+                st.HeldShape = ToCuiShape(s);
+                st.HeldShape.Name = s.CustomName;
+                if (s.Kind == ShapeKind.Custom) st.HeldShape.Skin = held.SkinCache ??= CustomSkin(s, 30000);
+            }
             st.ExtraShapes.AddRange(ExternalShapeLines());
             return st;
         }

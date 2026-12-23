@@ -63,9 +63,9 @@ namespace Vawe
         }
 
         /// <summary>Blocks a shape really covers (its box can be far bigger, e.g. a hollow sphere). Stops counting past the limit.</summary>
-        long ShapeBlocks(Shape shape, List<Cell> cells)
+        long ShapeBlocks(Shape shape, List<Cell> cells, long upTo = 0)
         {
-            long n = 0, stop = cfg.MaxJobBlocks + 1;
+            long n = 0, stop = upTo > 0 ? upTo : cfg.MaxJobBlocks + 1;
             foreach (var c in cells)
                 for (int x = c.MinX; x < c.MaxX; x++)
                     for (int y = c.MinY; y < c.MaxY; y++)

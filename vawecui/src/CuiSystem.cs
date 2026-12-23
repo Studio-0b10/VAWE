@@ -64,10 +64,12 @@ namespace Vawe.Cui
                 .RegisterMessageType<CuiInfo>()
                 .RegisterMessageType<CuiPlan>()
                 .RegisterMessageType<CuiMaterial>()
+                .RegisterMessageType<CuiAsk>()
                 .SetMessageHandler<CuiState>(OnState)
                 .SetMessageHandler<CuiGhost>(OnGhost)
                 .SetMessageHandler<CuiInfo>(OnInfo)
-                .SetMessageHandler<CuiPlan>(OnPlan);
+                .SetMessageHandler<CuiPlan>(OnPlan)
+                .SetMessageHandler<CuiAsk>(a => new AskDialog(api, a).TryOpen());
 
             hud = new HudJob(api, this);
             panel = new PanelDialog(api, this);

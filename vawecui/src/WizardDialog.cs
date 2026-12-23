@@ -51,7 +51,7 @@ namespace Vawe.Cui
         static readonly string[] ShapeNames = { "Sphere", "Hollow sphere", "Cylinder", "Hollow cylinder", "Pyramid", "Hollow pyramid" };
         static readonly string[] FillCodes = { "fill", "replace", "walls", "outline", "clear" };
         static readonly string[] FillNames = { "Fill the selection", "Replace matching blocks", "Four walls", "Hollow box (all six sides)", "Clear to air" };
-        static readonly string[] ManGroups = { "All", "Building", "Looking", "Control", "Guides", "Settings" };
+        static readonly string[] ManGroups = { "All", "Building", "Looking", "Control", "// commands", "Guides", "Settings" };
         // Manual "Try it" only for commands that change nothing in the world
         static readonly string[] SafeToTry = { "/vawe status", "/vawe list", "/vawe size", "/vawe count", "/vawe distr", "/vawe help", "/vawe preview", "/vawe speed", "/vawe pause", "/vawe resume" };
 
@@ -352,7 +352,7 @@ namespace Vawe.Cui
             var m = sys.Manual ?? new ManualData();
             var list = new List<Entry>();
             string g = ManGroups[manGroup];
-            if (g == "All" || g == "Building" || g == "Looking" || g == "Control")
+            if (g == "All" || g == "Building" || g == "Looking" || g == "Control" || g == "// commands")
                 list.AddRange(m.commands.Where(c => g == "All" || c.group == g).Select(c => new Entry { title = c.syntax, text = c.text, example = c.example }));
             if (g == "All" || g == "Guides") list.AddRange(m.guides.Select(c => new Entry { title = c.title, text = c.text }));
             if (g == "Settings") list.AddRange(m.settings.Select(c => new Entry { title = $"{c.name} (default {c.@default})", text = c.text }));

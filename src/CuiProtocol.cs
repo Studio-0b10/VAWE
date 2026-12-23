@@ -91,6 +91,9 @@ namespace Vawe.Cui
         [ProtoMember(15)] public bool Faces;
         [ProtoMember(16)] public List<int> Skin;     // a shape from another mod (Kind 4): its outer blocks as x y z offsets from CX CY CZ (null if too big)
         [ProtoMember(17)] public string Name;        // that shape's name
+        [ProtoMember(18)] public double RX;          // oval sphere or cylinder: half widths (0 = round, use Radius)
+        [ProtoMember(19)] public double RY;
+        [ProtoMember(20)] public double RZ;
     }
 
     /// <summary>Server to client, about twice a second while anything changes (and every few seconds anyway).</summary>
@@ -115,6 +118,7 @@ namespace Vawe.Cui
         [ProtoMember(16)] public List<int> UndoJobIds = new List<int>(); // a job id in each undo step, same order (for /vawe undo #id)
         [ProtoMember(17)] public int Features;                          // CuiProtocol.Feature* flags this server understands
         [ProtoMember(18)] public List<string> ExtraShapes = new List<string>(); // shapes other mods added: "name|usage|help"
+        [ProtoMember(20)] public CuiShape SelectionShape;               // the selection is round: its real outline (Selection is the box around it)
         [ProtoMember(19)] public bool GhostOnly;                         // this player may use ghosts only (not the building commands)
     }
 
@@ -202,6 +206,15 @@ namespace Vawe.Cui
         [ProtoMember(6)] public int Pieces;      // a batch list: how many pieces (0 = a single file)
         [ProtoMember(7)] public long Bytes;
         [ProtoMember(8)] public string PartOf;   // a piece of this batch list (the wizard shows it under Batch, not Paste)
+    }
+
+    /// <summary>Server to client: a yes/no question. The answer is typed as one of the two commands.</summary>
+    [ProtoContract]
+    public class CuiAsk
+    {
+        [ProtoMember(1)] public string Text;
+        [ProtoMember(2)] public string Yes;
+        [ProtoMember(3)] public string No;
     }
 
     /// <summary>Server to client: the answer to a CuiRequest.</summary>

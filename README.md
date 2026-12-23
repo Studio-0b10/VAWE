@@ -17,6 +17,12 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 
 ## Features
 
+**The // commands**
+- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and 48 more, with the same arguments and flags.
+- **Cylinder and sphere selections** with their real outline.
+- **Terrain tools:** smooth, naturalize, overlay, drain, fix water, snow, thaw and regen.
+- **Undo that puts back everything:** both layers of every spot, chest contents, decor and roof pieces included. `//redo` too.
+
 **Building**
 - **Paste, pasteat, batch:** paste builds at your mark, at exact coordinates, or many pieces from one list. Turn and mirror them.
 - **The whole build comes along:** support beams, decor, chest and sign contents, armor stands, creatures, boats and VS Siding panels.
@@ -84,7 +90,7 @@ Real numbers from testing (VS 1.22.7):
 
 ## Commands
 
-Every command is `/vawe <subcommand>` and needs the privilege in `RequiredPrivilege` (default `worldedit`). "The area" is your normal WorldEdit selection (type `.we` in chat or press the WorldEdit key, pick the Select tool, then left and right click two corners with the magic wand). The old `/we mark` style commands only exist on worlds with `/worldconfigcreate bool legacywecommands true`, or two corners `x y z x y z` typed at the end.
+Two sets of commands, one engine and one undo: the [`//` commands](#-commands) you know from WorldEdit, and `/vawe <subcommand>` for files, batches and control. Both need the privilege in `RequiredPrivilege` (default `worldedit`). "The area" is your selection, marked with `//wand`, `//pos1` and `//pos2`, or with the built-in editor (type `.we` in chat or press the WorldEdit key, pick the Select tool, then left and right click two corners with the magic wand). The old `/we mark` style commands only exist on worlds with `/worldconfigcreate bool legacywecommands true`, or two corners `x y z x y z` typed at the end.
 
 ### Building
 
@@ -148,6 +154,69 @@ Coordinates:
 - a plain x or z bigger than the world reaches (more than half the map width from spawn, e.g. `511100` on a 1,024,000 map) is refused: it is almost always an absolute coordinate typed without `=`.
 
 
+### // commands
+
+**If you know WorldEdit, you already know this.** Same names, same order of arguments, same flags. They use the same engine, queue and undo as `/vawe`, so nothing you do with them stalls the server. `//help` lists them, `//help <command>` explains one.
+
+| Command | What it does |
+|---|---|
+| `//wand` | Get the wand: left click marks the first corner, right click the second. |
+| `//pos1 [x,y,z]`, `//pos2 [x,y,z]` | Mark a corner where you stand (or at x,y,z). |
+| `//hpos1`, `//hpos2` | Mark the block you look at. |
+| `//sel [cuboid\|extend\|cyl\|sphere\|ellipsoid\|poly]` | Pick the selection's shape. For `cyl` and `sphere`, left click the middle and right click for the size; the outline shows the real cylinder or sphere. Alone it clears the selection. |
+| `//chunk` | Select the chunk you stand in, floor to sky. |
+| `//expand <amount> [reverse] [direction]`, `//expand vert` | Make the selection bigger the way you look, or `vert` from floor to sky. A cylinder grows wider or taller. |
+| `//contract <amount> [reverse] [direction]` | Make it smaller. As in WorldEdit, the side away from the direction moves in. |
+| `//shift <amount> [direction]` | Move the selection, not the blocks. |
+| `//outset [-hv] <amount>`, `//inset [-hv] <amount>` | Bigger or smaller on every side. `-h` sideways only, `-v` up and down only. |
+| `//size` | Size of the selection. |
+| `//count <mask>`, `//distr` | Count blocks, or list what the selection is made of. |
+| `//copy [-e] [-m <mask>]` | Copy the selection, seen from where you stand. `-e` takes creatures and armor stands too. |
+| `//cut [-e] [-m <mask>] [pattern]` | Copy, then clear (or leave the pattern behind). |
+| `//paste [-aeons] [-m <mask>]` | Paste the same way round you as it was copied. Everything in the target box is replaced, air included. `-a` leaves out air, `-o` puts it back where it came from, `-s` selects it, `-n` only selects, `-e` with creatures. |
+| `//rotate <degrees>` | Turn the clipboard 90, 180 or 270 clockwise. |
+| `//flip [direction]` | Mirror the clipboard the way you look. |
+| `//clearclipboard` | Empty the clipboard. |
+| `//schem save [-f] <name>`, `//schem load <name>`, `//schem list [filter]` | Clipboard to a file in the `WorldEdit` folder and back. Loads Minecraft files too. `-f` writes over an existing file. |
+| `//set <pattern>` | Fill the selection. |
+| `//replace [mask] <pattern>` | Swap blocks. Without a mask: everything that is not air. |
+| `//walls <pattern>` | The sides of the selection. Follows a cylinder's round wall. |
+| `//outline <pattern>` | All sides, top and bottom too. Alias `//faces`. |
+| `//overlay <pattern>` | One layer on top of the ground. |
+| `//hollow [thickness] [pattern]` | Empty out what is solid, leaving a shell. |
+| `//center <pattern>` | Mark the middle of the selection. Alias `//middle`. |
+| `//move [-aes] [-m <mask>] [amount] [direction] [pattern]` | Move what is selected. `-s` moves the selection along. |
+| `//stack [-aers] [-m <mask>] [count] [direction]` | Repeat the selection the way you look. |
+| `//cyl [-h] <pattern> <radius> [height]`, `//hcyl <pattern> <radius> [height]` | Cylinder where you stand. `5,8` as the radius makes it oval. |
+| `//sphere [-hr] <pattern> <radius>`, `//hsphere [-r] <pattern> <radius>` | Sphere around you. `-r` stands it on your feet. |
+| `//pyramid [-h] <pattern> <size>`, `//hpyramid <pattern> <size>` | Pyramid. |
+| `//line [-h] <pattern> [thickness]` | Straight line between the two corners. |
+| `//curve [-h] <pattern> [thickness]` | Smooth curve through all points marked with `//sel poly`. |
+| `//smooth [times] [mask]` | Smooth the ground in the selection. |
+| `//naturalize` | Grass on top, three layers of soil, rock below. |
+| `//drain <radius>` | Take away the water or lava you stand at. |
+| `//fixwater <radius>`, `//fixlava <radius>` | Level out the water or lava you stand at. |
+| `//fill <pattern> <radius> [depth]`, `//fillr <pattern> <radius> [depth]` | Fill the hole you stand in: straight down, or everywhere it reaches. |
+| `//snow [-s] [radius] [height]`, `//thaw [radius] [height]` | Snow and ice around you, or melt them. `-s` piles snow up. |
+| `//regen [-o]` | Bring the selection back to how the world made it (main world only). Mined ore and felled trees stay gone, so it is no free ore farm. `-o` brings those back too, as near as the generator gets. |
+| `//undo [times]`, `//redo [times]` | Take back your last edits, or do them again. |
+| `//cancel` | Stop your running and waiting edits. |
+| `//limit [blocks]` | Refuse any edit of yours bigger than this. `-1` takes it off. |
+| `//mask [mask]` | Every edit of yours only touches matching blocks. Alone it turns off. |
+| `//brush sphere [-h] <pattern> [radius]` | Turn the item in your hand into a brush: right click where you look, up to 200 blocks away. |
+| `//brush cylinder [-h] <pattern> [radius] [height]` | Same, with a cylinder. |
+| `//brush smooth [radius] [times] [mask]` | Smooths the ground. |
+| `//brush raise [radius]`, `//brush lower [radius]` | Lifts or sinks the ground by one block. |
+| `//brush size <radius>`, `//brush mask [mask]`, `//brush material <pattern>`, `//brush none` | Change the brush in your hand, or take it off. |
+
+Directions: `north`, `east`, `south`, `west`, `up`, `down` (or the first letter), `me` (the way you look, the default), `back`, `left`, `right`.
+
+Block names are short here: `stone`, `dirt`, `grass`, `water`, `planks`, Minecraft names like `oak_planks`, or any Vintage Story code. `hand` is the block you hold. `50%stone,50%cobble` mixes.
+
+A lone marker block in a top corner of the selection that touches nothing is not copied.
+
+**The built-in WorldEdit stays.** When somebody uses a `/we` command or tool that VAWE has its own command for, VAWE asks once: "We recommend this command instead. Would you like to continue?" Yes runs it, No doesn't. `AskBeforeBuiltIn` turns the question off.
+
 ### Build by hand
 
 Nothing here places a block. Who may use these is `GhostPrivilege` (default `chat`: everyone).
@@ -177,7 +246,9 @@ A mask picks which existing blocks an edit may touch. Use it with `replace`, `co
 |---|---|
 | `rock-*` | any block whose code matches (`*` wildcards; several with commas = any of them) |
 | `!air`, `!rock-*` | anything except these |
-| `air` / `solid` (or `existing`) / `any` | empty space / any block / everything |
+| `air` / `solid` / `existing` / `any` | empty space (no block and no liquid) / any block / any block or liquid / everything |
+| `liquid` | water, lava and other liquids |
+| `%30` | a random 30% of the spots |
 | `surface` | a block with air right above it |
 | `exposed` | a block touching air on any side |
 | `>soil-*` | blocks sitting on soil (the block below matches) |
@@ -230,6 +301,14 @@ All in the game's data folder.
 | `ProgressMessageSeconds` | 5 | How often progress is shown in chat |
 | `UndoEnabled` | true | Save undo data |
 | `UndoJobsKept` | 3 | How many undo steps are kept (a whole batch or script is one step). Undo data is on disk, not in memory |
+| `SmallUndoJobsKept` | 25 | Small edits (under `LightWhileBuildingBelow` blocks) have their own longer undo list: this many for each player |
+| `RedoEnabled` | true | Keep what an undo takes back, for `//redo` |
+| `SlashCommands` | true | The `//` commands. Takes a restart |
+| `MaxClipboardBlocks` | 20000000 | Most blocks `//copy` and `//cut` hold in memory (about 30 bytes each) |
+| `MaxBrushRadius` | 12 | Largest brush radius for players |
+| `MaxBrushRadiusAdmin` | 32 | Largest brush radius for players with `LimitsBypassPrivilege` |
+| `AskBeforeBuiltIn` | true | Ask yes or no when somebody uses a built-in WorldEdit command that VAWE has its own for |
+| `AskAgainMinutes` | 10 | After a yes, the same command is not asked about again for this long |
 | `SaveIntervalSeconds` | 300 | Save the world this often during long jobs (0 = off) |
 | `SaveWhenDone` | true | Save the world when the queue is empty |
 | `Relight` | true | Let the game update light as blocks change |
@@ -292,7 +371,8 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Sizes:** Minecraft builds over `MaxImportSize` (1024) blocks in any direction are refused; shapes can be at most 4 times the world height.
 - **Player limits:** players (not admins) get `MaxJobBlocks` per job and `MaxQueuedJobsPerPlayer` jobs at a time; `/vawe help` shows the numbers. A too-big paste is refused once its file is read, with its size and the limit.
 - **Minecraft worlds:** VAWE imports builds (`.schem`, `.schematic`, `.litematic`), never whole worlds (`.mca` region files, `level.dat`). Save the part you want in Minecraft with WorldEdit or Litematica first.
-- **After a restart:** a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
+- **After a restart:** `//copy`, `//cut`, `//move`, `//stack`, terrain tools and clipboards do not carry on (a half-done one can still be undone); a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
+- **`//rotate`** turns around the upright axis only. **`//regen`** makes every chunk again on the side first, about 1.5 seconds each. Creatures copied with `-e` stay where they were, also with `//cut`.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.
 - **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block only come along with `/vawe export` and a VAWE paste; `/we export`, `/we paste` and worldgen structures leave them out. Like VS Siding's own walls, a panel keeps its little offsets (step, gap) when turned; only the side it faces turns.
 - **Missing block types** are swapped for the closest name match, or skipped, and listed in chat.

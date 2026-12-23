@@ -66,7 +66,9 @@ namespace Vawe
     /// Which existing blocks a job may touch (like WorldEdit masks).
     ///   rock-*            blocks whose code matches (wildcards allowed, several with commas = any of them)
     ///   !air  !rock-*     anything except these
-    ///   air, solid, any   empty space / any block / everything
+    ///   air, solid, any   empty space (no liquid either) / any block / everything
+    ///   existing, liquid  any block or liquid / water, lava and the like
+    ///   %50               a random half of the spots
     ///   surface           a block with air right above it
     ///   exposed           a block touching air on any side
     ///   >X               blocks sitting on X (the block below matches X), e.g. >soil-*
@@ -75,7 +77,8 @@ namespace Vawe
     /// </summary>
     public class BlockMask
     {
-        class Term { public bool Neg; public string Kind; public AssetLocation Code; public BlockMask Sub; }
+        class Term { public bool Neg; public string Kind; public AssetLocation Code; public BlockMask Sub; public double Percent; public HashSet<int> Liquids; }
+        public static IWorldAccessor World; // to know which liquids a code covers
         readonly List<List<Term>> groups = new List<List<Term>>(); // all groups must match (&)
         public string Text;
 
@@ -99,7 +102,8 @@ namespace Vawe
                         t.Sub = Parse(part[1..], out error);
                         if (t.Sub == null) return null;
                     }
-                    else if (part is "air" or "solid" or "existing" or "any" or "surface" or "exposed") t.Kind = part == "existing" ? "solid" : part;
+                    else if (part is "air" or "solid" or "existing" or "any" or "surface" or "exposed" or "liquid") t.Kind = part;
+                    else if (part[0] == '%' && double.TryParse(part[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out double pct)) { t.Kind = "noise"; t.Percent = pct; }
                     else { t.Kind = "code"; t.Code = new AssetLocation(part); }
                     terms.Add(t);
                 }
@@ -129,6 +133,26 @@ namespace Vawe
             return true;
         }
 
+        /// <summary>The mask for a block that is not in the world (on a clipboard): only what the block itself tells counts.</summary>
+        public bool MatchesAlone(Block b)
+        {
+            bool M(Term t) => t.Kind switch
+            {
+                "air" => IsAir(b),
+                "solid" => !IsAir(b) && !b.ForFluidsLayer,
+                "existing" => !IsAir(b),
+                "liquid" => b != null && b.ForFluidsLayer && b.BlockId != 0,
+                "code" => !IsAir(b) && WildcardUtil.Match(t.Code, b.Code),
+                _ => true,
+            };
+            foreach (var g in groups)
+            {
+                if (g.Any(t => t.Neg && M(t))) return false;
+                if (g.Any(t => !t.Neg) && !g.Any(t => !t.Neg && M(t))) return false;
+            }
+            return true;
+        }
+
         bool GroupMatches(List<Term> terms, IBlockAccessor acc, BlockPos pos, Block b)
         {
             bool anyPositive = false, hit = false;
@@ -141,14 +165,36 @@ namespace Vawe
             return !anyPositive || hit;
         }
 
+        static bool Wet(IBlockAccessor acc, BlockPos pos) => (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0) != 0;
+
+        /// <summary>0 to 100, always the same for one spot (the undo record and the write ask separately and must agree).</summary>
+        static double Noise(BlockPos p)
+        {
+            uint h = (uint)(p.X * 73856093) ^ (uint)(p.InternalY * 19349663) ^ (uint)(p.Z * 83492791);
+            h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 12; h *= 0x297a2d39; h ^= h >> 15;
+            return h % 10000 / 100.0;
+        }
+
         static bool TermMatches(Term t, IBlockAccessor acc, BlockPos pos, Block b)
         {
             switch (t.Kind)
             {
                 case "any": return true;
-                case "air": return IsAir(b);
+                case "air": return IsAir(b) && !Wet(acc, pos);
                 case "solid": return !IsAir(b);
-                case "code": return !IsAir(b) && WildcardUtil.Match(t.Code, b.Code);
+                case "existing": return !IsAir(b) || Wet(acc, pos);
+                case "liquid": return Wet(acc, pos);
+                case "noise": return Noise(pos) < t.Percent;
+                case "code":
+                    if (!IsAir(b) && WildcardUtil.Match(t.Code, b.Code)) return true;
+                    // liquids live in a layer of their own: water-*, lava-still-7, ...
+                    if (t.Liquids == null)
+                    {
+                        var set = new HashSet<int>();
+                        if (World != null) foreach (var w in World.Blocks) if (w?.Code != null && w.ForFluidsLayer && w.BlockId != 0 && WildcardUtil.Match(t.Code, w.Code)) set.Add(w.BlockId);
+                        t.Liquids = set;
+                    }
+                    return t.Liquids.Count > 0 && t.Liquids.Contains(acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0);
                 case "surface": return !IsAir(b) && IsAir(acc.GetBlock(pos.UpCopy(), BlockLayersAccess.Solid));
                 case "exposed":
                     if (IsAir(b)) return false;

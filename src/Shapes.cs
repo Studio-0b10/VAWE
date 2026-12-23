@@ -14,6 +14,8 @@ namespace Vawe
         public ShapeKind Kind;
         public int CX, CY, CZ;      // sphere: centre. cylinder / pyramid: centre of the bottom layer
         public int Radius;          // sphere / cylinder radius, pyramid: size (half-width of the base + 1)
+        public double RX, RY, RZ;   // radii per axis (x, y, z) for ovals and part-block radii; 0 = round, use Radius
+        public bool Caps;           // hollow cylinder: closed at the top and bottom
         public int Height;          // cylinder only
         public int Thickness;       // 0 = solid
         public int Half;            // 0 = whole, 1 = top half only (y >= centre), -1 = bottom half only (y < centre)
@@ -28,8 +30,8 @@ namespace Vawe
 
         public string Describe() => Kind switch
         {
-            ShapeKind.Sphere => $"{(Thickness > 0 ? "hollow " : "")}{(Half > 0 ? "top half " : Half < 0 ? "bottom half " : "")}sphere radius {Radius}",
-            ShapeKind.Cylinder => $"{(Thickness > 0 ? "hollow " : "")}cylinder radius {Radius} height {Height}",
+            ShapeKind.Sphere => $"{(Thickness > 0 ? "hollow " : "")}{(Half > 0 ? "top half " : Half < 0 ? "bottom half " : "")}sphere radius {RadiusText()}",
+            ShapeKind.Cylinder => $"{(Thickness > 0 ? "hollow " : "")}cylinder radius {RadiusText()} height {Height}",
             ShapeKind.Box => Faces ? "outline" : "walls",
             ShapeKind.Custom => CustomName + " " + string.Join(" ", Nums ?? new int[0]),
             _ => $"{(Thickness > 0 ? "hollow " : "")}pyramid size {Radius}",
@@ -40,6 +42,10 @@ namespace Vawe
         {
             switch (Kind)
             {
+                case ShapeKind.Sphere when RX > 0:
+                    { int rx = (int)Math.Ceiling(RX), ry = (int)Math.Ceiling(RY), rz = (int)Math.Ceiling(RZ); x1 = CX - rx; x2 = CX + rx; y1 = CY - ry; y2 = CY + ry; z1 = CZ - rz; z2 = CZ + rz; return; }
+                case ShapeKind.Cylinder when RX > 0:
+                    { int rx = (int)Math.Ceiling(RX), rz = (int)Math.Ceiling(RZ); x1 = CX - rx; x2 = CX + rx; y1 = CY; y2 = CY + Height - 1; z1 = CZ - rz; z2 = CZ + rz; return; }
                 case ShapeKind.Sphere:
                     x1 = CX - Radius; x2 = CX + Radius; y1 = CY - Radius; y2 = CY + Radius; z1 = CZ - Radius; z2 = CZ + Radius; return;
                 case ShapeKind.Custom:
@@ -54,11 +60,20 @@ namespace Vawe
             }
         }
 
+        static double Oval(double d, double r) => (r += 0.5) <= 0 ? 2 : d * d / (r * r);
+
+        /// <summary>"5" or, for an oval, the radii: "5,7".</summary>
+        string RadiusText() => RX <= 0 ? Radius.ToString() : Kind == ShapeKind.Sphere ? FormattableString.Invariant($"{RX},{RY},{RZ}") : FormattableString.Invariant($"{RX},{RZ}");
+
         bool Inside(int x, int y, int z, int shrink)
         {
             long dx = x - CX, dy = y - CY, dz = z - CZ;
             switch (Kind)
             {
+                case ShapeKind.Sphere when RX > 0:
+                    return Oval(dx, RX - shrink) + Oval(dy, RY - shrink) + Oval(dz, RZ - shrink) < 1;
+                case ShapeKind.Cylinder when RX > 0:
+                    return dy >= 0 && dy < Height && Oval(dx, RX - shrink) + Oval(dz, RZ - shrink) < 1;
                 case ShapeKind.Sphere:
                     {
                         double r = Radius - shrink + 0.5;
@@ -96,7 +111,7 @@ namespace Vawe
             int s = Thickness - 1;
             // Hollow cylinders are open at top and bottom: only look sideways
             if (!Inside(x + 1, y, z, s) || !Inside(x - 1, y, z, s) || !Inside(x, y, z + 1, s) || !Inside(x, y, z - 1, s)) return true;
-            if (Kind == ShapeKind.Cylinder) return false;
+            if (Kind == ShapeKind.Cylinder) return Caps && (y < CY + Thickness || y >= CY + Height - Thickness);
             return !Inside(x, y + 1, z, s) || !Inside(x, y - 1, z, s);
         }
 
@@ -121,6 +136,11 @@ namespace Vawe
                 near2 = nx * nx + ny * ny + nz * nz; far2 = fx * fx + fy * fy + fz * fz;
             }
             else { near2 = nx * nx + nz * nz; far2 = fx * fx + fz * fz; }
+            if (RX > 0 || Caps)
+            {
+                double big = Math.Max(Math.Max(RX, RZ), Math.Max(Kind == ShapeKind.Sphere ? RY : 0, RX > 0 ? 0 : Radius)) + 1.5;
+                return near2 <= big * big;
+            }
             double outer = Radius + 1.5;
             if (near2 > outer * outer) return false;
             if (Thickness > 0)

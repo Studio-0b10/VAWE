@@ -6,7 +6,7 @@ using Vintagestory.API.MathTools;
 
 namespace Vawe
 {
-    public enum JobKind { Paste, Fill, Undo, Count, Relight, Liquids }
+    public enum JobKind { Paste, Fill, Undo, Count, Relight, Liquids, Copy }
 
     /// <summary>One slice of work: a piece of one chunk column (x/z = one chunk, y = CellHeight blocks).</summary>
     public class Cell
@@ -17,6 +17,10 @@ namespace Vawe
         public int MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
         // Paste: indexes into the schematic's Indices/BlockIds lists
         public List<int> Entries;
+        // Terrain tools, lines and curves (// commands): the spots worked out beforehand. Key = local x | z << 5 | y << 10, value = solid and liquid block (-1 = leave)
+        public Dictionary<int, (int solid, int fluid)> Spots;
+        public bool NoSnapshot;   // the undo check putting a piece back again: already recorded
+        public int Tries;         // pieces whose chunk was gone are tried again at the end of the job
         // Undo: snapshot file for this cell
         public string UndoFile;
         public bool Sparse; public int SparseCount; // undo: the snapshot holds only the spots its fill wrote (hollow shapes, masks): put back just those
@@ -76,6 +80,25 @@ namespace Vawe
         public EnumAxis? Mirror;      // paste: mirror the file along this axis before turning it
         public Random Rand = new Random();
 
+        // The // commands (SlashCommands.cs and its neighbours)
+        public bool Slash;            // short answers in chat, like WorldEdit
+        public bool Silent;           // no chat at all (brush strokes, the inner steps of //move)
+        public bool Brush;
+        public string DoneText;       // said instead of the usual "Finished job" line
+        public IEnumerator<bool> Plan; // worked out at the head of the queue, before the job starts. Yields true = go on, false = waiting for chunks
+        public Dictionary<(int, int, int), Cell> PlanCells;
+        public string PlanError;      // the plan found nothing to do (or could not): said once, then the job is dropped
+        public Clip Clip;             // Copy: where it goes. Paste: where it comes from
+        public Region Region;         // clipboard paste: the area it covers (its empty spots clear the world there), null with -a
+        public bool Exact;            // clipboard paste: write every spot of the region, both layers
+        public bool WantEntities;     // clipboard: -e
+        public bool Redo;             // an undo job that replays a redo record
+        public long Changed;          // blocks that really became something else
+        public HashSet<BlockPos> QuietWasWet; // the ones of those that held liquid before
+        public List<BlockPos> Quiet;  // small // edits: changed spots the game and the players are told about at the end
+        public List<(BlockSchematic, BlockPos)> QuietDecors; // decor an undo puts back after that
+        public List<string> Failed;   // pieces that could not be written, even after trying again
+
         // Undo data being recorded for this job
         public UndoRecord Undo;
         public List<Task> PendingWrites = new List<Task>();
@@ -117,6 +140,10 @@ namespace Vawe
         public List<long> FlowColumns;  // chunk columns where /vawe flow let this paste's liquids run: undo also clears what spread from them
         public List<string> FlowKinds;  // their liquid codes (water, lava, ...)
         public int FlowMaxY;
+        public string OwnerUid;         // whose edit it was (null = console, or a record from before 1.12)
+        public bool IsRedo;             // recorded while undoing: puts the edit back
+        public long Blocks;             // size, to keep more steps of small edits than of huge ones
+        public List<int[]> CarryFillers; // redo: the filler spots its edit had, for the undo record after a redo
         [Newtonsoft.Json.JsonIgnore] public string Dir;
     }
 
