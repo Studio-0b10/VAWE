@@ -23,7 +23,7 @@ namespace Vawe.Cui
         readonly ICoreClientAPI capi;
         readonly CuiSystem sys;
         Harmony harmony;
-        int[] numbers = new int[0]; // by block id; 0 = air, -1 = none
+        int[] numbers = new int[0]; // two per block id: number (0 = air, -1 = none) and variant (0 = no variants)
 
         public BlockNumberLabels(ICoreClientAPI capi, CuiSystem sys)
         {
@@ -51,15 +51,16 @@ namespace Vawe.Cui
                 numbers = all;
             }
             for (int i = 0; i < Math.Min(p.Ids?.Count ?? 0, p.Numbers?.Count ?? 0); i++)
-                if (p.Ids[i] >= 0 && p.Ids[i] < numbers.Length) numbers[p.Ids[i]] = p.Numbers[i];
+                if (p.Ids[i] >= 0 && p.Ids[i] * 2 < numbers.Length) numbers[p.Ids[i] * 2] = p.Numbers[i];
         }
 
         /// <summary>The line for this block, or "" when there is nothing to show.</summary>
         string Line(Block b)
         {
-            if (b == null || !sys.Cfg.BlockNumbers || b.BlockId <= 0 || b.BlockId >= numbers.Length || numbers[b.BlockId] <= 0) return "";
+            if (b == null || !sys.Cfg.BlockNumbers || b.BlockId <= 0 || b.BlockId * 2 + 1 >= numbers.Length || numbers[b.BlockId * 2] <= 0) return "";
             if (capi.World?.Player?.WorldData?.CurrentGameMode != EnumGameMode.Creative) return "";
-            return $"Block number <strong>{numbers[b.BlockId]:000}</strong>\n";
+            int variant = numbers[b.BlockId * 2 + 1];
+            return $"Block number <strong>{numbers[b.BlockId * 2]:000}{(variant > 0 ? ":" + variant : "")}</strong>\n";
         }
 
         static void TooltipPostfix(ItemSlot __instance, ref string __result)

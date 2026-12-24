@@ -15,15 +15,16 @@ namespace Vawe
     public class BlockPattern
     {
         public readonly List<Block> Blocks = new List<Block>();
+        readonly List<bool> keeps = new List<bool>(); // "code~": the variant most like the block it replaces
         readonly List<double> cumulative = new List<double>();
         public string Text;
         /// <summary>The running world's block numbers: "012" may stand for a block code in every pattern and mask.</summary>
         public static BlockNumbers Numbers;
 
-        public static BlockPattern Parse(IWorldAccessor world, string text, out string error)
+        public static BlockPattern Parse(IWorldAccessor world, string text, out string error, bool replacing = false)
         {
             error = null;
-            if (Numbers != null && (text = Numbers.Expand(text, true, out error)) == null) return null;
+            if (Numbers != null && (text = Numbers.Expand(text, replacing ? BlockNumbers.Use.Replace : BlockNumbers.Use.Place, out error)) == null) return null;
             var pat = new BlockPattern { Text = text };
             var weights = new List<double?>();
             foreach (string raw in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -36,9 +37,12 @@ namespace Vawe
                     if (!double.TryParse(part[..pc], NumberStyles.Float, CultureInfo.InvariantCulture, out double v) || v < 0) { error = $"Bad percentage in '{part}'."; return null; }
                     w = v; part = part[(pc + 1)..];
                 }
+                bool keep = part.EndsWith('~');
+                if (keep) part = part[..^1];
                 Block b = world.GetBlock(new AssetLocation(part));
                 if (b == null) { error = $"Unknown block '{part}'. Use the full code, e.g. rock-granite."; return null; }
                 pat.Blocks.Add(b);
+                pat.keeps.Add(keep);
                 weights.Add(w);
             }
             if (pat.Blocks.Count == 0) { error = "No block given."; return null; }
@@ -54,12 +58,27 @@ namespace Vawe
             return pat;
         }
 
-        public Block Pick(Random rnd)
+        public Block Pick(Random rnd) => Blocks[Draw(rnd)];
+
+        /// <summary>The block for a spot where something else stands now.</summary>
+        public Block Pick(Random rnd, IBlockAccessor acc, BlockPos pos)
         {
-            if (Blocks.Count == 1) return Blocks[0];
+            int i = Draw(rnd);
+            if (!keeps[i]) return Blocks[i];
+            var old = acc.GetBlock(pos, BlockLayersAccess.Solid);
+            return Numbers.Fit(Blocks[i], IsAir(old) ? acc.GetBlock(pos, BlockLayersAccess.Fluid) : old);
+        }
+
+        static bool IsAir(Block b) => b == null || b.BlockId == 0;
+        /// <summary>One block, always the same one.</summary>
+        public bool Uniform => Blocks.Count == 1 && !keeps[0];
+
+        int Draw(Random rnd)
+        {
+            if (Blocks.Count == 1) return 0;
             double r = rnd.NextDouble();
-            for (int i = 0; i < cumulative.Count; i++) if (r < cumulative[i]) return Blocks[i];
-            return Blocks[^1];
+            for (int i = 0; i < cumulative.Count; i++) if (r < cumulative[i]) return i;
+            return Blocks.Count - 1;
         }
 
         public string Describe() => Text;
@@ -69,6 +88,7 @@ namespace Vawe
     /// Which existing blocks a job may touch (like WorldEdit masks).
     ///   rock-*            blocks whose code matches (wildcards allowed, several with commas = any of them)
     ///   !air  !rock-*     anything except these
+    ///   rock-granite~     that block or any of its variants (what a block number becomes, see BlockNumbers)
     ///   air, solid, any   empty space (no liquid either) / any block / everything
     ///   existing, liquid  any block or liquid / water, lava and the like
     ///   %50               a random half of the spots (%50:7 = another half, 7 can be any number)
@@ -80,7 +100,7 @@ namespace Vawe
     /// </summary>
     public class BlockMask
     {
-        class Term { public bool Neg; public string Kind; public AssetLocation Code; public BlockMask Sub; public double Percent; public int Seed; public HashSet<int> Liquids; }
+        class Term { public bool Neg; public string Kind; public AssetLocation Code; public BlockMask Sub; public double Percent; public int Seed; public HashSet<int> Liquids; /* for a family: all its blocks */ }
         public static IWorldAccessor World; // to know which liquids a code covers
         readonly List<List<Term>> groups = new List<List<Term>>(); // all groups must match (&)
         public string Text;
@@ -88,7 +108,7 @@ namespace Vawe
         public static BlockMask Parse(string text, out string error)
         {
             error = null;
-            if (BlockPattern.Numbers != null && (text = BlockPattern.Numbers.Expand(text, false, out error)) == null) return null;
+            if (BlockPattern.Numbers != null && (text = BlockPattern.Numbers.Expand(text, BlockNumbers.Use.Mask, out error)) == null) return null;
             var m = new BlockMask { Text = text };
             foreach (string grp in text.Split('&', StringSplitOptions.RemoveEmptyEntries))
             {
@@ -108,6 +128,7 @@ namespace Vawe
                     }
                     else if (part is "air" or "solid" or "existing" or "any" or "surface" or "exposed" or "liquid") t.Kind = part;
                     else if (part[0] == '%' && double.TryParse(part[1..].Split(':')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double pct)) { t.Kind = "noise"; t.Percent = pct; if (part.Contains(':')) int.TryParse(part[(part.IndexOf(':') + 1)..], out t.Seed); }
+                    else if (part.EndsWith('~') && World?.GetBlock(new AssetLocation(part[..^1])) is Block kin) { t.Kind = "family"; t.Liquids = BlockPattern.Numbers?.IdsOf(kin) ?? new HashSet<int> { kin.BlockId }; }
                     else { t.Kind = "code"; t.Code = new AssetLocation(part); }
                     terms.Add(t);
                 }
@@ -146,6 +167,7 @@ namespace Vawe
                 "solid" => !IsAir(b) && !b.ForFluidsLayer,
                 "existing" => !IsAir(b),
                 "liquid" => b != null && b.ForFluidsLayer && b.BlockId != 0,
+                "family" => !IsAir(b) && t.Liquids.Contains(b.BlockId),
                 "code" => !IsAir(b) && WildcardUtil.Match(t.Code, b.Code),
                 _ => true,
             };
@@ -189,6 +211,7 @@ namespace Vawe
                 case "existing": return !IsAir(b) || Wet(acc, pos);
                 case "liquid": return Wet(acc, pos);
                 case "noise": return Noise(pos, t.Seed) < t.Percent;
+                case "family": return !IsAir(b) && t.Liquids.Contains(b.BlockId) || Wet(acc, pos) && t.Liquids.Contains(acc.GetBlock(pos, BlockLayersAccess.Fluid).BlockId);
                 case "code":
                     if (!IsAir(b) && WildcardUtil.Match(t.Code, b.Code)) return true;
                     // liquids live in a layer of their own: water-*, lava-still-7, ...

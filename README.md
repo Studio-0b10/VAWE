@@ -183,7 +183,7 @@ Coordinates:
 | `//clearclipboard` | Empty the clipboard. |
 | `//schem save [-f] <name>`, `//schem load <name>`, `//schem list [filter]` | Clipboard to a file in the `WorldEdit` folder and back. Loads Minecraft files too. `-f` writes over an existing file. |
 | `//set <pattern>` | Fill the selection. |
-| `//replace [mask] <pattern> [share%]` | Swap blocks. Without a mask: everything that is not air. `//replace 003 036` works with block numbers, `//replace 003 036 20%` swaps a random fifth of them. |
+| `//replace [mask] <pattern> [share%]` | Swap blocks. Without a mask: everything that is not air. `//replace 003 036` works with block numbers, `//replace 003 036 20%` swaps a random fifth of them, and `003:2` means one variant. |
 | `//walls <pattern>` | The sides of the selection. Follows a cylinder's round wall. |
 | `//outline <pattern>` | All sides, top and bottom too. Alias `//faces`. |
 | `//overlay <pattern>` | One layer on top of the ground. |
@@ -264,9 +264,16 @@ Type a number instead of a long block name.
 - `//replace 003 036 20%` swaps a random 20% of the 003 blocks and leaves the rest. Each time picks other spots.
 - In Creative you see a block's number on its tooltip and when you look at it. That needs VAWE in your own `Mods` folder, and can be turned off in the settings (Ctrl+Shift+O).
 - Every block in the game has a number, scanned or not: from 10000 up, as many as there are blocks. A block that a list has shown has a short number too, and both work.
-- `//blocklist` saves all of them (number, short number, name, code) to `block-numbers-<world>.csv` in the `WorldEdit` folder: yours if you have the VAWE menus, else the server's. `//blocklist oak planks` finds blocks by words in their code, `//blocklist 036` says what 036 is.
+- `//blocklist` saves all of them (number, short number, variant, name, code) to `block-numbers-<world>.csv` in the `WorldEdit` folder: yours if you have the VAWE menus, else the server's. `//blocklist oak planks` finds blocks by words in their code, `//blocklist 036` says what 036 is.
 - In one world a number always means the same block, also after a restart or when mods come and go. Another world has its own numbers.
-- A block that can face several ways is one block, and one number, for each way.
+
+**Variants.** One block has one number, whichever way it faces. The ways are its variants, after a colon: `003:1`, `003:2` and on (`003-2` works too).
+
+- `003` finds the block in all its variants, `003:2` only that one: `//replace 003:2 036`.
+- `//replace 003 036` keeps each piece the way it was: stairs keep their facing and half, logs their direction, as far as the new block has the same. `036:4` places exactly that variant.
+- `//set 036` places variant 1, the one you get from the Creative menu.
+- Variants are: which way a block faces, sits or joins (stairs, slabs, logs, fences), open or closed, lit or not, snow on top, and how high, how many or how grown. Another stone, wood, color, shape or wear is another block with its own number. So is soil with and without grass.
+- `//blocklist 003` lists the variants of 003.
 
 ### Block mixes (patterns)
 

@@ -109,10 +109,10 @@ namespace Vawe
         }
 
         /// <summary>A pattern as typed, rewritten with full codes and every share given. Null and an error when a name is unknown.</summary>
-        string ResolvePattern(IPlayer pl, string text, out string error)
+        string ResolvePattern(IPlayer pl, string text, out string error, bool replacing = false)
         {
-            if ((text = numbers.Expand(text, true, out error)) == null) return null;
-            var parts = new List<(double? share, List<Block> blocks)>();
+            if ((text = numbers.Expand(text, replacing ? BlockNumbers.Use.Replace : BlockNumbers.Use.Place, out error)) == null) return null;
+            var parts = new List<(double? share, List<Block> blocks, string kin)>();
             foreach (var raw in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
             {
                 string name = raw.Trim();
@@ -124,23 +124,24 @@ namespace Vawe
                     share = v; name = name[(pc + 1)..];
                 }
                 if (name.Length == 0) { error = $"No block given in '{raw}'."; return null; }
-                var blocks = FindBlocks(pl, name, out error);
+                string kin = name.EndsWith('~') ? "~" : ""; // from a number: see BlockNumbers.Expand
+                var blocks = FindBlocks(pl, name.TrimEnd('~'), out error);
                 if (blocks == null) return null;
-                parts.Add((share, blocks));
+                parts.Add((share, blocks, kin));
             }
             if (parts.Count == 0) { error = "No block given."; return null; }
-            if (parts.Count == 1 && parts[0].blocks.Count == 1) return parts[0].blocks[0].Code.ToShortString();
+            if (parts.Count == 1 && parts[0].blocks.Count == 1) return parts[0].blocks[0].Code.ToShortString() + parts[0].kin;
             int open = parts.Count(p => p.share == null);
             double rest = open == 0 ? 0 : Math.Max(0, 100 - parts.Sum(p => p.share ?? 0)) / open;
             if (open > 0 && rest == 0) rest = 1;
             if (parts.Sum(p => p.share ?? rest) <= 0) { error = "The percentages add up to 0."; return null; }
-            return string.Join(",", parts.SelectMany(p => p.blocks.Select(b => ((p.share ?? rest) / p.blocks.Count).ToString("0.####", CultureInfo.InvariantCulture) + "%" + b.Code.ToShortString())));
+            return string.Join(",", parts.SelectMany(p => p.blocks.Select(b => ((p.share ?? rest) / p.blocks.Count).ToString("0.####", CultureInfo.InvariantCulture) + "%" + b.Code.ToShortString() + p.kin)));
         }
 
         /// <summary>A mask as typed, rewritten so BlockMask reads it. Separate words must all match, names with commas are alternatives.</summary>
         string ResolveMask(IPlayer pl, string text, out string error)
         {
-            if ((text = numbers.Expand(text, false, out error)) == null) return null;
+            if ((text = numbers.Expand(text, BlockNumbers.Use.Mask, out error)) == null) return null;
             var groups = new List<string>();
             foreach (var grp in text.Split(new[] { '&', ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -154,7 +155,7 @@ namespace Vawe
                     // several alternatives cannot stand behind > or <, so those are written out one by one
                     void Add(string codes) { foreach (var c in codes.Split(',')) terms.Add(sign + c); }
                     if (name[0] == '%' && double.TryParse(name[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out _) || MaskWords.Contains(name)) { terms.Add(sign + name); continue; }
-                    if (ByCode(name) != null) { terms.Add(sign + name); continue; }
+                    if (ByCode(name.TrimEnd('~')) != null) { terms.Add(sign + name); continue; }
                     string bare = name.StartsWith("minecraft:") ? name[10..] : name;
                     if (MaskAliases.TryGetValue(bare, out var alias)) { Add(alias); continue; }
                     if (name.Contains('*'))

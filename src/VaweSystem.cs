@@ -1112,7 +1112,7 @@ namespace Vawe
         {
             bool count = patternText == null;
             BlockPattern pattern = null;
-            if (!count) { pattern = BlockPattern.Parse(sapi.World, patternText, out string perr); if (pattern == null) return TextCommandResult.Error(perr); }
+            if (!count) { pattern = BlockPattern.Parse(sapi.World, patternText, out string perr, maskText != null && boxMode == 0); if (pattern == null) return TextCommandResult.Error(perr); }
             BlockMask mask = null;
             if (maskText != null) { mask = BlockMask.Parse(maskText, out string merr); if (mask == null) return TextCommandResult.Error(merr); }
             if (corners != null)
@@ -2279,7 +2279,7 @@ namespace Vawe
         /// (solid and liquid layer). Empty sky chunks are recognised without looking at their blocks.</summary>
         bool AlreadyFilled(Job job, Cell c)
         {
-            if (job.Kind != JobKind.Fill || job.Pattern == null || c.Spots != null || job.Pattern.Blocks.Count != 1) return false;
+            if (job.Kind != JobKind.Fill || job.Pattern == null || c.Spots != null || !job.Pattern.Uniform) return false;
             if (heldCount > 0 && heldBlocks.ContainsKey(c.ColumnKey)) return false; // sand or liquid still waiting here must be dealt with
             var target = job.Pattern.Blocks[0];
             int tid = target.BlockId;
@@ -2323,7 +2323,7 @@ namespace Vawe
                         }
                         var pos = new BlockPos(x, y, z);
                         if (mask != null && !mask.Matches(acc, pos)) continue;
-                        Block block = pattern.Pick(rnd);
+                        Block block = pattern.Pick(rnd, acc, pos);
                         if (spot > 1) block = FinishSpot(shape, spot, block, pos);
                         if (block.ForFluidsLayer) Put(ba, acc, pos, 0, block.BlockId);
                         else Put(ba, acc, pos, block.BlockId, 0);

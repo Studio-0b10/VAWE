@@ -142,18 +142,18 @@ namespace Vawe
             return total >= cfg.LightWhileBuildingBelow * 5 ? Ok($"Working on {total:N0} blocks. //cancel stops it.") : Ok();
         }
 
-        string Pattern(TextCommandCallingArgs a, string text, out TextCommandResult error)
+        string Pattern(TextCommandCallingArgs a, string text, out TextCommandResult error, bool replacing = false)
         {
-            var p = ResolvePattern(a.Caller.Player, text, out string e);
+            var p = ResolvePattern(a.Caller.Player, text, out string e, replacing);
             error = p == null ? No(e) : null;
             return p;
         }
 
         /// <summary>//set, //replace, //walls, //faces on the selection.</summary>
-        TextCommandResult FillSelection(TextCommandCallingArgs a, string patternText, string maskText, int mode, string done, double? share = null)
+        TextCommandResult FillSelection(TextCommandCallingArgs a, string patternText, string maskText, int mode, string done, double? share = null, bool replacing = false)
         {
             if (SelectedRegion(Uid(a)) == null) return No(MarkFirst);
-            var p = Pattern(a, patternText, out var err);
+            var p = Pattern(a, patternText, out var err, replacing);
             if (p == null) return err;
             string m = null;
             if (maskText != null && (m = ResolveMask(a.Caller.Player, maskText, out string me)) == null) return No(me);
@@ -162,7 +162,7 @@ namespace Vawe
             return Edit(a, done + " " + Short(p), () => FillCore(a, p, m, null, mode));
         }
 
-        static string Short(string pattern) => pattern.Length <= 60 ? pattern : pattern[..57] + "...";
+        static string Short(string pattern) => (pattern = pattern.Replace("~", "")).Length <= 60 ? pattern : pattern[..57] + "...";
 
         /// <summary>Direction words for one command: exactly one direction.</summary>
         Vec3i Direction(TextCommandCallingArgs a, string text, out string error)
@@ -201,7 +201,7 @@ namespace Vawe
                 var m = ResolveMask(a.Caller.Player, string.Join(" ", w.Words), out string e);
                 return m == null ? No(e) : Edit(a, null, () => FillCore(a, null, m, null));
             });
-            Add("distr", "[page]", "What the selection is made of. Each block gets a short number to type instead of its name: //replace 003 036.", "", OnDistr);
+            Add("distr", "[page]", "What the selection is made of. Each block gets a short number to type instead of its name: //replace 003 036, or 003:2 for one variant.", "", OnDistr);
             Add("blocklist blocknumbers", "[words|number]", "Save the numbers of all blocks to a file, or find a block's number.", "", OnBlockList);
 
             // ---- levers
