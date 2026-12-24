@@ -620,6 +620,24 @@
       "example": "//brush none"
     },
     {
+      "group": "// commands",
+      "syntax": "//tie [-q] [seconds]",
+      "text": "Tie the marked blocks to the lever, button or floor plate you look at: pull it and they vanish, pull it again and they are back. With seconds they come back by themselves. -q does it without sound or sparkle.",
+      "example": "//tie"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//untie",
+      "text": "Take the tie off the lever you look at. The blocks come back first.",
+      "example": "//untie"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//ties [show|hide <number>]",
+      "text": "List your ties and where they are, or work one from here.",
+      "example": "//ties"
+    },
+    {
       "group": "Build by hand",
       "syntax": "/vawe ghost <file> [x y z] [rotation] [mirror:x|z]",
       "text": "Lay the build out as a ghost to build by hand. Its low north-west corner goes at x y z, or your WorldEdit start mark, or where you stand. One ghost per player; a new one replaces the old.",
@@ -669,6 +687,10 @@
     }
   ],
   "guides": [
+    {
+      "title": "Vanishing blocks",
+      "text": "- Everything comes back as it was: chest contents, water, decor, support beams and siding panels. While blocks are gone they are stored in the chunk they belong to, so a restart or a crash neither loses nor doubles them.\n- Works with levers, buttons, switches and floor plates of the game and of other mods, as long as they answer a right click (or are DonJon's Workshop signals). A lever swaps gone and back. A Workshop floor plate, relay or weather eye holds them gone while it is on.\n- Tie a second lever to the same marked blocks and both work them.\n- The blocks wait to come back while a player or creature stands in the gap, or while somebody has built something there.\n- Break the last lever and the blocks come back and the tie ends. A lever never vanishes itself.\n- //undo does not take back a tie, //untie does.\n- Players without the worldedit privilege need TiePrivilege, or another mod that lets them in. They only tie blocks and levers on their own claimed land, within the limits in the settings."
+    },
     {
       "title": "Block mixes (patterns)",
       "text": "rock-granite places only granite. 70%rock-granite,30%cobblestone-granite places a random 70/30 mix. Entries without a percentage share what is left: rock-granite,rock-andesite,rock-basalt is a third each. air works in a mix too, e.g. 5%paperlantern-on,95%air."
@@ -777,6 +799,31 @@
       "name": "SlashCommands",
       "default": "true",
       "text": "The // commands. Takes a restart"
+    },
+    {
+      "name": "TieMaxBlocks",
+      "default": "20000",
+      "text": "Most blocks one lever may make vanish (//tie)"
+    },
+    {
+      "name": "TiePrivilege",
+      "default": "vawetie",
+      "text": "Players with this privilege may tie blocks to a lever without worldedit, on their own claimed land only"
+    },
+    {
+      "name": "TieLimitBlocks",
+      "default": "64",
+      "text": "Most blocks in one tie for such players"
+    },
+    {
+      "name": "TieLimitCount",
+      "default": "5",
+      "text": "Most ties for each such player"
+    },
+    {
+      "name": "TieLimitDistance",
+      "default": "32",
+      "text": "How far the lever may be from the blocks for such players"
     },
     {
       "name": "MaxClipboardBlocks",

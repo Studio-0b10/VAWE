@@ -49,6 +49,7 @@ namespace Vawe
             OpenShapeApi();
             if (cfg.EnableTheRealWand) RegisterTheRealWand();
             StartCuiLink();
+            StartTies();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { lightGuard?.Release(); CloseUnfinished(); RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
             // (no RestoreFalling on world save any more: see Liquids.cs)
@@ -78,6 +79,7 @@ namespace Vawe
             try { if (int.TryParse(File.ReadAllText(Path.Combine(undoRoot, "next-job.txt")).Trim(), out int nj)) nextJobId = Math.Max(nextJobId, nj); } catch { }
             StartGhosts();
             if (cfg.ResumeAfterRestart) sapi.Event.RegisterCallback(_ => ResumeQueue(), 5000); else resumeChecked = true;
+            if (Environment.GetEnvironmentVariable("VAWE_SELFTEST") == "ties") sapi.Event.RegisterCallback(_ => StartTieTest(), 3000);
             if (Environment.GetEnvironmentVariable("VAWE_SELFTEST") == "1") sapi.Event.RegisterCallback(_ => StartSelfTest(), 6000);
         }
 

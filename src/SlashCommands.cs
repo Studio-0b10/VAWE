@@ -48,7 +48,7 @@ namespace Vawe
     /// </summary>
     public partial class VaweSystem
     {
-        class SlashCommand { public string Name, Usage, Text, Flags; public string[] Aliases; public bool Player; public System.Func<TextCommandCallingArgs, SlashArgs, TextCommandResult> Run; }
+        class SlashCommand { public string Name, Usage, Text, Flags; public string[] Aliases; public bool Player, Tying; public System.Func<TextCommandCallingArgs, SlashArgs, TextCommandResult> Run; }
         readonly List<SlashCommand> slashCommands = new List<SlashCommand>();
         readonly Dictionary<string, long> sessionLimits = new Dictionary<string, long>();
 
@@ -76,7 +76,7 @@ namespace Vawe
         {
             try
             {
-                var cmd = sapi.ChatCommands.Create(name).WithDescription($"VAWE: {c.Text} //{c.Name} {c.Usage}".Trim()).RequiresPrivilege(cfg.RequiredPrivilege)
+                var cmd = sapi.ChatCommands.Create(name).WithDescription($"VAWE: {c.Text} //{c.Name} {c.Usage}".Trim()).RequiresPrivilege(c.Tying ? cfg.GhostPrivilege : cfg.RequiredPrivilege)
                     .WithArgs(sapi.ChatCommands.Parsers.OptionalAll("options"));
                 if (c.Player) cmd.RequiresPlayer();
                 cmd.HandleWith(a => RunSlash(c, a));
@@ -86,16 +86,17 @@ namespace Vawe
 
         TextCommandResult RunSlash(SlashCommand c, TextCommandCallingArgs a)
         {
+            if (c.Tying && a.Caller.Player is IServerPlayer pl && !MayTie(pl)) return No("You don't know how to do that.");
             var w = new SlashArgs(a.Parsers[0].IsMissing ? "" : (string)a[0], c.Flags ?? "");
             if (w.Error != null) return No($"{w.Error} Usage: //{c.Name} {c.Usage}");
             try { return c.Run(a, w) ?? No($"Usage: //{c.Name} {c.Usage}"); }
             catch (Exception e) { sapi.Logger.Error($"[vawe] //{c.Name}: {e}"); return No($"//{c.Name} failed: {e.Message}"); }
         }
 
-        void Add(string names, string usage, string text, string flags, System.Func<TextCommandCallingArgs, SlashArgs, TextCommandResult> run, bool player = false)
+        void Add(string names, string usage, string text, string flags, System.Func<TextCommandCallingArgs, SlashArgs, TextCommandResult> run, bool player = false, bool tying = false)
         {
             var n = names.Split(' ');
-            slashCommands.Add(new SlashCommand { Name = n[0], Aliases = n[1..], Usage = usage, Text = text, Flags = flags, Run = run, Player = player });
+            slashCommands.Add(new SlashCommand { Name = n[0], Aliases = n[1..], Usage = usage, Text = text, Flags = flags, Run = run, Player = player, Tying = tying });
         }
 
         // ------------------------------------------------------------------ helpers
@@ -178,11 +179,11 @@ namespace Vawe
         void AddSlashCommands()
         {
             // ---- select
-            Add("wand", "", "Get the wand: left click marks the first corner, right click the second.", "", (a, w) => GiveWand(a), true);
-            Add("pos1 1", "[x,y,z]", "First corner = where you stand.", "", (a, w) => Pos(a, w, true));
-            Add("pos2 2", "[x,y,z]", "Second corner = where you stand.", "", (a, w) => Pos(a, w, false));
-            Add("hpos1", "", "First corner = the block you look at.", "", (a, w) => HPos(a, true), true);
-            Add("hpos2", "", "Second corner = the block you look at.", "", (a, w) => HPos(a, false), true);
+            Add("wand", "", "Get the wand: left click marks the first corner, right click the second.", "", (a, w) => GiveWand(a), true, true);
+            Add("pos1 1", "[x,y,z]", "First corner = where you stand.", "", (a, w) => Pos(a, w, true), false, true);
+            Add("pos2 2", "[x,y,z]", "Second corner = where you stand.", "", (a, w) => Pos(a, w, false), false, true);
+            Add("hpos1", "", "First corner = the block you look at.", "", (a, w) => HPos(a, true), true, true);
+            Add("hpos2", "", "Second corner = the block you look at.", "", (a, w) => HPos(a, false), true, true);
             Add("sel desel deselect ;", "[cuboid|extend|cyl|sphere|ellipsoid|poly]", "Take the selection away, or pick its shape.", "", OnSel);
             Add("chunk", "", "Select the chunk you stand in, floor to sky.", "", OnChunk);
             Add("expand", "<amount|vert> [reverse] [direction]", "Make the selection bigger the way you look.", "", OnExpand);
@@ -199,6 +200,11 @@ namespace Vawe
                 return m == null ? No(e) : Edit(a, null, () => FillCore(a, null, m, null));
             });
             Add("distr", "", "What the selection is made of.", "", (a, w) => SelectedRegion(Uid(a)) == null ? No(MarkFirst) : Edit(a, null, () => FillCore(a, null, null, null, 0, true)));
+
+            // ---- levers
+            Add("tie", "[-q] [seconds]", "Tie the selection to the lever you look at: pull it and the blocks vanish, pull it again and they are back. With seconds they come back by themselves. -q: no sparkle, no sound.", "q", OnTie, true, true);
+            Add("untie", "", "Take the blocks off the lever you look at. They come back first.", "", OnUntie, true, true);
+            Add("ties", "[show|hide <number>]", "List what is tied to levers.", "", OnTies, false, true);
 
             // ---- clipboard
             Add("copy", "[-e] [-m <mask>]", "Copy the selection, seen from where you stand.", "ebm", (a, w) => OnCopy(a, w, false));

@@ -23,6 +23,8 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Terrain tools:** smooth, naturalize, overlay, drain, fix water, snow, thaw and regen.
 - **Undo that puts back everything:** both layers of every spot, chest contents, decor and roof pieces included. `//redo` too.
 
+- **Vanishing walls:** mark blocks with the wand, sneak and right click a lever, and that lever makes them vanish and brings them back.
+
 **Building**
 - **Paste, pasteat, batch:** paste builds at your mark, at exact coordinates, or many pieces from one list. Turn and mirror them.
 - **The whole build comes along:** support beams, decor, chest and sign contents, armor stands, creatures, boats and VS Siding panels.
@@ -217,6 +219,22 @@ A lone marker block in a top corner of the selection that touches nothing is not
 
 **The built-in WorldEdit stays.** When somebody uses a `/we` command or tool that VAWE has its own command for, VAWE asks once: "We recommend this command instead. Would you like to continue?" Yes runs it, No doesn't. `AskBeforeBuiltIn` turns the question off.
 
+| `//tie [-q] [seconds]` | Tie the marked blocks to the lever, button or floor plate you look at: pull it and they vanish, pull it again and they are back. With seconds they come back by themselves. `-q` does it without sound or sparkle. |
+| `//untie` | Take the tie off the lever you look at. The blocks come back first. |
+| `//ties [show\|hide <number>]` | List your ties and where they are, or work one from here. |
+
+**Vanishing walls.** Mark the blocks with the wand, then sneak and right click a lever with it. That is all.
+
+### Vanishing blocks
+
+- Everything comes back as it was: chest contents, water, decor, support beams and siding panels. While blocks are gone they are stored in the chunk they belong to, so a restart or a crash neither loses nor doubles them.
+- Works with levers, buttons, switches and floor plates of the game and of other mods, as long as they answer a right click (or are DonJon's Workshop signals). A lever swaps gone and back. A Workshop floor plate, relay or weather eye holds them gone while it is on.
+- Tie a second lever to the same marked blocks and both work them.
+- The blocks wait to come back while a player or creature stands in the gap, or while somebody has built something there.
+- Break the last lever and the blocks come back and the tie ends. A lever never vanishes itself.
+- `//undo` does not take back a tie, `//untie` does.
+- Players without the `worldedit` privilege need `TiePrivilege`, or another mod that lets them in. They only tie blocks and levers on their own claimed land, within the limits in the settings.
+
 ### Build by hand
 
 Nothing here places a block. Who may use these is `GhostPrivilege` (default `chat`: everyone).
@@ -304,6 +322,11 @@ All in the game's data folder.
 | `SmallUndoJobsKept` | 25 | Small edits (under `LightWhileBuildingBelow` blocks) have their own longer undo list: this many for each player |
 | `RedoEnabled` | true | Keep what an undo takes back, for `//redo` |
 | `SlashCommands` | true | The `//` commands. Takes a restart |
+| `TieMaxBlocks` | 20000 | Most blocks one lever may make vanish (`//tie`) |
+| `TiePrivilege` | `vawetie` | Players with this privilege may tie blocks to a lever without `worldedit`, on their own claimed land only |
+| `TieLimitBlocks` | 64 | Most blocks in one tie for such players |
+| `TieLimitCount` | 5 | Most ties for each such player |
+| `TieLimitDistance` | 32 | How far the lever may be from the blocks for such players |
 | `MaxClipboardBlocks` | 20000000 | Most blocks `//copy` and `//cut` hold in memory (about 30 bytes each) |
 | `MaxBrushRadius` | 12 | Largest brush radius for players |
 | `MaxBrushRadiusAdmin` | 32 | Largest brush radius for players with `LimitsBypassPrivilege` |
@@ -383,6 +406,20 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 Server mods can add shapes to VAWE without referencing it. They run like the built-in ones: in pieces, with preview, undo, masks and block mixes, and they carry on after a restart. **Masonry & Bits** adds `/vawe oct` and `/vawe hoct` (octagon towers with 45s on the diagonals). Add `-stepped` to any such shape for plain blocks only.
 
 For mod makers: in `StartServerSide`, take `api.ObjectCache["vawe:registerShape"]` (an `Action<IDictionary<string, object>>`, there only with VAWE 1.8.1+) and call it with `name`, `help`, `args`, `bounds`, `classify` and optionally `finish`. The keys are described in [src/ShapeApi.cs](src/ShapeApi.cs).
+
+## Vanishing blocks for other mods
+
+On the server, after mods have started: `api.ObjectCache["vawe:ties"]` is a `Dictionary<string, object>` of delegates, so no reference to VAWE is needed. Positions are real block positions (with their dimension).
+
+| Key | Type | What it does |
+|---|---|---|
+| `make` | `Func<string, BlockPos, BlockPos, double, bool, bool>` | Name, two corners, seconds until they return (0 = stay gone), quiet. The same name again replaces it |
+| `lever` | `Func<string, BlockPos, bool>` | Tie a lever to that name |
+| `hide`, `show`, `hidden`, `remove` | `Func<string, bool>` | Work it, ask about it, or end it (blocks come back first) |
+| `may` | `Action<Func<IServerPlayer, bool>>` | Let players tie blocks without the privilege, for example once they learned a skill |
+| `land` | `Action<Func<IServerPlayer, BlockPos, bool>>` | Say which land beyond claims counts as a player's own |
+
+Ties are saved by VAWE, so a name still works after a restart.
 
 ## VAWE CUI (the on-screen menus)
 

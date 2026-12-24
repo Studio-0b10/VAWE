@@ -242,6 +242,16 @@ namespace Vawe
 
         /// <summary>VAWE CUI 1.3+: ghost packets per player per CUI update.</summary>
         public int CuiGhostPartsPerUpdate = 1;
+
+        /// <summary>//tie: the most blocks one lever can make vanish, for players who may edit the world.</summary>
+        public int TieMaxBlocks = 20000;
+
+        /// <summary>Players with this privilege may tie blocks to levers without being world editors, within the limits below and
+        /// only on land they have claimed. Other mods can let players in too (a skill, a building realm).</summary>
+        public string TiePrivilege = "vawetie";
+        public int TieLimitBlocks = 64;
+        public int TieLimitCount = 5;
+        public int TieLimitDistance = 32;
     }
 }
 

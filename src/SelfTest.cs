@@ -59,7 +59,7 @@ namespace Vawe
         void SafeStep(Action a)
         {
             try { a(); }
-            catch (Exception e) { TLog("CRASH " + e); FinishSelfTest(); }
+            catch (Exception e) { tFails++; TLog("CRASH " + e); FinishSelfTest(); }
         }
 
         void TLog(string s)

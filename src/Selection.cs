@@ -173,9 +173,10 @@ namespace Vawe
             var a = sel.P1 ?? sel.P2; var b = sel.P2 ?? sel.P1;
             // the built-in editor squeezes marks into the main map: past its edge (big realms) it would show the wrong place
             if (box && (Math.Max(a.X, b.X) >= sapi.WorldManager.MapSizeX - 1 || Math.Max(a.Z, b.Z) >= sapi.WorldManager.MapSizeZ - 1)) box = false;
-            bool passed = SetBuiltInMarks(uid, box ? a : null, box ? b : null);
-            sel.BuiltInSeen = MarksText(BuiltInMarks(uid));
             var pl = sapi.World.PlayerByUid(uid) as IServerPlayer;
+            // someone who may only tie blocks to levers gets nothing of the built-in editor
+            bool passed = (pl == null || pl.HasPrivilege(cfg.RequiredPrivilege)) && SetBuiltInMarks(uid, box ? a : null, box ? b : null);
+            sel.BuiltInSeen = MarksText(BuiltInMarks(uid));
             if (pl == null) return;
             if (r == null || CuiDrawsBoxes(pl) || box && passed) { ClearBox(pl, SlotSelection); return; }
             DrawRegion(pl, SlotSelection, r, Rgba(255, 170, 60, 60));

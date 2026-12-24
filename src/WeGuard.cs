@@ -122,9 +122,10 @@ namespace Vawe
         static bool WandClick(IServerPlayer pl, BlockSelection sel, bool first)
         {
             var g = guard;
-            if (g == null || pl == null || !pl.HasPrivilege(g.cfg.RequiredPrivilege) || g.BuiltInToolOn(pl.PlayerUID)) return false;
+            if (g == null || pl == null || !g.MayTie(pl) || g.BuiltInToolOn(pl.PlayerUID)) return false;
             try
             {
+                if (!first && sel?.Position != null && g.WandTies(pl, sel.Position)) return true;
                 if (sel?.Position != null) pl.SendMessage(GlobalConstants.CurrentChatGroup, g.Mark(pl.PlayerUID, sel.Position, first), EnumChatType.CommandSuccess);
                 return true;
             }
