@@ -217,6 +217,23 @@ namespace Vawe.Cui
         [ProtoMember(3)] public string No;
     }
 
+    /// <summary>Server to client: the numbers to show on blocks. All of them after Hello, then the ones that changed.</summary>
+    [ProtoContract]
+    public class CuiNumbers
+    {
+        [ProtoMember(1)] public byte[] All;      // zipped: one int per block id (0 = air, -1 = none), null = only the changes below
+        [ProtoMember(2)] public List<int> Ids = new List<int>();
+        [ProtoMember(3)] public List<int> Numbers = new List<int>();
+    }
+
+    /// <summary>Server to client: the //blocklist file, for the player's own computer.</summary>
+    [ProtoContract]
+    public class CuiBlockList
+    {
+        [ProtoMember(1)] public string World;
+        [ProtoMember(2)] public byte[] Data;     // zipped csv
+    }
+
     /// <summary>Server to client: the answer to a CuiRequest.</summary>
     [ProtoContract]
     public class CuiInfo

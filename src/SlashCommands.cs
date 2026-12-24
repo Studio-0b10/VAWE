@@ -150,13 +150,15 @@ namespace Vawe
         }
 
         /// <summary>//set, //replace, //walls, //faces on the selection.</summary>
-        TextCommandResult FillSelection(TextCommandCallingArgs a, string patternText, string maskText, int mode, string done)
+        TextCommandResult FillSelection(TextCommandCallingArgs a, string patternText, string maskText, int mode, string done, double? share = null)
         {
             if (SelectedRegion(Uid(a)) == null) return No(MarkFirst);
             var p = Pattern(a, patternText, out var err);
             if (p == null) return err;
             string m = null;
             if (maskText != null && (m = ResolveMask(a.Caller.Player, maskText, out string me)) == null) return No(me);
+            // other spots each time, or a second //replace 003 036 20% would find nothing left to swap
+            if (share is double sh && sh < 100) m += "&%" + sh.ToString(CultureInfo.InvariantCulture) + ":" + sapi.World.Rand.Next(1, int.MaxValue);
             return Edit(a, done + " " + Short(p), () => FillCore(a, p, m, null, mode));
         }
 
@@ -199,7 +201,8 @@ namespace Vawe
                 var m = ResolveMask(a.Caller.Player, string.Join(" ", w.Words), out string e);
                 return m == null ? No(e) : Edit(a, null, () => FillCore(a, null, m, null));
             });
-            Add("distr", "", "What the selection is made of.", "", (a, w) => SelectedRegion(Uid(a)) == null ? No(MarkFirst) : Edit(a, null, () => FillCore(a, null, null, null, 0, true)));
+            Add("distr", "[page]", "What the selection is made of. Each block gets a short number to type instead of its name: //replace 003 036.", "", OnDistr);
+            Add("blocklist blocknumbers", "[words|number]", "Save the numbers of all blocks to a file, or find a block's number.", "", OnBlockList);
 
             // ---- levers
             Add("tie", "[-q] [seconds]", "Tie the selection to the lever you look at: pull it and the blocks vanish, pull it again and they are back. With seconds they come back by themselves. -q: no sparkle, no sound.", "q", OnTie, true, true);
@@ -217,7 +220,7 @@ namespace Vawe
 
             // ---- change blocks
             Add("set", "<pattern>", "Fill the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 0, "Set to"));
-            Add("replace re rep", "[mask] <pattern>", "Swap blocks in the selection (without a mask: everything but air).", "", (a, w) => w.Count is < 1 or > 2 ? null : FillSelection(a, w[^1], w.Count == 2 ? w[0] : "existing", 0, "Replaced with"));
+            Add("replace re rep", "[mask] <pattern> [share%]", "Swap blocks in the selection (without a mask: everything but air). //replace 003 036 20% swaps a random fifth of them.", "", OnReplace);
             Add("walls", "<pattern>", "The four sides of the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 1, "Walls of"));
             Add("outline faces", "<pattern>", "All six sides of the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 2, "Outline of"));
             Add("overlay", "<pattern>", "One layer on top of the ground in the selection.", "", OnOverlay);

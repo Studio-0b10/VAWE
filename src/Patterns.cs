@@ -17,10 +17,13 @@ namespace Vawe
         public readonly List<Block> Blocks = new List<Block>();
         readonly List<double> cumulative = new List<double>();
         public string Text;
+        /// <summary>The running world's block numbers: "012" may stand for a block code in every pattern and mask.</summary>
+        public static BlockNumbers Numbers;
 
         public static BlockPattern Parse(IWorldAccessor world, string text, out string error)
         {
             error = null;
+            if (Numbers != null && (text = Numbers.Expand(text, true, out error)) == null) return null;
             var pat = new BlockPattern { Text = text };
             var weights = new List<double?>();
             foreach (string raw in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -68,7 +71,7 @@ namespace Vawe
     ///   !air  !rock-*     anything except these
     ///   air, solid, any   empty space (no liquid either) / any block / everything
     ///   existing, liquid  any block or liquid / water, lava and the like
-    ///   %50               a random half of the spots
+    ///   %50               a random half of the spots (%50:7 = another half, 7 can be any number)
     ///   surface           a block with air right above it
     ///   exposed           a block touching air on any side
     ///   >X               blocks sitting on X (the block below matches X), e.g. >soil-*
@@ -77,7 +80,7 @@ namespace Vawe
     /// </summary>
     public class BlockMask
     {
-        class Term { public bool Neg; public string Kind; public AssetLocation Code; public BlockMask Sub; public double Percent; public HashSet<int> Liquids; }
+        class Term { public bool Neg; public string Kind; public AssetLocation Code; public BlockMask Sub; public double Percent; public int Seed; public HashSet<int> Liquids; }
         public static IWorldAccessor World; // to know which liquids a code covers
         readonly List<List<Term>> groups = new List<List<Term>>(); // all groups must match (&)
         public string Text;
@@ -85,6 +88,7 @@ namespace Vawe
         public static BlockMask Parse(string text, out string error)
         {
             error = null;
+            if (BlockPattern.Numbers != null && (text = BlockPattern.Numbers.Expand(text, false, out error)) == null) return null;
             var m = new BlockMask { Text = text };
             foreach (string grp in text.Split('&', StringSplitOptions.RemoveEmptyEntries))
             {
@@ -103,7 +107,7 @@ namespace Vawe
                         if (t.Sub == null) return null;
                     }
                     else if (part is "air" or "solid" or "existing" or "any" or "surface" or "exposed" or "liquid") t.Kind = part;
-                    else if (part[0] == '%' && double.TryParse(part[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out double pct)) { t.Kind = "noise"; t.Percent = pct; }
+                    else if (part[0] == '%' && double.TryParse(part[1..].Split(':')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double pct)) { t.Kind = "noise"; t.Percent = pct; if (part.Contains(':')) int.TryParse(part[(part.IndexOf(':') + 1)..], out t.Seed); }
                     else { t.Kind = "code"; t.Code = new AssetLocation(part); }
                     terms.Add(t);
                 }
@@ -168,9 +172,9 @@ namespace Vawe
         static bool Wet(IBlockAccessor acc, BlockPos pos) => (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0) != 0;
 
         /// <summary>0 to 100, always the same for one spot (the undo record and the write ask separately and must agree).</summary>
-        static double Noise(BlockPos p)
+        static double Noise(BlockPos p, int seed)
         {
-            uint h = (uint)(p.X * 73856093) ^ (uint)(p.InternalY * 19349663) ^ (uint)(p.Z * 83492791);
+            uint h = (uint)(p.X * 73856093) ^ (uint)(p.InternalY * 19349663) ^ (uint)(p.Z * 83492791) ^ (uint)seed * 0x9E3779B1;
             h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 12; h *= 0x297a2d39; h ^= h >> 15;
             return h % 10000 / 100.0;
         }
@@ -184,7 +188,7 @@ namespace Vawe
                 case "solid": return !IsAir(b);
                 case "existing": return !IsAir(b) || Wet(acc, pos);
                 case "liquid": return Wet(acc, pos);
-                case "noise": return Noise(pos) < t.Percent;
+                case "noise": return Noise(pos, t.Seed) < t.Percent;
                 case "code":
                     if (!IsAir(b) && WildcardUtil.Match(t.Code, b.Code)) return true;
                     // liquids live in a layer of their own: water-*, lava-still-7, ...

@@ -9,14 +9,14 @@ namespace Vawe
 {
     /// <summary>
     /// Block names as people type them after a // command: "stone", "50%stone,50%cobblestone", "hand", "rock-*",
-    /// "minecraft:oak_planks" or a full Vintage Story code. The result is always written with full codes, so a job that
+    /// "minecraft:oak_planks", a number from //distr or a full Vintage Story code. The result is always written with full codes, so a job that
     /// carries on after a restart means the same thing.
     /// </summary>
     public partial class VaweSystem
     {
         static readonly Dictionary<string, string> BlockAliases = new Dictionary<string, string>
         {
-            ["0"] = "air", ["none"] = "air", ["stone"] = "rock-granite", ["1"] = "rock-granite", ["rock"] = "rock-granite",
+            ["none"] = "air", ["stone"] = "rock-granite", ["rock"] = "rock-granite",
             ["dirt"] = "soil-medium-none", ["soil"] = "soil-medium-none", ["grass"] = "soil-medium-normal", ["grass_block"] = "soil-medium-normal",
             ["water"] = "water-still-7", ["saltwater"] = "saltwater-still-7", ["lava"] = "lava-still-7",
             ["snow_block"] = "snowblock", ["snow"] = "snowlayer-1", ["ice"] = "lakeice", ["packed_ice"] = "glacierice", ["blue_ice"] = "glacierice",
@@ -25,7 +25,7 @@ namespace Vawe
 
         static readonly Dictionary<string, string> MaskAliases = new Dictionary<string, string>
         {
-            ["0"] = "air", ["none"] = "air", ["stone"] = "rock-*", ["rock"] = "rock-*", ["dirt"] = "soil-*", ["soil"] = "soil-*", ["grass"] = "soil-*-normal,soil-*-sparse,soil-*-verysparse",
+            ["none"] = "air", ["stone"] = "rock-*", ["rock"] = "rock-*", ["dirt"] = "soil-*", ["soil"] = "soil-*", ["grass"] = "soil-*-normal,soil-*-sparse,soil-*-verysparse",
             ["grass_block"] = "soil-*-normal,soil-*-sparse,soil-*-verysparse", ["water"] = "water-*,saltwater-*,boilingwater-*", ["lava"] = "lava-*", ["snow"] = "snowlayer-*", ["snow_block"] = "snowblock",
             ["ice"] = "lakeice,glacierice", ["logs"] = "log-*", ["log"] = "log-*", ["leaves"] = "leaves-*,leavesbranchy-*", ["planks"] = "planks-*",
         };
@@ -111,7 +111,7 @@ namespace Vawe
         /// <summary>A pattern as typed, rewritten with full codes and every share given. Null and an error when a name is unknown.</summary>
         string ResolvePattern(IPlayer pl, string text, out string error)
         {
-            error = null;
+            if ((text = numbers.Expand(text, true, out error)) == null) return null;
             var parts = new List<(double? share, List<Block> blocks)>();
             foreach (var raw in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
             {
@@ -140,7 +140,7 @@ namespace Vawe
         /// <summary>A mask as typed, rewritten so BlockMask reads it. Separate words must all match, names with commas are alternatives.</summary>
         string ResolveMask(IPlayer pl, string text, out string error)
         {
-            error = null;
+            if ((text = numbers.Expand(text, false, out error)) == null) return null;
             var groups = new List<string>();
             foreach (var grp in text.Split(new[] { '&', ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {

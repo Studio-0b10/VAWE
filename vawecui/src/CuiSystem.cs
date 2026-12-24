@@ -34,6 +34,7 @@ namespace Vawe.Cui
         SettingsDialog settings;
         WizardDialog wizard;
         WorldOverlay overlay;
+        BlockNumberLabels numberLabels;
         public WandLook Wand;
         bool helloSent;
 
@@ -65,12 +66,17 @@ namespace Vawe.Cui
                 .RegisterMessageType<CuiPlan>()
                 .RegisterMessageType<CuiMaterial>()
                 .RegisterMessageType<CuiAsk>()
+                .RegisterMessageType<CuiNumbers>()
+                .RegisterMessageType<CuiBlockList>()
                 .SetMessageHandler<CuiState>(OnState)
                 .SetMessageHandler<CuiGhost>(OnGhost)
                 .SetMessageHandler<CuiInfo>(OnInfo)
                 .SetMessageHandler<CuiPlan>(OnPlan)
+                .SetMessageHandler<CuiNumbers>(p => numberLabels?.Take(p))
+                .SetMessageHandler<CuiBlockList>(p => numberLabels?.SaveList(p))
                 .SetMessageHandler<CuiAsk>(a => new AskDialog(api, a).TryOpen());
 
+            numberLabels = new BlockNumberLabels(api, this);
             hud = new HudJob(api, this);
             panel = new PanelDialog(api, this);
             settings = new SettingsDialog(api, this);
@@ -245,6 +251,7 @@ namespace Vawe.Cui
         public override void Dispose()
         {
             overlay?.Dispose();
+            numberLabels?.Dispose();
             Ghosts?.Dispose();
             Wand?.Dispose();
             hud?.Dispose();

@@ -121,7 +121,7 @@ Two sets of commands, one engine and one undo: the [`//` commands](#-commands) y
 | Command | What it does |
 |---|---|
 | `/vawe count <mask> [area]` | Count blocks that match the mask. |
-| `/vawe distr [area] [m:<mask>]` | List the blocks in the area, most common first. |
+| `/vawe distr [area] [m:<mask>]` | List the blocks in the area, most common first, and give each one a short number to type. |
 | `/vawe list [filter]` | List schematic files in the `WorldEdit` folder (anyone with `GhostPrivilege` may, to pick a ghost). |
 
 ### Control
@@ -172,7 +172,9 @@ Coordinates:
 | `//shift <amount> [direction]` | Move the selection, not the blocks. |
 | `//outset [-hv] <amount>`, `//inset [-hv] <amount>` | Bigger or smaller on every side. `-h` sideways only, `-v` up and down only. |
 | `//size` | Size of the selection. |
-| `//count <mask>`, `//distr` | Count blocks, or list what the selection is made of. |
+| `//count <mask>` | Count blocks. |
+| `//distr [page]` | List what the selection is made of, most common first. Each block gets a short number: 001, 002, ... |
+| `//blocklist [words\|number]` | Save the numbers of all blocks to a file, or find one block's number. |
 | `//copy [-e] [-m <mask>]` | Copy the selection, seen from where you stand. `-e` takes creatures and armor stands too. |
 | `//cut [-e] [-m <mask>] [pattern]` | Copy, then clear (or leave the pattern behind). |
 | `//paste [-aeons] [-m <mask>]` | Paste the same way round you as it was copied. Everything in the target box is replaced, air included. `-a` leaves out air, `-o` puts it back where it came from, `-s` selects it, `-n` only selects, `-e` with creatures. |
@@ -181,7 +183,7 @@ Coordinates:
 | `//clearclipboard` | Empty the clipboard. |
 | `//schem save [-f] <name>`, `//schem load <name>`, `//schem list [filter]` | Clipboard to a file in the `WorldEdit` folder and back. Loads Minecraft files too. `-f` writes over an existing file. |
 | `//set <pattern>` | Fill the selection. |
-| `//replace [mask] <pattern>` | Swap blocks. Without a mask: everything that is not air. |
+| `//replace [mask] <pattern> [share%]` | Swap blocks. Without a mask: everything that is not air. `//replace 003 036` works with block numbers, `//replace 003 036 20%` swaps a random fifth of them. |
 | `//walls <pattern>` | The sides of the selection. Follows a cylinder's round wall. |
 | `//outline <pattern>` | All sides, top and bottom too. Alias `//faces`. |
 | `//overlay <pattern>` | One layer on top of the ground. |
@@ -213,7 +215,7 @@ Coordinates:
 
 Directions: `north`, `east`, `south`, `west`, `up`, `down` (or the first letter), `me` (the way you look, the default), `back`, `left`, `right`.
 
-Block names are short here: `stone`, `dirt`, `grass`, `water`, `planks`, Minecraft names like `oak_planks`, or any Vintage Story code. `hand` is the block you hold. `50%stone,50%cobble` mixes.
+Block names are short here: `stone`, `dirt`, `grass`, `water`, `planks`, Minecraft names like `oak_planks`, a block number, or any Vintage Story code. `hand` is the block you hold. `50%stone,50%cobble` mixes.
 
 A lone marker block in a top corner of the selection that touches nothing is not copied.
 
@@ -252,6 +254,20 @@ Nothing here places a block. Who may use these is `GhostPrivilege` (default `cha
 
 Without VAWE CUI you see the layer's missing spots as blue boxes, wrong blocks red, turned ones orange and the next block yellow (nearest `GhostHighlightMax`). A block counts as placed when it is exactly the block in the file; the same block another way round (or joined to its neighbours differently, like fences and panes) counts as placed and shows orange. Liquids in the file are left out.
 
+### Block numbers
+
+Type a number instead of a long block name.
+
+1. Mark an area and type `//distr`. It lists the blocks in there, most common first, and gives each a short number: 001, 002, 003 and on.
+2. Use the numbers wherever a block name goes: `//replace 003 036`, `//set 70%001,30%002`, `//mask !004`, `/vawe fill 012`. The zeros in front don't matter. `000` is air.
+
+- `//replace 003 036 20%` swaps a random 20% of the 003 blocks and leaves the rest. Each time picks other spots.
+- In Creative you see a block's number on its tooltip and when you look at it. That needs VAWE in your own `Mods` folder, and can be turned off in the settings (Ctrl+Shift+O).
+- Every block in the game has a number, scanned or not: from 10000 up, as many as there are blocks. A block that a list has shown has a short number too, and both work.
+- `//blocklist` saves all of them (number, short number, name, code) to `block-numbers-<world>.csv` in the `WorldEdit` folder: yours if you have the VAWE menus, else the server's. `//blocklist oak planks` finds blocks by words in their code, `//blocklist 036` says what 036 is.
+- In one world a number always means the same block, also after a restart or when mods come and go. Another world has its own numbers.
+- A block that can face several ways is one block, and one number, for each way.
+
 ### Block mixes (patterns)
 
 `rock-granite` places only granite. `70%rock-granite,30%cobblestone-granite` places a random 70/30 mix. Entries without a percentage share what is left: `rock-granite,rock-andesite,rock-basalt` is a third each. `air` works in a mix too, e.g. `5%paperlantern-on,95%air`.
@@ -266,7 +282,7 @@ A mask picks which existing blocks an edit may touch. Use it with `replace`, `co
 | `!air`, `!rock-*` | anything except these |
 | `air` / `solid` / `existing` / `any` | empty space (no block and no liquid) / any block / any block or liquid / everything |
 | `liquid` | water, lava and other liquids |
-| `%30` | a random 30% of the spots |
+| `%30` | a random 30% of the spots, the same ones every time (`%30:7` = another 30%, 7 can be any number) |
 | `surface` | a block with air right above it |
 | `exposed` | a block touching air on any side |
 | `>soil-*` | blocks sitting on soil (the block below matches) |

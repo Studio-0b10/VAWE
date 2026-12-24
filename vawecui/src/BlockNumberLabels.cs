@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection.Emit;
+using HarmonyLib;
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+using Vintagestory.API.Config;
+using Vintagestory.API.MathTools;
+
+namespace Vawe.Cui
+{
+    /// <summary>
+    /// In Creative, a block's VAWE number on its tooltip and on the box at the top of the screen when you look at it.
+    /// Hooked where the game puts those texts together, so blocks that write their own texts have it too.
+    /// </summary>
+    public class BlockNumberLabels
+    {
+        const string HarmonyId = "vawecui-numbers";
+        static BlockNumberLabels active;
+
+        readonly ICoreClientAPI capi;
+        readonly CuiSystem sys;
+        Harmony harmony;
+        int[] numbers = new int[0]; // by block id; 0 = air, -1 = none
+
+        public BlockNumberLabels(ICoreClientAPI capi, CuiSystem sys)
+        {
+            this.capi = capi; this.sys = sys;
+            active = this;
+            harmony = new Harmony(HarmonyId);
+            Hook("tooltips", () => harmony.Patch(AccessTools.Method(typeof(ItemSlot), nameof(ItemSlot.GetStackDescription)), postfix: new HarmonyMethod(typeof(BlockNumberLabels), nameof(TooltipPostfix))));
+            Hook("the look-at box", () => harmony.Patch(AccessTools.Method(AccessTools.TypeByName("Vintagestory.Client.NoObf.HudElementBlockAndEntityInfo"), "ComposeBlockInfoHud"), transpiler: new HarmonyMethod(typeof(BlockNumberLabels), nameof(LookAtTranspiler))));
+        }
+
+        void Hook(string what, Action patch)
+        {
+            try { patch(); } catch (Exception e) { capi.Logger.Warning($"[vawecui] No block numbers on {what}: {e.Message}"); }
+        }
+
+        public void Take(CuiNumbers p)
+        {
+            if (p.All != null)
+            {
+                using var z = new GZipStream(new MemoryStream(p.All), CompressionMode.Decompress);
+                using var ms = new MemoryStream();
+                z.CopyTo(ms);
+                var all = new int[ms.Length / 4];
+                Buffer.BlockCopy(ms.ToArray(), 0, all, 0, all.Length * 4);
+                numbers = all;
+            }
+            for (int i = 0; i < Math.Min(p.Ids?.Count ?? 0, p.Numbers?.Count ?? 0); i++)
+                if (p.Ids[i] >= 0 && p.Ids[i] < numbers.Length) numbers[p.Ids[i]] = p.Numbers[i];
+        }
+
+        /// <summary>The line for this block, or "" when there is nothing to show.</summary>
+        string Line(Block b)
+        {
+            if (b == null || !sys.Cfg.BlockNumbers || b.BlockId <= 0 || b.BlockId >= numbers.Length || numbers[b.BlockId] <= 0) return "";
+            if (capi.World?.Player?.WorldData?.CurrentGameMode != EnumGameMode.Creative) return "";
+            return $"Block number <strong>{numbers[b.BlockId]:000}</strong>\n";
+        }
+
+        static void TooltipPostfix(ItemSlot __instance, ref string __result)
+        {
+            // in single player the server side of the game runs in here too, but it makes no tooltips
+            if (active != null && __result != null) __result = active.Line(__instance.Itemstack?.Block) + __result;
+        }
+
+        static string LookAtInfo(Block block, IWorldAccessor world, BlockPos pos, IPlayer player)
+        {
+            string text = block.GetPlacedBlockInfo(world, pos, player);
+            string line = active?.Line(block) ?? "";
+            return line.Length == 0 ? text : string.IsNullOrEmpty(text) ? line.TrimEnd() : line + text;
+        }
+
+        static IEnumerable<CodeInstruction> LookAtTranspiler(IEnumerable<CodeInstruction> code)
+        {
+            var from = AccessTools.Method(typeof(Block), nameof(Block.GetPlacedBlockInfo));
+            var to = AccessTools.Method(typeof(BlockNumberLabels), nameof(LookAtInfo));
+            int n = 0;
+            foreach (var c in code)
+            {
+                if (c.Calls(from)) { c.opcode = OpCodes.Call; c.operand = to; n++; }
+                yield return c;
+            }
+            if (n == 0) throw new Exception("this game version builds it differently");
+        }
+
+        /// <summary>//blocklist: the file goes in this player's own WorldEdit folder, which the game can open from a chat link.</summary>
+        public void SaveList(CuiBlockList p)
+        {
+            try
+            {
+                string name = "block-numbers-" + string.Concat((p.World ?? "world").Split(Path.GetInvalidFileNameChars())) + ".csv";
+                string dir = capi.GetOrCreateDataPath("WorldEdit");
+                using (var z = new GZipStream(new MemoryStream(p.Data), CompressionMode.Decompress))
+                using (var f = File.Create(Path.Combine(dir, name))) z.CopyTo(f);
+                capi.ShowChatMessage($"[VAWE] The numbers of all blocks are in {name}, in your WorldEdit folder. <a href=\"datafolder://worldedit\">Open the folder</a>");
+            }
+            catch (Exception e) { capi.ShowChatMessage("[VAWE] The block list could not be saved: " + e.Message); }
+        }
+
+        public void Dispose()
+        {
+            harmony?.UnpatchAll(HarmonyId);
+            harmony = null;
+            if (active == this) active = null;
+        }
+    }
+}

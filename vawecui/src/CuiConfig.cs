@@ -24,6 +24,9 @@ namespace Vawe.Cui
         /// <summary>Move the HUD from its corner (pixels, before GUI scale; + is right and down).</summary>
         public int HudOffsetX = 0, HudOffsetY = 0;
 
+        /// <summary>In Creative: the number to type for a block, on its tooltip and when you look at it.</summary>
+        public bool BlockNumbers = true;
+
         /// <summary>Lines along the edges of your WorldEdit selection.</summary>
         public bool SelectionBox = true;
         /// <summary>Grid lines on the faces of your selection.</summary>

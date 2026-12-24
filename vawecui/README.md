@@ -69,6 +69,7 @@ Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or 
 | `HudSpeed` | true | HUD: speed and server load |
 | `HudWandHint` | true | HUD: how to select, when you hold the wand and have no selection |
 | `HudLightingWarning` | true | HUD: "Lighting in progress: more VAWE commands now are not recommended" while the lighting stage runs or waits |
+| `BlockNumbers` | true | In Creative, show each block's number (to type in commands) on its tooltip and when you look at it |
 | `HudPosition` | "topleft" | Screen corner for the HUD: `topleft`, `topright` (where the minimap is), `bottomleft`, `bottomright` |
 | `HudOffsetX`, `HudOffsetY` | 0 | Move the HUD from its corner (pixels; + is right and down) |
 | `SelectionBox` | true | Lines on the selection's edges |

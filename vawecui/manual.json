@@ -112,7 +112,7 @@
     {
       "group": "Looking",
       "syntax": "/vawe distr [area] [m:<mask>]",
-      "text": "List the blocks in the area, most common first.",
+      "text": "List the blocks in the area, most common first, and give each one a short number to type.",
       "example": "/vawe distr"
     },
     {
@@ -310,14 +310,20 @@
     {
       "group": "// commands",
       "syntax": "//count <mask>",
-      "text": "Count blocks, or list what the selection is made of.",
+      "text": "Count blocks.",
       "example": "//count air"
     },
     {
       "group": "// commands",
-      "syntax": "//distr",
-      "text": "Count blocks, or list what the selection is made of.",
+      "syntax": "//distr [page]",
+      "text": "List what the selection is made of, most common first. Each block gets a short number: 001, 002, ...",
       "example": "//distr"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//blocklist [words|number]",
+      "text": "Save the numbers of all blocks to a file, or find one block's number.",
+      "example": "//blocklist"
     },
     {
       "group": "// commands",
@@ -381,8 +387,8 @@
     },
     {
       "group": "// commands",
-      "syntax": "//replace [mask] <pattern>",
-      "text": "Swap blocks. Without a mask: everything that is not air.",
+      "syntax": "//replace [mask] <pattern> [share%]",
+      "text": "Swap blocks. Without a mask: everything that is not air. //replace 003 036 works with block numbers, //replace 003 036 20% swaps a random fifth of them.",
       "example": "//replace stone"
     },
     {
@@ -692,12 +698,16 @@
       "text": "- Everything comes back as it was: chest contents, water, decor, support beams and siding panels. While blocks are gone they are stored in the chunk they belong to, so a restart or a crash neither loses nor doubles them.\n- Works with levers, buttons, switches and floor plates of the game and of other mods, as long as they answer a right click (or are DonJon's Workshop signals). A lever swaps gone and back. A Workshop floor plate, relay or weather eye holds them gone while it is on.\n- Tie a second lever to the same marked blocks and both work them.\n- The blocks wait to come back while a player or creature stands in the gap, or while somebody has built something there.\n- Break the last lever and the blocks come back and the tie ends. A lever never vanishes itself.\n- //undo does not take back a tie, //untie does.\n- Players without the worldedit privilege need TiePrivilege, or another mod that lets them in. They only tie blocks and levers on their own claimed land, within the limits in the settings."
     },
     {
+      "title": "Block numbers",
+      "text": "Type a number instead of a long block name.\n\n1. Mark an area and type //distr. It lists the blocks in there, most common first, and gives each a short number: 001, 002, 003 and on.\n2. Use the numbers wherever a block name goes: //replace 003 036, //set 70%001,30%002, //mask !004, /vawe fill 012. The zeros in front don't matter. 000 is air.\n\n- //replace 003 036 20% swaps a random 20% of the 003 blocks and leaves the rest. Each time picks other spots.\n- In Creative you see a block's number on its tooltip and when you look at it. That needs VAWE in your own Mods folder, and can be turned off in the settings (Ctrl+Shift+O).\n- Every block in the game has a number, scanned or not: from 10000 up, as many as there are blocks. A block that a list has shown has a short number too, and both work.\n- //blocklist saves all of them (number, short number, name, code) to block-numbers-<world>.csv in the WorldEdit folder: yours if you have the VAWE menus, else the server's. //blocklist oak planks finds blocks by words in their code, //blocklist 036 says what 036 is.\n- In one world a number always means the same block, also after a restart or when mods come and go. Another world has its own numbers.\n- A block that can face several ways is one block, and one number, for each way."
+    },
+    {
       "title": "Block mixes (patterns)",
       "text": "rock-granite places only granite. 70%rock-granite,30%cobblestone-granite places a random 70/30 mix. Entries without a percentage share what is left: rock-granite,rock-andesite,rock-basalt is a third each. air works in a mix too, e.g. 5%paperlantern-on,95%air."
     },
     {
       "title": "Masks",
-      "text": "A mask picks which existing blocks an edit may touch. Use it with replace, count, m:<mask> on shapes, fills and pastes, or for everything with /vawe gmask.\n\nMask: Matches\nrock-*: any block whose code matches (* wildcards; several with commas = any of them)\n!air, !rock-*: anything except these\nair / solid / existing / any: empty space (no block and no liquid) / any block / any block or liquid / everything\nliquid: water, lava and other liquids\n%30: a random 30% of the spots\nsurface: a block with air right above it\nexposed: a block touching air on any side\n>soil-*: blocks sitting on soil (the block below matches)\n<air: blocks right under air (the block above matches)\nrock-*&surface: both must match\n\nExamples: /vawe fill glass-plain m:air only fills the gaps. /vawe replace surface&soil-* 80%soil-medium-normal,20%gravel-granite changes only the top layer of soil."
+      "text": "A mask picks which existing blocks an edit may touch. Use it with replace, count, m:<mask> on shapes, fills and pastes, or for everything with /vawe gmask.\n\nMask: Matches\nrock-*: any block whose code matches (* wildcards; several with commas = any of them)\n!air, !rock-*: anything except these\nair / solid / existing / any: empty space (no block and no liquid) / any block / any block or liquid / everything\nliquid: water, lava and other liquids\n%30: a random 30% of the spots, the same ones every time (%30:7 = another 30%, 7 can be any number)\nsurface: a block with air right above it\nexposed: a block touching air on any side\n>soil-*: blocks sitting on soil (the block below matches)\n<air: blocks right under air (the block above matches)\nrock-*&surface: both must match\n\nExamples: /vawe fill glass-plain m:air only fills the gaps. /vawe replace surface&soil-* 80%soil-medium-normal,20%gravel-granite changes only the top layer of soil."
     },
     {
       "title": "Batch list format",

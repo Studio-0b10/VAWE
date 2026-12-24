@@ -39,6 +39,8 @@ namespace Vawe
                 .RegisterMessageType<CuiPlan>()
                 .RegisterMessageType<CuiMaterial>()
                 .RegisterMessageType<CuiAsk>()
+                .RegisterMessageType<CuiNumbers>()
+                .RegisterMessageType<CuiBlockList>()
                 .SetMessageHandler<CuiHello>(OnCuiHello)
                 .SetMessageHandler<CuiRequest>(OnCuiRequest);
             sapi.Event.PlayerDisconnect += pl => cuiClients.Remove(pl.PlayerUID);
@@ -85,6 +87,7 @@ namespace Vawe
             if (ghostPlans.TryGetValue(pl.PlayerUID, out var gp)) { gp.SentSeq = -1; gp.ShellSentSeq = -1; } // a fresh client gets the whole ghost again
             if (cfg.DebugLog) sapi.Logger.Notification($"[vawe] VAWE CUI {hello.Version} connected for {pl.PlayerName}");
             SendCui(pl, force: true);
+            SendNumbers(pl, null);
         }
 
         /// <summary>True when this player's VAWE CUI draws the boxes, so the server's highlight boxes are skipped.</summary>

@@ -60,6 +60,7 @@ namespace Vawe
         void OnRunGame()
         {
             RepairFallingAfterCrash();
+            StartNumbers();
             undoRoot = Path.Combine(sapi.GetOrCreateDataPath("VaweUndo"), Safe(sapi.World.SavegameIdentifier));
             Directory.CreateDirectory(undoRoot);
             foreach (var dir in Directory.GetDirectories(undoRoot))
@@ -80,6 +81,7 @@ namespace Vawe
             StartGhosts();
             if (cfg.ResumeAfterRestart) sapi.Event.RegisterCallback(_ => ResumeQueue(), 5000); else resumeChecked = true;
             if (Environment.GetEnvironmentVariable("VAWE_SELFTEST") == "ties") sapi.Event.RegisterCallback(_ => StartTieTest(), 3000);
+            if (Environment.GetEnvironmentVariable("VAWE_SELFTEST") == "numbers") sapi.Event.RegisterCallback(_ => StartNumberTest(), 3000);
             if (Environment.GetEnvironmentVariable("VAWE_SELFTEST") == "1") sapi.Event.RegisterCallback(_ => StartSelfTest(), 6000);
         }
 
@@ -376,7 +378,7 @@ namespace Vawe
             "/vawe clear - make the area air\n" +
             "/vawe fill <blocks> - e.g. rock-granite or 70%rock-granite,30%cobblestone-granite\n" +
             "/vawe replace <mask> <blocks> - only change blocks matching the mask, e.g. rock-* or !air\n" +
-            "/vawe count <mask> - count matching blocks; /vawe distr - list the blocks in an area\n" +
+            "/vawe count <mask> - count matching blocks; /vawe distr - list the blocks in an area and give each a short number to type\n" +
             "/vawe walls|outline <blocks> - walls or a hollow box around the selection\n" +
             "/vawe gmask <mask>|off - limit all your edits to matching blocks\n" +
             "Masks: rock-*, !air, air, solid, existing, liquid, %30 (random), surface, exposed, >soil-* (on soil), <air (under air), a&b (both). Add m:<mask> to shapes, fill and paste; -a on pasteat skips the file's air\n" +
@@ -470,18 +472,6 @@ namespace Vawe
             if (m == null) return TextCommandResult.Error(err);
             globalMasks[uid] = m;
             return TextCommandResult.Success($"From now on your VAWE edits only touch blocks matching '{m.Text}'. /vawe gmask off to remove it.");
-        }
-
-        string DistrText(Job job)
-        {
-            var sb = new System.Text.StringBuilder($"Blocks in job #{job.Id} ({job.Counted:N0} matched):");
-            foreach (var kv in job.Distr.OrderByDescending(k => k.Value).Take(25))
-            {
-                string name = kv.Key == 0 ? "air" : sapi.World.GetBlock(kv.Key)?.Code?.ToShortString() ?? "#" + kv.Key;
-                sb.Append($"\n{kv.Value,10:N0}  {100.0 * kv.Value / Math.Max(1, job.Counted),5:0.0}%  {name}");
-            }
-            if (job.Distr.Count > 25) sb.Append($"\n... and {job.Distr.Count - 25} more kinds.");
-            return sb.ToString();
         }
 
         TextCommandResult OnCount(TextCommandCallingArgs args) => OnFill(args, null, (string)args[0], 1);
@@ -2246,7 +2236,7 @@ namespace Vawe
                         if (job.Mask == null || job.Mask.Matches(acc, pos, blk))
                         {
                             job.Counted++;
-                            if (job.Distr != null) { int id = blk?.BlockId ?? 0; job.Distr[id] = job.Distr.TryGetValue(id, out long n) ? n + 1 : 1; }
+                            if (job.Distr != null) { int id = blk?.BlockId ?? 0; if (id == 0) id = acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0; job.Distr[id] = job.Distr.TryGetValue(id, out long n) ? n + 1 : 1; }
                         }
                         if (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId > 0) job.CountedFluid++;
                     }
