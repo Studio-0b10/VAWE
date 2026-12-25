@@ -1,7 +1,11 @@
 # Changelog
 
-## 1.15.1
+## 1.15.2
 - First public release.
+- Fixed: the game's own `/help` and the command list in the handbook showed "closing tag" errors for VAWE's commands, because of the `<angle brackets>` in their descriptions.
+- Fixed: usage answers of shapes from other mods lost those words in the player's chat.
+
+## 1.15.1
 - Fixed: `/vawe help` and usage answers lost words in `<angle brackets>` in the player's chat.
 - Fixed: `/vawe cancel batch` refused a script or batch with a single job.
 - Fixed: after `//undo` the message now says that `//redo` does it again.

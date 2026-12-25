@@ -76,10 +76,10 @@ namespace Vawe
         {
             try
             {
-                var cmd = sapi.ChatCommands.Create(name).WithDescription($"VAWE: {c.Text} //{c.Name} {c.Usage}".Trim()).RequiresPrivilege(c.Tying ? cfg.GhostPrivilege : cfg.RequiredPrivilege)
+                var cmd = sapi.ChatCommands.Create(name).WithDescription(Plain($"VAWE: {c.Text} //{c.Name} {c.Usage}".Trim())).RequiresPrivilege(c.Tying ? cfg.GhostPrivilege : cfg.RequiredPrivilege)
                     .WithArgs(sapi.ChatCommands.Parsers.OptionalAll("options"));
                 if (c.Player) cmd.RequiresPlayer();
-                cmd.HandleWith(a => RunSlash(c, a));
+                cmd.HandleWith(Said(a => RunSlash(c, a)));
             }
             catch (Exception e) { sapi.Logger.Warning($"[vawe] /{name} not registered: {e.Message}"); }
         }

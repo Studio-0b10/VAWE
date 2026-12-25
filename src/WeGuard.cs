@@ -182,7 +182,7 @@ namespace Vawe
                 catch (Exception e)
                 {
                     sapi.Logger.Error($"[vawe] //{name} {rest}: {e}");
-                    pl.SendMessage(group, $"//{name} failed: {e.Message}", EnumChatType.CommandError);
+                    pl.SendMessage(group, $"//{name} failed: {Plain(e.Message)}", EnumChatType.CommandError);
                 }
                 return true;
             }
