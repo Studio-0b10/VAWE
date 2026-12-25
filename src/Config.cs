@@ -188,6 +188,10 @@ namespace Vawe
         /// <summary>Read-ahead stops once the pastes already in memory add up to this many MB of files (a 30 MB file takes about 20 times that in memory while it is read). The next paste is always read.</summary>
         public int ReadAheadMaxMB = 40;
 
+        /// <summary>Which saved texts of a block tell what it is made of or which kind it is, for blocks that keep that inside them
+        /// instead of in their code. Each value gets its own number in //distr and can be typed as block[material=...].</summary>
+        public string LookAttributes = "type,material,stone,wood,mat,of,colour,color";
+
         /// <summary>Undo pieces waiting to be written to disk before a job pauses for the disk to catch up (each holds its blocks in memory).</summary>
         public int MaxPendingUndoWrites = 48;
 

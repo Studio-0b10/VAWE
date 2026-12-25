@@ -85,7 +85,7 @@ namespace Vawe
         }
 
         /// <summary>A plan's change of one spot: solid and liquid block id, -1 = leave that layer alone. The player's mask counts.</summary>
-        void Plan(Job job, int x, int y, int z, int solid, int fluid)
+        void Plan(Job job, int x, int y, int z, int solid, int fluid, Look look = null)
         {
             int lo = Dims.Base(y);
             if (x < 0 || z < 0 || Dims.Local(y) >= sapi.WorldManager.MapSizeY || x >= Dims.Width(y, sapi.WorldManager.MapSizeX) || z >= Dims.Width(y, sapi.WorldManager.MapSizeZ)) return;
@@ -94,13 +94,18 @@ namespace Vawe
             if (!job.PlanCells.TryGetValue(key, out var cell))
             {
                 cell = NewCell(key.Item1, key.Item2, key.Item3, lo + sapi.WorldManager.MapSizeY);
-                cell.Spots = new Dictionary<int, (int, int)>();
+                cell.Spots = new Dictionary<int, (int, int, Look)>();
                 job.PlanCells[key] = cell;
             }
-            cell.Spots[SpotKey(x, y, z)] = (solid, fluid);
+            cell.Spots[SpotKey(x, y, z)] = (solid, fluid, look);
         }
 
         void Plan(Job job, int x, int y, int z, Block b) => Plan(job, x, y, z, b.ForFluidsLayer ? 0 : b.BlockId, b.ForFluidsLayer ? b.BlockId : 0);
+
+        void Plan(Job job, int x, int y, int z, Placed p)
+        {
+            if (p.Look == null) Plan(job, x, y, z, p.Block); else Plan(job, x, y, z, p.Block.BlockId, 0, p.Look);
+        }
 
         /// <summary>True once the chunk columns under this box are all there (asks for the ones that are not).</summary>
         bool AreaReady(int x1, int z1, int x2, int z2, int y)
@@ -126,7 +131,8 @@ namespace Vawe
             foreach (var kv in cell.Spots)
             {
                 var pos = new BlockPos(bx + (kv.Key & 31), by + (kv.Key >> 10), bz + ((kv.Key >> 5) & 31));
-                Put(ba, acc, pos, kv.Value.solid, kv.Value.fluid);
+                if (kv.Value.look != null) PutLook(ba, acc, pos, sapi.World.Blocks[kv.Value.solid], kv.Value.look);
+                else Put(ba, acc, pos, kv.Value.solid, kv.Value.fluid);
             }
         }
 

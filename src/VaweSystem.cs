@@ -44,6 +44,7 @@ namespace Vawe
             api.StoreModConfig(cfg, ConfigFile);
 
             BlockMask.World = api.World;
+            Look.Use(cfg.LookAttributes);
             RegisterCommands();
             StartSlashCommands();
             OpenShapeApi();
@@ -1147,7 +1148,7 @@ namespace Vawe
                 Pattern = pattern,
                 Mask = mask,
                 Label = distr ? "block list" : count ? $"count {mask.Text}" : boxMode > 0 ? $"{(boxMode == 2 ? "outline" : "walls")} of {pattern.Text}" : mask != null ? $"replace {mask.Text} with {pattern.Text}" : (pattern.Blocks.Count == 1 && pattern.Blocks[0].BlockId == 0 ? "clear" : "fill " + pattern.Text),
-                Distr = distr ? new Dictionary<int, long>() : null,
+                Distr = distr ? new Dictionary<(int, string), long>() : null,
                 Shape = boxMode > 0 ? new Shape { Kind = ShapeKind.Box, X1 = x1, Y1 = y1, Z1 = z1, X2 = x2, Y2 = y2, Z2 = z2, Faces = boxMode == 2, Thickness = 1 } : null,
                 OwnerUid = args.Caller.Player?.PlayerUID,
                 Origin = new BlockPos(x1, y1, z1),
@@ -2119,6 +2120,7 @@ namespace Vawe
             var ba = sapi.World.GetBlockAccessorBulkUpdate(!atOnce, LightAsPlaced(job));
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
             changedNow = 0;
+            looksToSet.Clear();
             if (cfg.KeepBeamSupportMap)
             {
                 VaweExtras.UnregisterBeams(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ);
@@ -2155,6 +2157,7 @@ namespace Vawe
                         var map = new Dictionary<int, Block>();
                         foreach (var kv in undoSnap.BlockCodes) map[kv.Key] = sapi.World.GetBlock(kv.Value);
                         PlaceExact(ba, undoSnap, map, cell.MinX, cell.MinY, cell.MinZ, cell, null, cell.Sparse, null, blockEntities, true);
+                        changedNow += LooksPutBack(ba, blockEntities);
                     }
                     job.Done += cell.Sparse ? cell.SparseCount : cell.Volume;
                     break;
@@ -2165,6 +2168,7 @@ namespace Vawe
             if (atOnce) NoteQuiet(job, ba.StagedBlocks.Keys);
             CommitStill(ba);
             ApplyBlockEntities(blockEntities);
+            ApplyLooks();
             RunAfterPlaced();
             TidyMultiblocks(job, cell, oldControllers);
             if (atOnce && undoSnap?.DecorIndices?.Count > 0) (job.QuietDecors ??= new List<(BlockSchematic, BlockPos)>()).Add((undoSnap, new BlockPos(cell.MinX, cell.MinY, cell.MinZ)));
@@ -2246,7 +2250,7 @@ namespace Vawe
                         if (job.Mask == null || job.Mask.Matches(acc, pos, blk))
                         {
                             job.Counted++;
-                            if (job.Distr != null) { int id = blk?.BlockId ?? 0; if (id == 0) id = acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0; job.Distr[id] = job.Distr.TryGetValue(id, out long n) ? n + 1 : 1; }
+                            if (job.Distr != null) { int id = blk?.BlockId ?? 0; if (id == 0) id = acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId ?? 0; var key = (id, id == 0 ? null : Look.At(acc, pos, blk)); job.Distr[key] = job.Distr.TryGetValue(key, out long n) ? n + 1 : 1; }
                         }
                         if (acc.GetBlock(pos, BlockLayersAccess.Fluid)?.BlockId > 0) job.CountedFluid++;
                     }
@@ -2333,9 +2337,11 @@ namespace Vawe
                         }
                         var pos = new BlockPos(x, y, z);
                         if (mask != null && !mask.Matches(acc, pos)) continue;
-                        Block block = pattern.Pick(rnd, acc, pos);
+                        var pick = pattern.Pick(rnd, acc, pos);
+                        Block block = pick;
                         if (spot > 1) block = FinishSpot(shape, spot, block, pos);
-                        if (block.ForFluidsLayer) Put(ba, acc, pos, 0, block.BlockId);
+                        if (pick.Look != null && block == pick.Block) PutLook(ba, acc, pos, block, pick.Look);
+                        else if (block.ForFluidsLayer) Put(ba, acc, pos, 0, block.BlockId);
                         else Put(ba, acc, pos, block.BlockId, 0);
                     }
         }

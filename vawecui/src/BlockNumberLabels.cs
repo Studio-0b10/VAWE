@@ -7,6 +7,7 @@ using HarmonyLib;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
+using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 
 namespace Vawe.Cui
@@ -24,6 +25,8 @@ namespace Vawe.Cui
         readonly CuiSystem sys;
         Harmony harmony;
         int[] numbers = new int[0]; // two per block id: number (0 = air, -1 = none) and variant (0 = no variants)
+        readonly Dictionary<(int id, string look), int> lookNumbers = new Dictionary<(int, string), int>();       // as they came: one block of the family
+        readonly Dictionary<(int family, string look), int> lookByFamily = new Dictionary<(int, string), int>(); // by the family's own number, which can still change
 
         public BlockNumberLabels(ICoreClientAPI capi, CuiSystem sys)
         {
@@ -52,27 +55,35 @@ namespace Vawe.Cui
             }
             for (int i = 0; i < Math.Min(p.Ids?.Count ?? 0, p.Numbers?.Count ?? 0); i++)
                 if (p.Ids[i] >= 0 && p.Ids[i] * 2 < numbers.Length) numbers[p.Ids[i] * 2] = p.Numbers[i];
+            if (p.All != null) lookNumbers.Clear();
+            if (p.LookKeys?.Count > 0) Look.Keys = p.LookKeys.ToArray();
+            for (int i = 0; i < Math.Min(p.LookIds?.Count ?? 0, Math.Min(p.Looks?.Count ?? 0, p.LookNumbers?.Count ?? 0)); i++) lookNumbers[(p.LookIds[i], p.Looks[i])] = p.LookNumbers[i];
+            lookByFamily.Clear();
+            foreach (var kv in lookNumbers)
+                if (kv.Key.id > 0 && kv.Key.id * 2 < numbers.Length) lookByFamily[(numbers[kv.Key.id * 2], kv.Key.look)] = kv.Value;
         }
 
-        /// <summary>The line for this block, or "" when there is nothing to show.</summary>
-        string Line(Block b)
+        /// <summary>The line for this block, or "" when there is nothing to show. saved: what the block or item keeps inside it.</summary>
+        string Line(Block b, Func<ITreeAttribute> saved)
         {
             if (b == null || !sys.Cfg.BlockNumbers || b.BlockId <= 0 || b.BlockId * 2 + 1 >= numbers.Length || numbers[b.BlockId * 2] <= 0) return "";
             if (capi.World?.Player?.WorldData?.CurrentGameMode != EnumGameMode.Creative) return "";
             int variant = numbers[b.BlockId * 2 + 1];
-            return $"Block number <strong>{numbers[b.BlockId * 2]:000}{(variant > 0 ? ":" + variant : "")}</strong>\n";
+            int number = numbers[b.BlockId * 2];
+            if (lookByFamily.Count > 0 && Look.MayHave(b) && Look.Of(saved()) is string look && lookByFamily.TryGetValue((number, look), out int own)) number = own;
+            return $"Block number <strong>{number:000}{(variant > 0 ? ":" + variant : "")}</strong>\n";
         }
 
         static void TooltipPostfix(ItemSlot __instance, ref string __result)
         {
             // in single player the server side of the game runs in here too, but it makes no tooltips
-            if (active != null && __result != null) __result = active.Line(__instance.Itemstack?.Block) + __result;
+            if (active != null && __result != null) __result = active.Line(__instance.Itemstack?.Block, () => __instance.Itemstack.Attributes) + __result;
         }
 
         static string LookAtInfo(Block block, IWorldAccessor world, BlockPos pos, IPlayer player)
         {
             string text = block.GetPlacedBlockInfo(world, pos, player);
-            string line = active?.Line(block) ?? "";
+            string line = active?.Line(block, () => Look.TreeAt(world.BlockAccessor, pos, block)) ?? "";
             return line.Length == 0 ? text : string.IsNullOrEmpty(text) ? line.TrimEnd() : line + text;
         }
 

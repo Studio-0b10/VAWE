@@ -223,7 +223,7 @@ namespace Vawe
                     {
                         if (outside[At(x, y, z)] || !r.Contains(r.Min.X + x, r.Min.Y + y, r.Min.Z + z) || Touches(outside, x, y, z)) continue;
                         var b = pattern.Pick(job.Rand);
-                        if (b.BlockId == 0 && SolidAt(r.Min.X + x, r.Min.Y + y, r.Min.Z + z).BlockId == 0) continue;
+                        if (b.Block.BlockId == 0 && SolidAt(r.Min.X + x, r.Min.Y + y, r.Min.Z + z).BlockId == 0) continue;
                         Plan(job, r.Min.X + x, r.Min.Y + y, r.Min.Z + z, b);
                     }
                 yield return true;

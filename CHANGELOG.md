@@ -3,6 +3,11 @@
 ## 1.17.0
 - Hooks for agents and other mods, the same as in our other mods: ask what runs, what can be undone, which builds there are and what a player has marked, and hear when an edit starts, finishes or is cancelled. Nothing changes when nobody listens.
 
+## 1.16.0
+- Blocks that keep their stone, metal, wood or kind inside them (lanterns, crates, chests, other mods' pillars and fireplaces) get a number for each one. `//distr`, `//blocklist`, `//replace`, `//set`, masks and the Creative label tell them apart.
+- New way to write it: `lantern-up[material=copper]`, `[material=*granite]`. Size and facing stay when only the stone changes, and contents as far as they fit.
+- New setting `LookAttributes`: the words VAWE looks for inside a block.
+
 ## 1.15.1
 - First public release.
 - Fixed: `/vawe help` and usage answers lost words in `<angle brackets>` in the player's chat.

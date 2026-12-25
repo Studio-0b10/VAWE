@@ -384,7 +384,7 @@ namespace Vawe
             foreach (var kv in schem.BlockCodes)
             {
                 var b = sapi.World.GetBlock(kv.Value) ?? ReplacementFor(kv.Value);
-                if (b != null && o.Source != null && !o.Source.MatchesAlone(b)) b = null;
+                if (b != null && o.Source != null && !o.Source.AsksLook && !o.Source.MatchesAlone(b)) b = null;
                 job.Map[kv.Key] = b;
             }
 
@@ -397,6 +397,8 @@ namespace Vawe
                 uint idx = schem.Indices[i];
                 int x = all.Min.X + (int)(idx & 0x3ff), y = all.Min.Y + (int)(idx >> 20 & 0x3ff), z = all.Min.Z + (int)(idx >> 10 & 0x3ff);
                 if (x < 0 || z < 0 || y < lo || x >= wx || z >= wz || y >= hi) { job.CutOff++; continue; }
+                if (o.Source?.AsksLook == true && job.Map.TryGetValue(schem.BlockIds[i], out var asked) && asked != null
+                    && !o.Source.MatchesAlone(asked, schem.BlockEntities.TryGetValue(idx, out string saved) ? schem.DecodeBlockEntityData(saved) : null)) continue;
                 var key = (x / CS, z / CS, y / CellHeight);
                 if (!cells.TryGetValue(key, out var cell))
                 {

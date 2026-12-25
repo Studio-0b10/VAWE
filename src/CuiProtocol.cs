@@ -224,6 +224,11 @@ namespace Vawe.Cui
         [ProtoMember(1)] public byte[] All;      // zipped: two ints per block id, number (0 = air, -1 = none) and variant (0 = no variants). null = only the changes below
         [ProtoMember(2)] public List<int> Ids = new List<int>();
         [ProtoMember(3)] public List<int> Numbers = new List<int>(); // variants never change
+        // blocks in a look of their own (a material inside them): any one block of the family, the look and its number. Always added to what is known
+        [ProtoMember(4)] public List<int> LookIds = new List<int>();
+        [ProtoMember(5)] public List<string> Looks = new List<string>();
+        [ProtoMember(6)] public List<int> LookNumbers = new List<int>();
+        [ProtoMember(7)] public List<string> LookKeys = new List<string>(); // which saved texts count as a look on this server
     }
 
     /// <summary>Server to client: the //blocklist file, for the player's own computer.</summary>
