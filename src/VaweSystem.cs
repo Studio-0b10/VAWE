@@ -49,6 +49,7 @@ namespace Vawe
             StartSlashCommands();
             OpenShapeApi();
             if (cfg.EnableTheRealWand) RegisterTheRealWand();
+            Readable(api.ChatCommands.Get("vawe"));
             StartCuiLink();
             StartTies();
             StartHooks();
@@ -367,6 +368,13 @@ namespace Vawe
                     .WithArgs(p.OptionalWord("filter"))
                     .HandleWith(Said(OnList))
                 .EndSubCommand();
+        }
+
+        /// <summary>/help and the handbook put a command's description straight into their markup, where a bare "&lt;file&gt;" is an unclosed tag. So it is kept in codes, the command's own words included.</summary>
+        static void Readable(IChatCommand c)
+        {
+            if (c.Description != null) c.WithDescription(Plain(c.Description));
+            foreach (var sub in c.AllSubcommands.Values) Readable(sub);
         }
 
         /// <summary>A player's chat reads &lt;file&gt; as markup and shows nothing there, so what a command answers goes out in codes. The console gets it as it is.</summary>

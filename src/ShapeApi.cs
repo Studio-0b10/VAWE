@@ -92,9 +92,9 @@ namespace Vawe
                 var p = sapi.ChatCommands.Parsers;
                 sapi.ChatCommands.Get("vawe")
                     .BeginSubCommand(s.Name.ToLowerInvariant())
-                        .WithDescription(s.Help + " " + s.Usage)
+                        .WithDescription(Plain(s.Help + " " + s.Usage))
                         .WithArgs(p.Word("blocks"), p.OptionalAll("numbers [x y z]"))
-                        .HandleWith(a => OnExternalShape(a, s.Name))
+                        .HandleWith(Said(a => OnExternalShape(a, s.Name)))
                     .EndSubCommand();
             }
             sapi.Logger.Notification($"[vawe] Shape '{s.Name}' added by {s.Mod}.");

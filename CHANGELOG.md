@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.18.0
+- The two fixes of 1.15.2: `/help` and the handbook show VAWE's commands without errors.
+
 ## 1.17.0
 - Hooks for agents and other mods, the same as in our other mods: ask what runs, what can be undone, which builds there are and what a player has marked, and hear when an edit starts, finishes or is cancelled. Nothing changes when nobody listens.
 
@@ -8,8 +11,12 @@
 - New way to write it: `lantern-up[material=copper]`, `[material=*granite]`. Size and facing stay when only the stone changes, and contents as far as they fit.
 - New setting `LookAttributes`: the words VAWE looks for inside a block.
 
-## 1.15.1
+## 1.15.2
 - First public release.
+- Fixed: the game's own `/help` and the command list in the handbook showed "closing tag" errors for VAWE's commands, because of the `<angle brackets>` in their descriptions.
+- Fixed: usage answers of shapes from other mods lost those words in the player's chat.
+
+## 1.15.1
 - Fixed: `/vawe help` and usage answers lost words in `<angle brackets>` in the player's chat.
 - Fixed: `/vawe cancel batch` refused a script or batch with a single job.
 - Fixed: after `//undo` the message now says that `//redo` does it again.
