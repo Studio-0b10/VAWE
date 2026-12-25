@@ -16,7 +16,8 @@ namespace Vawe
     /// Numbers to type instead of block codes. Every block has a full number from 10000 up, and a block that a list
     /// (//distr) has shown also gets the next short one: 001, 002, ... Below 10000 is always short, from 10000 always full,
     /// so one number can never mean two blocks. The ways one block can face, open, grow or pile up are its variants:
-    /// 003:1, 003:2, ... A number is never given away again, not even when its block's mod is gone. Other worlds have other numbers.
+    /// 003:1, 003:2, ... A block that keeps its stone, metal or kind inside it (see Looks.cs) has a short number for each one a
+    /// list has shown; its full number means all of them. A number is never given away again, not even when its block's mod is gone. Other worlds have other numbers.
     /// </summary>
     public class BlockNumbers
     {
@@ -32,7 +33,7 @@ namespace Vawe
             internal HashSet<int> Ids;        // placeholders too
         }
 
-        readonly List<string> shorts = new List<string>(); // [0] = 001, a family's name
+        readonly List<string> shorts = new List<string>(); // [0] = 001, a family's name, with its look behind it: "game:lantern-*[material=copper]"
         readonly List<Family> full = new List<Family>();   // [0] = 10000
         readonly Dictionary<string, int> shortOf = new Dictionary<string, int>(), fullOf = new Dictionary<string, int>(); // by name
         readonly Dictionary<string, (Family family, int variant)> byCode = new Dictionary<string, (Family, int)>();
@@ -134,17 +135,33 @@ namespace Vawe
             }
         }
 
-        /// <summary>Short numbers for these blocks, in this order. Returns the blocks (all variants) that got a new one.</summary>
-        public List<Block> Shorten(IEnumerable<Block> blocks)
+        static string Named(Family f, string look) => look == null ? f.Name : f.Name + "[" + look + "]";
+
+        /// <summary>Short numbers for these blocks, in this order. Returns the blocks (all variants) and the looks that got a new one.</summary>
+        public (List<Block> blocks, List<(Family family, string look)> looks) Shorten(IEnumerable<(Block block, string look)> found)
         {
             var fresh = new List<Block>();
-            foreach (var b in blocks)
+            var looks = new List<(Family, string)>();
+            foreach (var (b, look) in found)
             {
-                if (FamilyOf(b) is not Family f || shorts.Count >= FirstFull - 1 || !shortOf.TryAdd(f.Name, shorts.Count + 1)) continue;
-                shorts.Add(f.Name);
-                fresh.AddRange(BlocksOf(f));
+                if (FamilyOf(b) is not Family f || shorts.Count >= FirstFull - 1 || !shortOf.TryAdd(Named(f, look), shorts.Count + 1)) continue;
+                shorts.Add(Named(f, look));
+                if (look == null) fresh.AddRange(BlocksOf(f)); else looks.Add((f, look));
             }
-            return fresh;
+            return (fresh, looks);
+        }
+
+        /// <summary>Every look that has a number.</summary>
+        public IEnumerable<(Family family, string look, int number)> Looks()
+        {
+            for (int i = 0; i < shorts.Count; i++)
+                if (Parted(shorts[i]) is (Family f, string look) && look != null) yield return (f, look, i + 1);
+        }
+
+        (Family family, string look) Parted(string name)
+        {
+            int at = name.IndexOf('[');
+            return fullOf.TryGetValue(at < 0 ? name : name[..at], out int n) ? (full[n - FirstFull], at < 0 ? null : name[(at + 1)..^1]) : (null, null);
         }
 
         // ------------------------------------------------------------------ looking up
@@ -173,6 +190,8 @@ namespace Vawe
 
         /// <summary>The number to show for a family: its short one if it has one.</summary>
         public int Of(Family f) => shortOf.TryGetValue(f.Name, out int n) || fullOf.TryGetValue(f.Name, out n) ? n : -1;
+        /// <summary>The number of a family in one look, or the family's own when that look has none.</summary>
+        public int Of(Family f, string look) => look != null && shortOf.TryGetValue(Named(f, look), out int n) ? n : Of(f);
         public int ShortOf(Family f) => shortOf.TryGetValue(f.Name, out int n) ? n : -1;
 
         /// <summary>The number and variant to show for a block. Number 0 = air, -1 = none. Variant 0 = it has no variants.</summary>
@@ -181,26 +200,30 @@ namespace Vawe
 
         public static string Show(int n, int variant = 0) => n < 0 ? "-" : n.ToString("000") + (variant > 0 ? ":" + variant : "");
         public string Show(Block b) { var (n, v) = Of(b); return Show(n, v); }
-        /// <summary>A family's name to read: the code without its variant parts.</summary>
-        public static string Plain(Family f) => f.Name.Replace("-*", "");
+        /// <summary>A family's name to read: the code without its variant parts, and what it is made of.</summary>
+        public static string Plain(Family f, string look = null) => f.Name.Replace("-*", "") + (look == null ? "" : "  " + Look.Plain(look));
 
         // ------------------------------------------------------------------ typed
 
         // a number standing where a block name goes: not the 70 of "70%012", not the 50 of the mask "%50", no part of a name
-        static readonly Regex Numbered = new Regex(@"(?<=^|[,&\s!<>]|[\d.]%)#?([0-9]+)(?:[:-]([0-9]+))?(?=$|[,&\s])", RegexOptions.Compiled);
+        static readonly Regex Numbered = new Regex(@"(?<=^|[,&\s!<>]|[\d.]%)#?([0-9]+)(?:[:-]([0-9]+))?(?=$|[,&\s\[])", RegexOptions.Compiled);
 
-        Family ByNumber(string digits)
+        Family ByNumber(string digits, out string look)
         {
+            look = null;
             if (!int.TryParse(digits, out int n) || n <= 0) return null;
             if (n >= FirstFull) return n - FirstFull < full.Count ? full[n - FirstFull] : null;
-            return n <= shorts.Count && fullOf.TryGetValue(shorts[n - 1], out int f) ? full[f - FirstFull] : null;
+            if (n > shorts.Count) return null;
+            (var f, look) = Parted(shorts[n - 1]);
+            return f;
         }
 
         /// <summary>The family a typed number (with or without a variant) stands for, or null.</summary>
-        public Family Find(string typed)
+        public Family Find(string typed, out string look)
         {
             var m = Numbered.Match(typed);
-            return m.Success && m.Length == typed.Length ? ByNumber(m.Groups[1].Value) : null;
+            look = null;
+            return m.Success && m.Length == typed.Length ? ByNumber(m.Groups[1].Value, out look) : null;
         }
 
         /// <summary>
@@ -215,13 +238,14 @@ namespace Vawe
             {
                 string typed = m.Value.TrimStart('#'), number = m.Groups[1].Value;
                 if (number.All(c => c == '0') && !m.Groups[2].Success) return "air";
-                var f = ByNumber(number);
+                var f = ByNumber(number, out string look);
+                string made = look == null ? "" : "[" + look + "]";
                 if (f == null)
                 {
                     err ??= $"No block has the number {number} in this world. //distr gives the blocks in your selection short numbers, //blocklist finds any block's number.";
                     return m.Value;
                 }
-                string gone = $"Number {typed} is {Plain(f)}, and that block is not in the game any more.";
+                string gone = $"Number {typed} is {Plain(f, look)}, and that block is not in the game any more.";
                 if (m.Groups[2].Success)
                 {
                     if (!int.TryParse(m.Groups[2].Value, out int v) || v < 1 || v > f.Codes.Count)
@@ -231,12 +255,12 @@ namespace Vawe
                     }
                     var b = world.GetBlock(new AssetLocation(f.Codes[v - 1]));
                     if (b == null || use != Use.Mask && b.IsMissing) err ??= gone;
-                    return f.Codes[v - 1];
+                    return f.Codes[v - 1] + made;
                 }
                 var there = BlocksOf(f);
                 if (use != Use.Mask && there.Count == 0 || f.Ids.Count == 0) { err ??= gone; return m.Value; }
                 string code = there.Count > 0 ? Key(there[0]) : f.Codes.First(c => world.GetBlock(new AssetLocation(c)) != null);
-                return f.Codes.Count > 1 && use != Use.Place ? code + "~" : code;
+                return code + made + (f.Codes.Count > 1 && use != Use.Place ? "~" : "");
             });
             error = err;
             return err == null ? s : null;
@@ -287,7 +311,7 @@ namespace Vawe
     public partial class VaweSystem
     {
         BlockNumbers numbers;
-        class BlockTally { public List<(BlockNumbers.Family family, string code, long count, List<int> variants)> Rows; public long Total; public int JobId; }
+        class BlockTally { public List<(BlockNumbers.Family family, string look, string code, long count, List<int> variants)> Rows; public long Total; public int JobId; }
         readonly Dictionary<string, BlockTally> lastTally = new Dictionary<string, BlockTally>(); // per player: what their last //distr found
         const int TallyRows = 40;
         const string ShortsKey = "vawe-numbers-short", FullKey = "vawe-numbers-full";
@@ -357,12 +381,12 @@ namespace Vawe
 
         string DistrText(Job job)
         {
-            var rows = job.Distr.Select(kv => (block: sapi.World.GetBlock(kv.Key), count: kv.Value))
-                .GroupBy(x => numbers.FamilyOf(x.block)?.Name ?? (x.block == null || x.block.BlockId == 0 ? "air" : x.block.Code?.ToShortString() ?? "unknown block"))
-                .Select(g => (family: numbers.FamilyOf(g.First().block), code: g.Key, count: g.Sum(x => x.count), variants: g.Select(x => numbers.Of(x.block).variant).Where(v => v > 0).OrderBy(v => v).ToList()))
+            var rows = job.Distr.Select(kv => (block: sapi.World.GetBlock(kv.Key.id), look: kv.Key.look, count: kv.Value))
+                .GroupBy(x => (name: numbers.FamilyOf(x.block)?.Name ?? (x.block == null || x.block.BlockId == 0 ? "air" : x.block.Code?.ToShortString() ?? "unknown block"), x.look))
+                .Select(g => (family: numbers.FamilyOf(g.First().block), g.Key.look, code: g.Key.name, count: g.Sum(x => x.count), variants: g.Select(x => numbers.Of(x.block).variant).Where(v => v > 0).OrderBy(v => v).ToList()))
                 .OrderByDescending(x => x.count).ToList();
-            var fresh = numbers.Shorten(rows.Where(x => x.family != null).Select(x => numbers.BlocksOf(x.family).FirstOrDefault()));
-            if (fresh.Count > 0)
+            var fresh = numbers.Shorten(rows.Where(x => x.family != null).Select(x => (numbers.BlocksOf(x.family).FirstOrDefault(), x.look)));
+            if (fresh.blocks.Count > 0 || fresh.looks.Count > 0)
             {
                 SaveNumbers(false);
                 foreach (var uid in cuiClients.Keys) SendNumbers(sapi.World.PlayerByUid(uid) as IServerPlayer, fresh);
@@ -377,9 +401,9 @@ namespace Vawe
             int pages = Math.Max(1, (t.Rows.Count + TallyRows - 1) / TallyRows);
             page = Math.Clamp(page, 1, pages);
             var sb = new StringBuilder($"Blocks in job #{t.JobId} ({t.Total:N0} matched, {t.Rows.Count:N0} kinds):");
-            foreach (var (f, code, n, variants) in t.Rows.Skip((page - 1) * TallyRows).Take(TallyRows))
+            foreach (var (f, look, code, n, variants) in t.Rows.Skip((page - 1) * TallyRows).Take(TallyRows))
             {
-                sb.Append($"\n{BlockNumbers.Show(f != null ? numbers.Of(f) : code == "air" ? 0 : -1)}  {n:N0}  {100.0 * n / Math.Max(1, t.Total):0.0}%  {(f != null ? BlockNumbers.Plain(f) : code)}");
+                sb.Append($"\n{BlockNumbers.Show(f != null ? numbers.Of(f, look) : code == "air" ? 0 : -1)}  {n:N0}  {100.0 * n / Math.Max(1, t.Total):0.0}%  {(f != null ? BlockNumbers.Plain(f, look) : code)}");
                 if (variants.Count > 0) sb.Append("  " + string.Join(" ", variants.Take(8).Select(v => ":" + v)) + (variants.Count > 8 ? " ..." : ""));
             }
             if (pages > 1) sb.Append($"\nPage {page} of {pages}." + (page < pages ? $" //distr {page + 1} shows the next one." : ""));
@@ -436,12 +460,15 @@ namespace Vawe
             if (words.Length == 1 && char.IsDigit(words[0].TrimStart('#').FirstOrDefault()))
             {
                 if (numbers.Expand(words[0], BlockNumbers.Use.Mask, out string e) == null) return No(e);
-                if (numbers.Find(words[0]) is not BlockNumbers.Family f) return Ok("000  air");
-                hits = f.Codes.Where(c => !words[0].Contains(':') && !words[0].Contains('-') || c == numbers.Expand(words[0], BlockNumbers.Use.Mask, out _))
-                    .Select(c => $"{BlockNumbers.Show(numbers.Of(f), f.Codes.Count > 1 ? f.Codes.IndexOf(c) + 1 : 0)}  {c}").ToList();
+                if (numbers.Find(words[0], out string look) is not BlockNumbers.Family f) return Ok("000  air");
+                string made = look == null ? "" : "[" + look + "]";
+                hits = f.Codes.Where(c => !words[0].Contains(':') && !words[0].Contains('-') || c + made == numbers.Expand(words[0], BlockNumbers.Use.Mask, out _))
+                    .Select(c => $"{BlockNumbers.Show(numbers.Of(f, look), f.Codes.Count > 1 ? f.Codes.IndexOf(c) + 1 : 0)}  {c}{made}").ToList();
+                if (look == null) hits.AddRange(numbers.Looks().Where(l => l.family == f).Select(l => $"{BlockNumbers.Show(l.number)}  {BlockNumbers.Plain(f, l.look)}"));
             }
-            else hits = numbers.Full.Where(f => numbers.BlocksOf(f).Any(b => words.All(b.Code.ToShortString().Contains))).OrderBy(f => f.Name.Length)
-                    .Select(f => $"{BlockNumbers.Show(numbers.Of(f))}  {BlockNumbers.Plain(f)}{(f.Codes.Count > 1 ? $"  :1 to :{f.Codes.Count}" : "")}").ToList();
+            else hits = numbers.Looks().Where(l => words.All((l.family.Name + " " + l.look).ToLowerInvariant().Contains)).Select(l => $"{BlockNumbers.Show(l.number)}  {BlockNumbers.Plain(l.family, l.look)}")
+                    .Concat(numbers.Full.Where(f => numbers.BlocksOf(f).Any(b => words.All(b.Code.ToShortString().Contains))).OrderBy(f => f.Name.Length)
+                    .Select(f => $"{BlockNumbers.Show(numbers.Of(f))}  {BlockNumbers.Plain(f)}{(f.Codes.Count > 1 ? $"  :1 to :{f.Codes.Count}" : "")}")).ToList();
             if (hits.Count == 0) return No($"No block code has '{text}' in it.");
             return Ok(string.Join("\n", hits.Take(TallyRows)) + (hits.Count > TallyRows ? $"\n... and {hits.Count - TallyRows:N0} more. Add a word to narrow it down, or type //blocklist alone for a file with all of them." : ""));
         }
@@ -465,6 +492,8 @@ namespace Vawe
                     }
                 }
                 if (p.Next < numbers.FullCount) return;
+                foreach (var (f, look, n) in numbers.Looks())
+                    p.Text.Append(',').Append(BlockNumbers.Show(n)).Append(",,").Append(Csv(BlockNumbers.Plain(f, look))).Append(',').Append(Csv(f.Codes[0] + "[" + look + "]")).Append("\r\n");
             }
             catch (Exception e) { EndPrint(p, "The block list failed: " + e.Message); return; }
             try
@@ -496,17 +525,23 @@ namespace Vawe
 
         // ------------------------------------------------------------------ to the player's own VAWE, which shows them on blocks
 
-        /// <summary>All numbers (blocks null), or just the ones that changed.</summary>
-        void SendNumbers(IServerPlayer pl, List<Block> blocks)
+        /// <summary>All numbers (changed null), or just the ones that changed.</summary>
+        void SendNumbers(IServerPlayer pl, (List<Block> blocks, List<(BlockNumbers.Family family, string look)> looks)? changed)
         {
             if (cuiChannel == null || numbers == null || pl == null || !cuiClients.TryGetValue(pl.PlayerUID, out var cl) || cl.GhostOnly) return;
             var p = new CuiNumbers();
-            if (blocks != null) foreach (var b in blocks) { p.Ids.Add(b.BlockId); p.Numbers.Add(numbers.Of(b).number); }
+            if (changed != null) foreach (var b in changed.Value.blocks) { p.Ids.Add(b.BlockId); p.Numbers.Add(numbers.Of(b).number); }
             else
             {
                 using var ms = new MemoryStream();
                 using (var w = new BinaryWriter(ms, Encoding.UTF8, true)) foreach (var b in sapi.World.Blocks) { var (n, v) = numbers.Of(b); w.Write(n); w.Write(v); }
                 p.All = Zip(ms.ToArray());
+            }
+            p.LookKeys = Look.Keys.ToList();
+            foreach (var (f, look) in changed?.looks ?? numbers.Looks().Select(l => (l.family, l.look)).ToList())
+            {
+                if (numbers.BlocksOf(f).FirstOrDefault() is not Block b) continue;
+                p.LookIds.Add(b.BlockId); p.Looks.Add(look); p.LookNumbers.Add(numbers.Of(f, look));
             }
             cuiChannel.SendPacket(p, pl);
         }

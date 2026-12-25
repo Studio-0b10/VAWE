@@ -18,7 +18,7 @@ namespace Vawe
         // Paste: indexes into the schematic's Indices/BlockIds lists
         public List<int> Entries;
         // Terrain tools, lines and curves (// commands): the spots worked out beforehand. Key = local x | z << 5 | y << 10, value = solid and liquid block (-1 = leave)
-        public Dictionary<int, (int solid, int fluid)> Spots;
+        public Dictionary<int, (int solid, int fluid, Look look)> Spots;
         public bool NoSnapshot;   // the undo check putting a piece back again: already recorded
         public int Tries;         // pieces whose chunk was gone are tried again at the end of the job
         // Undo: snapshot file for this cell
@@ -65,7 +65,7 @@ namespace Vawe
         // Fill / clear
         public BlockPattern Pattern;  // air for clear
         public long Counted, CountedFluid;
-        public Dictionary<int, long> Distr;   // block id -> count, for /vawe distr
+        public Dictionary<(int id, string look), long> Distr; // block and its look -> count, for /vawe distr
         public bool SkipAir;                  // paste: leave the world alone where the file has air
         public int Liquids;                   // paste: SkipLava / SkipWater bits (-nolava, -nowater, -noliquids)
         public long WaterInFile, LavaInFile, LiquidsSkipped;

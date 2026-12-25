@@ -112,7 +112,7 @@ namespace Vawe
         string ResolvePattern(IPlayer pl, string text, out string error, bool replacing = false)
         {
             if ((text = numbers.Expand(text, replacing ? BlockNumbers.Use.Replace : BlockNumbers.Use.Place, out error)) == null) return null;
-            var parts = new List<(double? share, List<Block> blocks, string kin)>();
+            var parts = new List<(double? share, List<Block> blocks, string tail)>();
             foreach (var raw in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
             {
                 string name = raw.Trim();
@@ -124,18 +124,20 @@ namespace Vawe
                     share = v; name = name[(pc + 1)..];
                 }
                 if (name.Length == 0) { error = $"No block given in '{raw}'."; return null; }
-                string kin = name.EndsWith('~') ? "~" : ""; // from a number: see BlockNumbers.Expand
+                string look = LookOf(pl, ref name, out error);
+                if (error != null) return null;
+                string tail = look + (name.EndsWith('~') ? "~" : ""); // from a number: see BlockNumbers.Expand
                 var blocks = FindBlocks(pl, name.TrimEnd('~'), out error);
                 if (blocks == null) return null;
-                parts.Add((share, blocks, kin));
+                parts.Add((share, blocks, tail));
             }
             if (parts.Count == 0) { error = "No block given."; return null; }
-            if (parts.Count == 1 && parts[0].blocks.Count == 1) return parts[0].blocks[0].Code.ToShortString() + parts[0].kin;
+            if (parts.Count == 1 && parts[0].blocks.Count == 1) return parts[0].blocks[0].Code.ToShortString() + parts[0].tail;
             int open = parts.Count(p => p.share == null);
             double rest = open == 0 ? 0 : Math.Max(0, 100 - parts.Sum(p => p.share ?? 0)) / open;
             if (open > 0 && rest == 0) rest = 1;
             if (parts.Sum(p => p.share ?? rest) <= 0) { error = "The percentages add up to 0."; return null; }
-            return string.Join(",", parts.SelectMany(p => p.blocks.Select(b => ((p.share ?? rest) / p.blocks.Count).ToString("0.####", CultureInfo.InvariantCulture) + "%" + b.Code.ToShortString() + p.kin)));
+            return string.Join(",", parts.SelectMany(p => p.blocks.Select(b => ((p.share ?? rest) / p.blocks.Count).ToString("0.####", CultureInfo.InvariantCulture) + "%" + b.Code.ToShortString() + p.tail)));
         }
 
         /// <summary>A mask as typed, rewritten so BlockMask reads it. Separate words must all match, names with commas are alternatives.</summary>
@@ -152,19 +154,22 @@ namespace Vawe
                     while (name.Length > 0 && name[0] is '!' or '>' or '<') { sign += name[0]; name = name[1..]; if (name.Length == 0) break; }
                     if (name.StartsWith("#") && name != "#hand") name = name[1..];
                     if (name.Length == 0) { error = $"'{raw}' is not a mask."; return null; }
+                    string look = LookOf(pl, ref name, out error);
+                    if (error != null) return null;
+                    if (look.Length > 0 && name.TrimEnd('~').Length == 0) name = "existing"; // "[material=...]" alone: whatever is made of it
                     // several alternatives cannot stand behind > or <, so those are written out one by one
-                    void Add(string codes) { foreach (var c in codes.Split(',')) terms.Add(sign + c); }
-                    if (name[0] == '%' && double.TryParse(name[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out _) || MaskWords.Contains(name)) { terms.Add(sign + name); continue; }
-                    if (ByCode(name.TrimEnd('~')) != null) { terms.Add(sign + name); continue; }
+                    void Add(string codes) { foreach (var c in codes.Split(',')) terms.Add(sign + c + look); }
+                    if (name[0] == '%' && double.TryParse(name[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out _) || MaskWords.Contains(name)) { terms.Add(sign + name + look); continue; }
+                    if (ByCode(name.TrimEnd('~')) != null) { terms.Add(sign + name.TrimEnd('~') + look + (name.EndsWith('~') ? "~" : "")); continue; }
                     string bare = name.StartsWith("minecraft:") ? name[10..] : name;
                     if (MaskAliases.TryGetValue(bare, out var alias)) { Add(alias); continue; }
                     if (name.Contains('*'))
                     {
                         var code = new AssetLocation(name);
                         if (!sapi.World.Blocks.Any(b => b?.Code != null && WildcardUtil.Match(code, b.Code))) { error = $"No block matches '{name}'."; return null; }
-                        terms.Add(sign + name); continue;
+                        terms.Add(sign + name + look); continue;
                     }
-                    if (KindOf(name).Count > 0) { terms.Add(sign + name + "-*"); continue; }
+                    if (KindOf(name).Count > 0) { terms.Add(sign + name + "-*" + look); continue; }
                     var found = FindBlocks(pl, name, out error);
                     if (found == null) return null;
                     Add(string.Join(",", found.Select(b => b.Code.ToShortString())));
@@ -173,6 +178,15 @@ namespace Vawe
             }
             if (groups.Count == 0) { error = "No mask given."; return null; }
             return string.Join("&", groups);
+        }
+
+        /// <summary>The "[material=...]" of a typed name, taken off the name. For "hand" it is what the held block is made of. "" = none.</summary>
+        string LookOf(IPlayer pl, ref string name, out string error)
+        {
+            if (!Look.Split(ref name, sapi.World, out var look, out error)) return "";
+            string text = look?.Text;
+            if (text == null && name is "hand" or "#hand" && pl?.InventoryManager?.ActiveHotbarSlot?.Itemstack is ItemStack held && Look.MayHave(held.Block)) text = Look.Of(held.Attributes);
+            return text == null ? "" : "[" + text + "]";
         }
 
         BlockMask MaskOf(IPlayer pl, string text, out string error)

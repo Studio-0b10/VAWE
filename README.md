@@ -24,7 +24,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Cylinder and sphere selections** with their real outline.
 - **Terrain tools:** smooth, naturalize, overlay, drain, fix water, snow, thaw and regen.
 - **Undo that puts back everything:** both layers of every spot, chest contents, decor and roof pieces included. `//redo` too.
-- **Block numbers:** `//distr` gives each block in your selection a short number, so `//replace 003 036` does the job of two long names.
+- **Block numbers:** `//distr` gives each block in your selection a short number, so `//replace 003 036` does the job of two long names. A granite pillar and a marble one get their own, also when the mod keeps the stone inside the block.
 - **Vanishing walls:** mark blocks with the wand, sneak and right click a lever, and that lever makes them vanish and brings them back.
 
 **Building**
@@ -272,6 +272,14 @@ Type a number instead of a long block name.
 - `//blocklist` saves all of them (number, short number, variant, name, code) to `block-numbers-<world>.csv` in the `WorldEdit` folder: yours if you have the VAWE menus, else the server's. `//blocklist oak planks` finds blocks by words in their code, `//blocklist 036` says what 036 is.
 - In one world a number always means the same block, also after a restart or when mods come and go. Another world has its own numbers.
 
+**Stone, metal and wood kept inside a block.** Some blocks look alike in their code and keep what they are made of inside: lanterns, crates and chests in the game, pillars and fireplaces in other mods. Each of those gets its own number too, so `//distr` lists the granite pillar and the marble one apart and `//replace 003 004` swaps one stone for the other. The size and facing of the block stay, and its contents as far as they fit (a golden chest has fewer slots).
+
+- Without a number, write it in square brackets behind the code: `//replace lantern-up[material=copper] lantern-up[material=silver]`. For `material` the word can be left out: `[copper]`.
+- `[material=*granite]` on its own finds everything of that material, whatever the block. Works in every mask, `*` included. `//blocklist granite pillar` finds their numbers by words.
+- `hand[material=rockpolished-basalt]` places the block you hold in that stone. `hand` alone uses the stone of the one in your hand.
+- `003` finds only its own stone. The plain code (`lantern-up`) finds all of them.
+- It works for any mod that saves one of these words with the block: `type`, `material`, `stone`, `wood`, `mat`, `of`, `colour`, `color`. If a mod uses another word, add it to `LookAttributes` in the settings.
+
 **Variants.** One block has one number, whichever way it faces. The ways are its variants, after a colon: `003:1`, `003:2` and on (`003-2` works too).
 
 - `003` finds the block in all its variants, `003:2` only that one: `//replace 003:2 036`.
@@ -294,6 +302,7 @@ A mask picks which existing blocks an edit may touch. Use it with `replace`, `co
 | `!air`, `!rock-*` | anything except these |
 | `air` / `solid` / `existing` / `any` | empty space (no block and no liquid) / any block / any block or liquid / everything |
 | `liquid` | water, lava and other liquids |
+| `[material=copper]`, `lantern-*[material=copper]` | blocks that keep this material inside them, see [Block numbers](#block-numbers) |
 | `%30` | a random 30% of the spots, the same ones every time (`%30:7` = another 30%, 7 can be any number) |
 | `surface` | a block with air right above it |
 | `exposed` | a block touching air on any side |
@@ -397,6 +406,7 @@ All in the game's data folder.
 | `PasteLiquids` | "all" | Liquids in pasted files: `all`, `nolava`, `nowater` or `none`. A paste's `-liquids`, `-nolava`, `-nowater` or `-noliquids` overrides it. |
 | `ReadAheadPastes` | 2 | How many queued pastes have their file read into memory ahead of time. A long batch or script reads the rest as it goes, so it does not hold every file at once. |
 | `ReadAheadMaxMB` | 40 | Reading ahead stops once the files in memory add up to this. The next paste is always read |
+| `LookAttributes` | "type,material,stone,wood,mat,of,colour,color" | The words a block may use inside to say what it is made of or which kind it is. Each value gets its own number, and `block[word=value]` finds or places it. Capitals count here |
 | `MaxPendingUndoWrites` | 48 | Undo pieces waiting for the disk before a job pauses to let it catch up |
 | `LiquidFlow` | "now" | When pasted liquids go in: `now` (still, with sand and gravel, before the lighting), `afterlighting` (held, then placed flowing once everything is built and lit) or `manual` (held until `/vawe flow`). Kept across restarts; undo drops them. |
 | `FlowUndoMargin` | 8 | After `/vawe flow`, undoing the paste also clears that liquid where it ran out of the build: this many blocks around it, down to the ground. Outside the build it removes any liquid of those kinds, inside only flowing liquid. 0 = off. |
@@ -442,6 +452,7 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Living things and moving water:** undo puts every block back. An armor stand or animal whose floor went away has fallen, and water or lava that was still flowing may settle in another way.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.
 - **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block only come along with `/vawe export` and a VAWE paste; `/we export`, `/we paste` and worldgen structures leave them out. Like VS Siding's own walls, a panel keeps its little offsets (step, gap) when turned; only the side it faces turns.
+- **Material inside a block:** VAWE writes the word you give it. A stone the block has no picture for shows as the mod draws unknown ones, and one block code cannot take a word its mod does not save (VAWE then places the plain block).
 - **Missing block types** are swapped for the closest name match, or skipped, and listed in chat.
 - **Other mods' lighting patches** can crash the client relight thread during very fast mass edits. If that happens, lower `MaxBlocksPerSecond` and open an issue with your mod list.
 
@@ -483,7 +494,6 @@ Only import builds you have the right to use, and keep the original creator's cr
 
 Ideas, not promises:
 
-- Block numbers that also tell stones apart when a mod keeps the stone inside the block.
 - Blend edges: a pasted piece of land slopes into the ground around it.
 - For the build-by-hand ghost: a next-block path and sharing one between players.
 - As separate optional mods, so VAWE stays lean: survival building tools that use real materials, and generators for villages and dungeons.

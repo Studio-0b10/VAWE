@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Vintagestory.API.Common;
+using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Util;
 
@@ -16,6 +17,7 @@ namespace Vawe
     {
         public readonly List<Block> Blocks = new List<Block>();
         readonly List<bool> keeps = new List<bool>(); // "code~": the variant most like the block it replaces
+        readonly List<Look> looks = new List<Look>(); // "code[material=...]": see Looks.cs
         readonly List<double> cumulative = new List<double>();
         public string Text;
         /// <summary>The running world's block numbers: "012" may stand for a block code in every pattern and mask.</summary>
@@ -37,11 +39,15 @@ namespace Vawe
                     if (!double.TryParse(part[..pc], NumberStyles.Float, CultureInfo.InvariantCulture, out double v) || v < 0) { error = $"Bad percentage in '{part}'."; return null; }
                     w = v; part = part[(pc + 1)..];
                 }
+                if (!Look.Split(ref part, world, out var look, out error)) return null;
                 bool keep = part.EndsWith('~');
                 if (keep) part = part[..^1];
                 Block b = world.GetBlock(new AssetLocation(part));
                 if (b == null) { error = $"Unknown block '{part}'. Use the full code, e.g. rock-granite."; return null; }
+                if (look != null && !Look.MayHave(b)) { error = $"'{part}' keeps no material inside it, so leave out [{look.Text}]."; return null; }
+                if (look?.HasWildcard == true) { error = $"[{look.Text}] stands for several. Name one to place it."; return null; }
                 pat.Blocks.Add(b);
+                pat.looks.Add(look);
                 pat.keeps.Add(keep);
                 weights.Add(w);
             }
@@ -58,20 +64,20 @@ namespace Vawe
             return pat;
         }
 
-        public Block Pick(Random rnd) => Blocks[Draw(rnd)];
+        public Placed Pick(Random rnd) { int i = Draw(rnd); return new Placed(Blocks[i], looks[i]); }
 
         /// <summary>The block for a spot where something else stands now.</summary>
-        public Block Pick(Random rnd, IBlockAccessor acc, BlockPos pos)
+        public Placed Pick(Random rnd, IBlockAccessor acc, BlockPos pos)
         {
             int i = Draw(rnd);
-            if (!keeps[i]) return Blocks[i];
+            if (!keeps[i]) return new Placed(Blocks[i], looks[i]);
             var old = acc.GetBlock(pos, BlockLayersAccess.Solid);
-            return Numbers.Fit(Blocks[i], IsAir(old) ? acc.GetBlock(pos, BlockLayersAccess.Fluid) : old);
+            return new Placed(Numbers.Fit(Blocks[i], IsAir(old) ? acc.GetBlock(pos, BlockLayersAccess.Fluid) : old), looks[i]);
         }
 
         static bool IsAir(Block b) => b == null || b.BlockId == 0;
         /// <summary>One block, always the same one.</summary>
-        public bool Uniform => Blocks.Count == 1 && !keeps[0];
+        public bool Uniform => Blocks.Count == 1 && !keeps[0] && looks[0] == null;
 
         int Draw(Random rnd)
         {
@@ -89,6 +95,7 @@ namespace Vawe
     ///   rock-*            blocks whose code matches (wildcards allowed, several with commas = any of them)
     ///   !air  !rock-*     anything except these
     ///   rock-granite~     that block or any of its variants (what a block number becomes, see BlockNumbers)
+    ///   lantern-*[material=copper]   blocks that keep this material inside them (see Looks.cs), * allowed there too
     ///   air, solid, any   empty space (no liquid either) / any block / everything
     ///   existing, liquid  any block or liquid / water, lava and the like
     ///   %50               a random half of the spots (%50:7 = another half, 7 can be any number)
@@ -100,7 +107,7 @@ namespace Vawe
     /// </summary>
     public class BlockMask
     {
-        class Term { public bool Neg; public string Kind; public AssetLocation Code; public BlockMask Sub; public double Percent; public int Seed; public HashSet<int> Liquids; /* for a family: all its blocks */ }
+        class Term { public bool Neg; public string Kind; public AssetLocation Code; public BlockMask Sub; public double Percent; public int Seed; public Look Look; public HashSet<int> Liquids; /* for a family: all its blocks */ }
         public static IWorldAccessor World; // to know which liquids a code covers
         readonly List<List<Term>> groups = new List<List<Term>>(); // all groups must match (&)
         public string Text;
@@ -119,6 +126,8 @@ namespace Vawe
                     var t = new Term();
                     if (part.StartsWith("!")) { t.Neg = true; part = part[1..]; }
                     if (part.StartsWith("#")) part = part[1..];
+                    if (part.Length > 0 && part[0] != '>' && part[0] != '<' && !Look.Split(ref part, World, out t.Look, out error)) return null;
+                    if (t.Look != null && part.Trim('~').Length == 0) part = "existing"; // "[material=...]" alone: whatever is made of it
                     if (part.Length == 0) { error = "Empty mask entry in '" + text + "'."; return null; }
                     if (part[0] == '>' || part[0] == '<')
                     {
@@ -158,10 +167,13 @@ namespace Vawe
             return true;
         }
 
+        /// <summary>True when it asks for something blocks keep inside them.</summary>
+        public bool AsksLook => groups.Any(g => g.Any(t => t.Look != null));
+
         /// <summary>The mask for a block that is not in the world (on a clipboard): only what the block itself tells counts.</summary>
-        public bool MatchesAlone(Block b)
+        public bool MatchesAlone(Block b, ITreeAttribute saved = null)
         {
-            bool M(Term t) => t.Kind switch
+            bool M(Term t) => (t.Look == null || t.Look.Fits(saved)) && t.Kind switch
             {
                 "air" => IsAir(b),
                 "solid" => !IsAir(b) && !b.ForFluidsLayer,
@@ -203,6 +215,11 @@ namespace Vawe
 
         static bool TermMatches(Term t, IBlockAccessor acc, BlockPos pos, Block b)
         {
+            if (t.Look != null)
+            {
+                if (IsAir(b) || !Look.MayHave(b) || !(t.Kind == "family" ? t.Liquids.Contains(b.BlockId) : t.Kind != "code" || WildcardUtil.Match(t.Code, b.Code))) return false;
+                return t.Look.Fits(Look.TreeAt(acc, pos, b));
+            }
             switch (t.Kind)
             {
                 case "any": return true;
