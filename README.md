@@ -451,6 +451,14 @@ Server mods can add shapes to VAWE without referencing it. They run like the bui
 
 For mod makers: in `StartServerSide`, take `api.ObjectCache["vawe:registerShape"]` (an `Action<IDictionary<string, object>>`, there only with VAWE 1.8.1+) and call it with `name`, `help`, `args`, `bounds`, `classify` and optionally `finish`. The keys are described in [src/ShapeApi.cs](src/ShapeApi.cs).
 
+## Hooks for agents and other mods
+
+On the server's event bus, with a tree of plain values. No reference to VAWE is needed, and nothing changes when nobody listens.
+
+- `donjons:describe` (or `vawe:describe`): VAWE writes everything it offers into the tree under `vawe`, as JSON.
+- `vawe:ask`: set `what` to `status`, `player` (with `player` or `playeruid`), `undo`, `schematics` (with `find`) or `ties`. The answer is JSON in `answer`, a refusal is words in `error`.
+- `vawe:started`, `vawe:finished`, `vawe:cancelled`: an edit begins, is done or was stopped, with `job`, `kind`, `label`, `blocks`, the box (`x1` to `z2`, `dim`) and who did it.
+
 ## Vanishing blocks for other mods
 
 On the server, after mods have started: `api.ObjectCache["vawe:ties"]` is a `Dictionary<string, object>` of delegates, so no reference to VAWE is needed. Positions are real block positions (with their dimension).

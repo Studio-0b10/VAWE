@@ -50,6 +50,7 @@ namespace Vawe
             if (cfg.EnableTheRealWand) RegisterTheRealWand();
             StartCuiLink();
             StartTies();
+            StartHooks();
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { lightGuard?.Release(); CloseUnfinished(); RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
             // (no RestoreFalling on world save any more: see Liquids.cs)
@@ -1926,6 +1927,7 @@ namespace Vawe
                 Directory.CreateDirectory(job.Undo.Dir);
                 WriteManifest(job.Undo);
             }
+            if (!job.Slash) HearJob("started", job);
             if (job.Slash) return; // short answers: one line when it is done
             if (job.Kind == JobKind.Relight && job.Replay == null)
                 Tell(job, $"Started job #{job.Id} {job.Label}: {LightColumns(job):N0} chunk columns. Lighting is the slow, important last step; more VAWE commands now are not recommended. /vawe status, /vawe pause, /vawe cancel.");
@@ -2540,6 +2542,7 @@ namespace Vawe
             }
 
             ReportFailed(job);
+            HearJob(cancelled ? "cancelled" : "finished", job);
             job.Schem = null; job.Cells = null; job.Map = null; job.Clip = null; // let the memory go
             double secs = (sapi.World.ElapsedMilliseconds - job.StartedMs) / 1000;
             if (!cancelled && job.Kind == JobKind.Count && job.Distr != null) Tell(job, DistrText(job));

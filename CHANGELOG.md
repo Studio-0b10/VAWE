@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.17.0
+- Hooks for agents and other mods, the same as in our other mods: ask what runs, what can be undone, which builds there are and what a player has marked, and hear when an edit starts, finishes or is cancelled. Nothing changes when nobody listens.
+
 ## 1.15.1
 - First public release.
 - Fixed: `/vawe help` and usage answers lost words in `<angle brackets>` in the player's chat.
