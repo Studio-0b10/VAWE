@@ -1,10 +1,12 @@
 # VAWE - Vintage Async WorldEdit
 
-<!-- [IMAGE: logo / banner] -->
+> **Made with AI:** VAWE's code, texts and pictures are made by Jason together with Claude, an AI by Anthropic. The mod itself uses no AI and needs none.
+
+![VAWE](docs/banner.jpg)
 
 > **Paste entire kingdoms in seconds.**
 
-VAWE pastes huge WorldEdit builds and clears, fills or replaces huge areas without freezing or crashing your server. It works a few chunk pieces per tick, bottom layer first, and slows down when the server is busy. Lighting is fixed once all the building is done, and unfinished work carries on after a restart.
+VAWE pastes huge WorldEdit builds and clears, fills or replaces huge areas without freezing or crashing your server. It works a few chunk pieces per tick, bottom layer first, and slows down when the server is busy. Lighting is fixed once all the building is done, and unfinished pastes, fills and shapes carry on after a restart.
 
 It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works alongside Vintage Story's built-in WorldEdit: VAWE reads your normal WorldEdit selection (or you type the corners).
 
@@ -18,11 +20,11 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 ## Features
 
 **The // commands**
-- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and 48 more, with the same arguments and flags.
+- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and the rest, 60 in all, with the same arguments and flags.
 - **Cylinder and sphere selections** with their real outline.
 - **Terrain tools:** smooth, naturalize, overlay, drain, fix water, snow, thaw and regen.
 - **Undo that puts back everything:** both layers of every spot, chest contents, decor and roof pieces included. `//redo` too.
-
+- **Block numbers:** `//distr` gives each block in your selection a short number, so `//replace 003 036` does the job of two long names.
 - **Vanishing walls:** mark blocks with the wand, sneak and right click a lever, and that lever makes them vanish and brings them back.
 
 **Building**
@@ -76,12 +78,15 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
 - **In the world:** grid lines, chunk borders, true shape outlines, and see-through ghosts made of the real blocks: a held paste shows exactly where it will sit before you confirm, however big (the part near you first, then the rest).
 
-Real numbers from testing (VS 1.22.7):
+Real numbers, measured with 1.15.1 on game 1.22.7. The server had 4 processor cores (2.1 GHz), no other content mods, and two test connections online. The build was a solid 200 x 50 x 201 box of mixed stone, 2,010,000 blocks:
 
-- 1.96 million-block citadel: built in 48 s at turbo, lit in about 30 s, no "server overloaded" warnings.
-- 17.1 million-block castle town (12 pieces): one command.
-- Ten biggest builds in one queue: 61.7 million blocks, about 150,000 blocks a second at peak, lit in about 19 minutes. 3.7 million held water and lava blocks poured afterwards in under 10 minutes.
-- Server memory stayed under 2 GB.
+| `/vawe speed` | Fill or paste | Undo | Lighting, afterwards |
+|---|---|---|---|
+| `turbo` | 12 s | 10 to 12 s | about 30 s |
+| `normal` | 20 s | 14 to 16 s | about 30 s |
+| `gentle` | 100 s (fill) | not measured | about 30 s |
+
+The server kept answering all the while: its slowest answer was a third of a second, with no "server overloaded" warnings. The whole server used 1.2 to 1.7 GB of memory. Your numbers depend on your machine, your other mods and whether the land has to be generated first.
 
 ## Install
 
@@ -134,8 +139,8 @@ Two sets of commands, one engine and one undo: the [`//` commands](#-commands) y
 | `/vawe cancel [all]` | Stop the running job (and with `all`, the whole queue). What is done stays, and can be undone. |
 | `/vawe cancel <id>` | Stop job `<id>` if it is running, or take it out of the queue. `#12` works too. |
 | `/vawe cancel batch` | Stop the running batch, drop the rest of it, and take back what it built. Inside a script it stops just that batch; the script's other jobs carry on. With no batch running it stops the script. |
-| `/vawe undo [#job]` | Put back what the last finished (or cancelled) job changed. A whole batch or script is undone in one go (a script with batches in it too). `#job` names an older step. An undo still running when the server stops carries on after the restart. |
-| `/vawe speed gentle\|slow\|normal\|fast\|turbo\|<ms>` | How much of each tick VAWE may use (2, 3, 8, 20 or 60 ms). `gentle` also lights every block as it goes in and caps changes at 20,000 blocks/s (busy servers); the other presets put big jobs in unlit and light them after. A number changes only the ms. |
+| `/vawe undo [#job]` | Put back what the last finished (or cancelled) job on the server changed, whoever started it (`//undo` takes back only your own). A whole batch or script is undone in one go (a script with batches in it too). `#job` names an older step. An undo still running when the server stops carries on after the restart. |
+| `/vawe speed gentle\|slow\|normal\|fast\|turbo\|<ms>` | How much of each tick VAWE may use (2, 3, 8, 20 or 60 ms). `gentle` also lights every block as it goes in and caps changes at 20,000 blocks/s (busy servers); the other presets put big jobs in unlit and light them after. A number changes only the ms. While players are online VAWE uses at most `MaxMsPerTickWithPlayers` (20 ms), so `turbo` only goes beyond `fast` on an empty server. |
 | `/vawe reload` | Read `ModConfig/vawe.json` again; the settings apply right away, no restart. |
 | `/vawe gmask <mask>\|off` | A mask for all your edits (fills, shapes, pastes) until you turn it off. |
 | `/vawe relight [area]` | Recalculate light in an area. |
@@ -145,7 +150,7 @@ Two sets of commands, one engine and one undo: the [`//` commands](#-commands) y
 | `/vawe size [area]` | Width, height, length and block count of your selection. |
 | `/vawe help [command]` | Short help in game; with a command, its syntax, what it does and an example (e.g. `/vawe help pasteat`). |
 
-Jobs queue up, so you can type several in a row (or use `run`) and walk away.
+Jobs queue up, so you can type several in a row (or use `run`) and walk away. The whole server shares one queue: pause, cancel, speed and `/vawe undo` work on everybody's jobs. `//cancel` and `//undo` are only for your own.
 
 Coordinates:
 - `~n` is relative to you
@@ -203,6 +208,9 @@ Coordinates:
 | `//fill <pattern> <radius> [depth]`, `//fillr <pattern> <radius> [depth]` | Fill the hole you stand in: straight down, or everywhere it reaches. |
 | `//snow [-s] [radius] [height]`, `//thaw [radius] [height]` | Snow and ice around you, or melt them. `-s` piles snow up. |
 | `//regen [-o]` | Bring the selection back to how the world made it (main world only). Mined ore and felled trees stay gone, so it is no free ore farm. `-o` brings those back too, as near as the generator gets. |
+| `//tie [-q] [seconds]` | Tie the marked blocks to the lever, switch or other clickable block you look at: pull it and they vanish, pull it again and they are back. With seconds they come back by themselves. `-q` does it without sound or sparkle. |
+| `//untie` | Take the tie off the lever you look at. The blocks come back first. |
+| `//ties [show\|hide <number>]` | List your ties and where they are, or work one from here. |
 | `//undo [times]`, `//redo [times]` | Take back your last edits, or do them again. |
 | `//cancel` | Stop your running and waiting edits. |
 | `//limit [blocks]` | Refuse any edit of yours bigger than this. `-1` takes it off. |
@@ -221,19 +229,16 @@ A lone marker block in a top corner of the selection that touches nothing is not
 
 **The built-in WorldEdit stays.** When somebody uses a `/we` command or tool that VAWE has its own command for, VAWE asks once: "We recommend this command instead. Would you like to continue?" Yes runs it, No doesn't. `AskBeforeBuiltIn` turns the question off.
 
-| `//tie [-q] [seconds]` | Tie the marked blocks to the lever, button or floor plate you look at: pull it and they vanish, pull it again and they are back. With seconds they come back by themselves. `-q` does it without sound or sparkle. |
-| `//untie` | Take the tie off the lever you look at. The blocks come back first. |
-| `//ties [show\|hide <number>]` | List your ties and where they are, or work one from here. |
-
-**Vanishing walls.** Mark the blocks with the wand, then sneak and right click a lever with it. That is all.
-
 ### Vanishing blocks
 
+Mark the blocks with the wand, then sneak and right click a lever with it. That is all. For anything that isn't a lever, switch, button or floor plate, look at it and type `//tie`.
+
 - Everything comes back as it was: chest contents, water, decor, support beams and siding panels. While blocks are gone they are stored in the chunk they belong to, so a restart or a crash neither loses nor doubles them.
-- Works with levers, buttons, switches and floor plates of the game and of other mods, as long as they answer a right click (or are DonJon's Workshop signals). A lever swaps gone and back. A Workshop floor plate, relay or weather eye holds them gone while it is on.
+- The lever can be any block of the game or another mod that answers a right click. The plain game has the elevator lever and the Jonas machine lever; a chest works too. DonJon's Workshop signals work as well. A lever swaps gone and back. A Workshop floor plate, relay or weather eye holds them gone while it is on.
 - Tie a second lever to the same marked blocks and both work them.
 - The blocks wait to come back while a player or creature stands in the gap, or while somebody has built something there.
 - Break the last lever and the blocks come back and the tie ends. A lever never vanishes itself.
+- Whatever stood on the blocks falls when they vanish, creatures too.
 - `//undo` does not take back a tie, `//untie` does.
 - Players without the `worldedit` privilege need `TiePrivilege`, or another mod that lets them in. They only tie blocks and levers on their own claimed land, within the limits in the settings.
 
@@ -308,6 +313,12 @@ citadel_b   64   0   0
 citadel_c    0   0  64   90
 ```
 
+## Try it: a castle from a script
+
+![A castle built by one script](docs/castle.jpg)
+
+[examples/sky-castle.txt](examples/sky-castle.txt) builds a castle on a floating island, 183,679 blocks, with nothing but `/vawe` commands. Put it in the `WorldEdit` folder, stand high above open ground (at least 45 blocks up, with 60 free above you) and type `/vawe run sky-castle.txt`. It took 28 seconds on our test server at `normal`. One `//undo` takes it all back.
+
 ## Files and folders
 
 All in the game's data folder.
@@ -329,6 +340,12 @@ All in the game's data folder.
 | `RequiredPrivilege` | `worldedit` | Privilege needed for /vawe |
 | `MillisecondsPerTick` | 8 | Time budget per tick (also set by `/vawe speed`) |
 | `AdaptToServerLoad` | true | Slow down automatically when ticks run late |
+| `NoFreeze` | true | A safety margin while players are online: the five settings below. With nobody online the speed applies as set |
+| `MaxMsPerTickWithPlayers` | 20 | Most of each tick VAWE may use while players are online, whatever the speed says |
+| `LagTickMs` | 80 | A gap between ticks longer than this counts as lag, and VAWE slows down |
+| `HitchMs` | 400 | A gap longer than this is a hitch, and VAWE rests |
+| `PauseAfterHitchSeconds` | 2 | How long it rests |
+| `SecondsBetweenBackgroundLightingWithPlayers` | 1 | Rest between lighting tiles in the background while players are online |
 | `BuildOrder` | `printer` | `printer` = thin layers bottom up (big builds in tiles). `columns` = one chunk column at a time |
 | `LayerHeight` | 4 | Blocks per layer piece (1-32) |
 | `MaxPiecesPerTick` | 8 | At most this many pieces per tick |
@@ -363,7 +380,7 @@ All in the game's data folder.
 | `GravityBlocksLast` | true | Hold back sand, gravel and other falling blocks and place them after all queued building, before the liquids |
 | `GravityBlocksStayPut` | true | Falling blocks VAWE places stay put even with nothing under them (they can still fall if a player disturbs them later) |
 | `LightingInBackground` | true | Do the lighting stage on VAWE's own background thread, so the server doesn't stall. Off: light on the main thread (laggy) |
-| `SecondsBetweenBackgroundLighting` | 0.25 | Rest between lighting tiles in the background |
+| `SecondsBetweenBackgroundLighting` | 0.25 | Rest between lighting tiles in the background with nobody online |
 | `SecondsBetweenRelights` | 1 | Rest between lighting tiles when lighting runs on the main thread |
 | `MaxSecondsWaitingForGameLighting` | 120 | Before each tile, wait up to this long for the game's own light updates to finish |
 | `ResumeAfterRestart` | true | Carry on unfinished jobs after a restart |
@@ -379,6 +396,8 @@ All in the game's data folder.
 | `PasteEntities` | true | Place the armor stands, creatures and boats saved in the file when its paste finishes; undo removes them |
 | `PasteLiquids` | "all" | Liquids in pasted files: `all`, `nolava`, `nowater` or `none`. A paste's `-liquids`, `-nolava`, `-nowater` or `-noliquids` overrides it. |
 | `ReadAheadPastes` | 2 | How many queued pastes have their file read into memory ahead of time. A long batch or script reads the rest as it goes, so it does not hold every file at once. |
+| `ReadAheadMaxMB` | 40 | Reading ahead stops once the files in memory add up to this. The next paste is always read |
+| `MaxPendingUndoWrites` | 48 | Undo pieces waiting for the disk before a job pauses to let it catch up |
 | `LiquidFlow` | "now" | When pasted liquids go in: `now` (still, with sand and gravel, before the lighting), `afterlighting` (held, then placed flowing once everything is built and lit) or `manual` (held until `/vawe flow`). Kept across restarts; undo drops them. |
 | `FlowUndoMargin` | 8 | After `/vawe flow`, undoing the paste also clears that liquid where it ran out of the build: this many blocks around it, down to the ground. Outside the build it removes any liquid of those kinds, inside only flowing liquid. 0 = off. |
 | `KeepBeamSupportMap` | true | Keep the game's support beam map right after VAWE pastes and undos, and on every chunk load (that also fixes beams that came in with vanilla `/we paste` or worldgen structures) |
@@ -411,14 +430,16 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 
 ## Known limits
 
-- **Lighting speed:** on the 410x361x274 test citadel, lighting took about 30 s in 1.7.3 (2 min 9 s in 1.7.2) with no "server overloaded" warnings. If a game update changes the internals the background thread needs, VAWE says so in the log and lights on the main thread instead, with short hitches.
+- **Lighting** takes longer than the building: about 30 seconds for the 2 million blocks above. If a game update changes the internals the background thread needs, VAWE says so in the log and lights on the main thread instead, with short hitches.
+- **`/vawe export`** saves in one go: 2 million blocks stop the server for about 2 seconds. `//copy` and `//schem save` do the same job without the stop.
 - **Fresh land** is limited by the game generating chunks, not by VAWE. Big clears of empty sky are limited by the game loading chunk columns.
 - **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in.
 - **Sizes:** Minecraft builds over `MaxImportSize` (1024) blocks in any direction are refused; shapes can be at most 4 times the world height.
 - **Player limits:** players (not admins) get `MaxJobBlocks` per job and `MaxQueuedJobsPerPlayer` jobs at a time; `/vawe help` shows the numbers. A too-big paste is refused once its file is read, with its size and the limit.
 - **Minecraft worlds:** VAWE imports builds (`.schem`, `.schematic`, `.litematic`), never whole worlds (`.mca` region files, `level.dat`). Save the part you want in Minecraft with WorldEdit or Litematica first.
 - **After a restart:** `//copy`, `//cut`, `//move`, `//stack`, terrain tools and clipboards do not carry on (a half-done one can still be undone); a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
-- **`//rotate`** turns around the upright axis only. **`//regen`** makes every chunk again on the side first, about 1.5 seconds each. Creatures copied with `-e` stay where they were, also with `//cut`.
+- **`//rotate`** turns around the upright axis only. **`//regen`** makes every chunk again on the side first, about 1.5 seconds each. Creatures copied with `-e` stay where they were, also with `//cut`. `//redo` does not bring back creatures and armor stands that a paste had placed.
+- **Living things and moving water:** undo puts every block back. An armor stand or animal whose floor went away has fallen, and water or lava that was still flowing may settle in another way.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.
 - **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block only come along with `/vawe export` and a VAWE paste; `/we export`, `/we paste` and worldgen structures leave them out. Like VS Siding's own walls, a panel keeps its little offsets (step, gap) when turned; only the side it faces turns.
 - **Missing block types** are swapped for the closest name match, or skipped, and listed in chat.
@@ -460,15 +481,22 @@ Only import builds you have the right to use, and keep the original creator's cr
 
 ## Roadmap
 
-**Done in 1.9: build-by-hand ghost** (see Build by hand above), in the spirit of Litematica. Next for it: a "this block next" path order and ghost sharing between players.
+Ideas, not promises:
 
-Core (VAWE):
-- Patterns everywhere, background stack and move, overlay and naturalize, a job log for big servers, import polish.
-- Blend edges: imported terrain slopes into the ground around it.
+- Block numbers that also tell stones apart when a mod keeps the stone inside the block.
+- Blend edges: a pasted piece of land slopes into the ground around it.
+- For the build-by-hand ghost: a next-block path and sharing one between players.
+- As separate optional mods, so VAWE stays lean: survival building tools that use real materials, and generators for villages and dungeons.
 
-Separate optional add-ons, so VAWE stays lean:
-- **Survival building tools:** quick walls, copies and fills that cost real materials from your inventory, in the spirit of Building Gadgets. Live symmetry and repeat while you place by hand (mirror on an axis, radial, arrays), in the spirit of Effortless Building.
-- **VAWEnilla Plus:** village, dungeon and temple generators. Its village layouts will be inspired by [minecraft-citygen](https://github.com/chengmarc/minecraft-citygen) by chengmarc (Apache-2.0).
+## Help and bug reports
+
+VAWE is a hobby project: we fix things as time allows.
+
+- Report bugs in [Issues](https://github.com/Studio-0b10/VAWE/issues) or as a comment on the mod's page. Say what you typed, and attach `server-main.log`, `client-main.log` and your mod list.
+- We can't test with paid or private mods.
+- Some crashes only happen with your world or on your PC. We may ask you to try a test build.
+- When the crash turns out to be in another mod, we tell its author.
+- Back up your world before you try any world editor on it, this one included.
 
 ## Building from source
 

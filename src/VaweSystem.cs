@@ -183,189 +183,197 @@ namespace Vawe
             sapi.ChatCommands.Create("vawe")
                 .WithDescription("VAWE: huge WorldEdit pastes, clears and fills done a little every tick. Try /vawe help")
                 .RequiresPrivilege(cfg.RequiredPrivilege)
-                .HandleWith(_ => TextCommandResult.Success(HelpText()))
+                .HandleWith(Said(_ => TextCommandResult.Success(HelpText())))
 
-                .BeginSubCommand("help").WithDescription("Show the commands, or /vawe help <command> for one in detail").RequiresPrivilege(cfg.GhostPrivilege).WithArgs(p.OptionalAll("command")).HandleWith(OnHelp).EndSubCommand()
+                .BeginSubCommand("help").WithDescription("Show the commands, or /vawe help <command> for one in detail").RequiresPrivilege(cfg.GhostPrivilege).WithArgs(p.OptionalAll("command")).HandleWith(Said(OnHelp)).EndSubCommand()
 
                 .BeginSubCommand("paste")
                     .WithDescription("Paste a schematic from the WorldEdit folder at your WorldEdit start mark (or your feet). Optional rotation 0/90/180/270, and -nolava, -nowater or -noliquids to leave liquids out.")
                     .WithArgs(p.Word("file"), p.OptionalAll("rotation and options"))
-                    .HandleWith(OnPaste)
+                    .HandleWith(Said(OnPaste))
                 .EndSubCommand()
 
                 .BeginSubCommand("batch")
                     .WithDescription("Paste several schematics in a row from a list file in the WorldEdit folder. Each line: <file> <dx> <dy> <dz> [rotation]. Offsets are from your start mark, your feet, or x y z.")
                     .WithArgs(p.Word("listfile"), p.OptionalAll("x y z"))
-                    .HandleWith(OnBatch)
+                    .HandleWith(Said(OnBatch))
                 .EndSubCommand()
 
                 .BeginSubCommand("flow")
                     .WithDescription("Place the liquids held back by -flowlater, -flowmanual or the LiquidFlow setting, and let them flow (after the building and lighting now queued). /vawe flow cancel drops them.")
                     .WithArgs(p.OptionalWord("cancel"))
-                    .HandleWith(OnFlow)
+                    .HandleWith(Said(OnFlow))
                 .EndSubCommand()
 
                 .BeginSubCommand("run")
                     .WithDescription("Run a list of VAWE commands from a .txt in the WorldEdit folder, one per line, all queued in order. In the file, ~x ~y ~z means relative to where you stand (or to x y z given here).")
                     .WithArgs(p.Word("scriptfile"), p.OptionalAll("x y z"))
-                    .HandleWith(OnRun)
+                    .HandleWith(Said(OnRun))
                 .EndSubCommand()
 
                 .BeginSubCommand("export")
                     .WithDescription("Save your WorldEdit selection (or a box x y z x y z) to the WorldEdit folder like /we export, plus the VS Siding panels that share a block with something else. /we import still reads the file.")
                     .WithArgs(p.Word("file"), p.OptionalAll("corners"))
-                    .HandleWith(OnExport)
+                    .HandleWith(Said(OnExport))
                 .EndSubCommand()
                 .BeginSubCommand("pasteat")
                     .WithDescription("Paste a schematic with its lowest corner at x y z. Optional rotation 0/90/180/270.")
                     .WithArgs(p.Word("file"), p.All("x y z [rotation]"))
-                    .HandleWith(OnPasteAt)
+                    .HandleWith(Said(OnPasteAt))
                 .EndSubCommand()
 
                 .BeginSubCommand("clear")
                     .WithDescription("Make your WorldEdit selection air, or the box between two corners: /vawe clear [x y z x y z]")
                     .WithArgs(p.OptionalAll("corners"))
-                    .HandleWith(a => OnFill(a, "air", null, 0))
+                    .HandleWith(Said(a => OnFill(a, "air", null, 0)))
                 .EndSubCommand()
 
                 .BeginSubCommand("fill")
                     .WithDescription("Fill your selection (or a box) with a block or a % mix: /vawe fill 70%rock-granite,30%cobblestone-granite [x y z x y z]")
                     .WithArgs(p.Word("pattern"), p.OptionalAll("corners"))
-                    .HandleWith(a => OnFill(a, (string)a[0], null, 1))
+                    .HandleWith(Said(a => OnFill(a, (string)a[0], null, 1)))
                 .EndSubCommand()
 
                 .BeginSubCommand("replace")
                     .WithDescription("Replace only blocks matching a mask: /vawe replace rock-* 60%rock-granite,40%cobblestone-granite [x y z x y z]")
                     .WithArgs(p.Word("mask"), p.Word("pattern"), p.OptionalAll("corners"))
-                    .HandleWith(a => OnFill(a, (string)a[1], (string)a[0], 2))
+                    .HandleWith(Said(a => OnFill(a, (string)a[1], (string)a[0], 2)))
                 .EndSubCommand()
 
                 .BeginSubCommand("count")
                     .WithDescription("Count blocks in your selection (or a box) matching a mask: /vawe count solid [x y z x y z]")
                     .WithArgs(p.Word("mask"), p.OptionalAll("corners"))
-                    .HandleWith(OnCount)
+                    .HandleWith(Said(OnCount))
                 .EndSubCommand()
 
                 .BeginSubCommand("walls")
                     .WithDescription("Four walls around your selection (or a box): /vawe walls <blocks> [x y z x y z] [m:mask]")
                     .WithArgs(p.Word("blocks"), p.OptionalAll("corners"))
-                    .HandleWith(a => OnFill(a, (string)a[0], null, 1, 1))
+                    .HandleWith(Said(a => OnFill(a, (string)a[0], null, 1, 1)))
                 .EndSubCommand()
                 .BeginSubCommand("outline")
                     .WithAlias("faces")
                     .WithDescription("All six sides of your selection (or a box), a hollow box: /vawe outline <blocks> [x y z x y z] [m:mask]")
                     .WithArgs(p.Word("blocks"), p.OptionalAll("corners"))
-                    .HandleWith(a => OnFill(a, (string)a[0], null, 1, 2))
+                    .HandleWith(Said(a => OnFill(a, (string)a[0], null, 1, 2)))
                 .EndSubCommand()
                 .BeginSubCommand("distr")
                     .WithDescription("List the blocks in your selection (or a box), most common first: /vawe distr [x y z x y z] [m:mask]")
                     .WithArgs(p.OptionalAll("corners"))
-                    .HandleWith(a => OnFill(a, null, null, 0, 0, true))
+                    .HandleWith(Said(a => OnFill(a, null, null, 0, 0, true)))
                 .EndSubCommand()
                 .BeginSubCommand("gmask")
                     .WithDescription("Set a mask for all your VAWE edits (fill, shapes, paste) until you turn it off: /vawe gmask <mask> | off")
                     .WithArgs(p.OptionalWord("mask"))
-                    .HandleWith(OnGmask)
+                    .HandleWith(Said(OnGmask))
                 .EndSubCommand()
 
                 .BeginSubCommand("sphere")
                     .WithDescription("Solid sphere: /vawe sphere <blocks> <radius> [x y z] (centre = where you stand)")
                     .WithArgs(p.Word("blocks"), p.OptionalAll("radius [x y z]"))
-                    .HandleWith(a => OnShape(a, ShapeKind.Sphere, false))
+                    .HandleWith(Said(a => OnShape(a, ShapeKind.Sphere, false)))
                 .EndSubCommand()
                 .BeginSubCommand("hsphere")
                     .WithDescription("Hollow sphere: /vawe hsphere <blocks> <radius> [thickness] [x y z]")
                     .WithArgs(p.Word("blocks"), p.OptionalAll("radius [thickness] [x y z]"))
-                    .HandleWith(a => OnShape(a, ShapeKind.Sphere, true))
+                    .HandleWith(Said(a => OnShape(a, ShapeKind.Sphere, true)))
                 .EndSubCommand()
                 .BeginSubCommand("cyl")
                     .WithDescription("Solid cylinder going up: /vawe cyl <blocks> <radius> <height> [x y z]")
                     .WithArgs(p.Word("blocks"), p.OptionalAll("radius height [x y z]"))
-                    .HandleWith(a => OnShape(a, ShapeKind.Cylinder, false))
+                    .HandleWith(Said(a => OnShape(a, ShapeKind.Cylinder, false)))
                 .EndSubCommand()
                 .BeginSubCommand("hcyl")
                     .WithDescription("Hollow cylinder (open ends): /vawe hcyl <blocks> <radius> <height> [thickness] [x y z]")
                     .WithArgs(p.Word("blocks"), p.OptionalAll("radius height [thickness] [x y z]"))
-                    .HandleWith(a => OnShape(a, ShapeKind.Cylinder, true))
+                    .HandleWith(Said(a => OnShape(a, ShapeKind.Cylinder, true)))
                 .EndSubCommand()
                 .BeginSubCommand("pyramid")
                     .WithDescription("Solid pyramid: /vawe pyramid <blocks> <size> [x y z]")
                     .WithArgs(p.Word("blocks"), p.OptionalAll("size [x y z]"))
-                    .HandleWith(a => OnShape(a, ShapeKind.Pyramid, false))
+                    .HandleWith(Said(a => OnShape(a, ShapeKind.Pyramid, false)))
                 .EndSubCommand()
                 .BeginSubCommand("hpyramid")
                     .WithDescription("Hollow pyramid: /vawe hpyramid <blocks> <size> [thickness] [x y z]")
                     .WithArgs(p.Word("blocks"), p.OptionalAll("size [thickness] [x y z]"))
-                    .HandleWith(a => OnShape(a, ShapeKind.Pyramid, true))
+                    .HandleWith(Said(a => OnShape(a, ShapeKind.Pyramid, true)))
                 .EndSubCommand()
 
                 .BeginSubCommand("relight")
                     .WithDescription("Recalculate light in your selection (or a box): fixes dark or wrongly lit patches. /vawe relight [x y z x y z]")
                     .WithArgs(p.OptionalAll("corners"))
-                    .HandleWith(OnRelight)
+                    .HandleWith(Said(OnRelight))
                 .EndSubCommand()
 
                 .BeginSubCommand("undo")
                     .WithDescription("Put back what the last finished (or cancelled) job replaced")
                     .WithArgs(p.OptionalAll("#job"))
-                    .HandleWith(OnUndo)
+                    .HandleWith(Said(OnUndo))
                 .EndSubCommand()
 
                 .BeginSubCommand("cancel")
                     .WithDescription("Stop the running job (what is done stays, and can be undone). '/vawe cancel all' also empties the queue. '/vawe cancel batch' stops a whole batch or script and takes back what it built. '/vawe cancel <id>' stops or unqueues that one job.")
                     .WithArgs(p.OptionalWord("all|batch|id"))
-                    .HandleWith(OnCancel)
+                    .HandleWith(Said(OnCancel))
                 .EndSubCommand()
 
                 .BeginSubCommand("next")
                     .WithDescription("Move a queued job to the front, so it runs as soon as the job (or batch piece) running now is done: /vawe next <id>. /vawe status lists the ids.")
                     .WithArgs(p.Int("id"))
-                    .HandleWith(args => OnNext((int)args[0]))
+                    .HandleWith(Said(args => OnNext((int)args[0])))
                 .EndSubCommand()
 
-                .BeginSubCommand("pause").WithDescription("Pause the running job").HandleWith(_ => { paused = true; return TextCommandResult.Success("VAWE paused. /vawe resume to go on."); }).EndSubCommand()
-                .BeginSubCommand("resume").WithDescription("Resume after /vawe pause").HandleWith(_ => { paused = false; return TextCommandResult.Success("VAWE resumed."); }).EndSubCommand()
+                .BeginSubCommand("pause").WithDescription("Pause the running job").HandleWith(Said(_ => { paused = true; return TextCommandResult.Success("VAWE paused. /vawe resume to go on."); })).EndSubCommand()
+                .BeginSubCommand("resume").WithDescription("Resume after /vawe pause").HandleWith(Said(_ => { paused = false; return TextCommandResult.Success("VAWE resumed."); })).EndSubCommand()
 
                 .BeginSubCommand("preview")
                     .WithDescription("Show the box of your next paste, fill or shape and wait for /vawe confirm: /vawe preview [on|off]")
                     .WithArgs(p.OptionalWord("on|off"))
-                    .HandleWith(OnPreview)
+                    .HandleWith(Said(OnPreview))
                 .EndSubCommand()
-                .BeginSubCommand("confirm").WithDescription("Build the job shown by /vawe preview").HandleWith(OnConfirm).EndSubCommand()
+                .BeginSubCommand("confirm").WithDescription("Build the job shown by /vawe preview").HandleWith(Said(OnConfirm)).EndSubCommand()
                 .BeginSubCommand("size")
                     .WithDescription("Width, height, length and block count of your selection (or a box x y z x y z)")
                     .WithArgs(p.OptionalAll("corners"))
-                    .HandleWith(OnSize)
+                    .HandleWith(Said(OnSize))
                 .EndSubCommand()
 
-                .BeginSubCommand("status").WithDescription("Show the running job and the queue").HandleWith(_ => TextCommandResult.Success(StatusText())).EndSubCommand()
-                .BeginSubCommand("reload").WithDescription("Read ModConfig/vawe.json again (settings apply right away, no restart)").HandleWith(_ => OnReload()).EndSubCommand()
+                .BeginSubCommand("status").WithDescription("Show the running job and the queue").HandleWith(Said(_ => TextCommandResult.Success(StatusText()))).EndSubCommand()
+                .BeginSubCommand("reload").WithDescription("Read ModConfig/vawe.json again (settings apply right away, no restart)").HandleWith(Said(_ => OnReload())).EndSubCommand()
 
                 .BeginSubCommand("speed")
                     .WithDescription("gentle, slow, normal, fast, turbo, or a number of milliseconds per tick (1-200)")
                     .WithArgs(p.OptionalWord("speed"))
-                    .HandleWith(OnSpeed)
+                    .HandleWith(Said(OnSpeed))
                 .EndSubCommand()
 
                 .BeginSubCommand("ghost")
                     .WithDescription("Lay a build out as a ghost to build by hand (nothing is placed): /vawe ghost <file> [x y z] [rotation] [mirror:x|z], progress, layer <n>|all|auto, next, prev, off, list")
                     .RequiresPrivilege(cfg.GhostPrivilege)
                     .WithArgs(p.OptionalAll("file or progress|layer|next|prev|off|list"))
-                    .HandleWith(OnGhost)
+                    .HandleWith(Said(OnGhost))
                 .EndSubCommand()
                 .BeginSubCommand("materials")
                     .WithDescription("Blocks a build needs: /vawe materials <file>, or ghost for what your ghost still needs and what you have")
                     .RequiresPrivilege(cfg.GhostPrivilege)
                     .WithArgs(p.OptionalAll("file or ghost"))
-                    .HandleWith(OnMaterials)
+                    .HandleWith(Said(OnMaterials))
                 .EndSubCommand()
                 .BeginSubCommand("list")
                     .WithDescription("List schematics in the WorldEdit folder (optional name filter)")
                     .RequiresPrivilege(cfg.GhostPrivilege)
                     .WithArgs(p.OptionalWord("filter"))
-                    .HandleWith(OnList)
+                    .HandleWith(Said(OnList))
                 .EndSubCommand();
         }
+
+        /// <summary>A player's chat reads &lt;file&gt; as markup and shows nothing there, so what a command answers goes out in codes. The console gets it as it is.</summary>
+        static OnCommandDelegate Said(OnCommandDelegate run) => a =>
+        {
+            var r = run(a);
+            if (a.Caller.Player != null && !string.IsNullOrEmpty(r?.StatusMessage)) r.StatusMessage = Plain(r.StatusMessage);
+            return r;
+        };
 
         string HelpText() =>
             "VAWE commands (the area is your WorldEdit selection: //wand, then left and right click two corners; or add two corners x y z x y z):\n" +
@@ -606,7 +614,7 @@ namespace Vawe
         void Tell(TextCommandCallingArgs args, string msg)
         {
             sapi.Logger.Notification("[VAWE] " + msg);
-            if (args.Caller.Player is IServerPlayer sp) sp.SendMessage(GlobalConstants.GeneralChatGroup, msg, EnumChatType.Notification);
+            if (args.Caller.Player is IServerPlayer sp) sp.SendMessage(GlobalConstants.GeneralChatGroup, Plain(msg), EnumChatType.Notification);
         }
 
         TextCommandResult OnBatch(TextCommandCallingArgs args)
@@ -654,7 +662,7 @@ namespace Vawe
             int first = nextJobId;
             limitFree++;
             try { foreach (var pc in pieces) QueuePaste(args, pc.file, pc.at, pc.rot, null, liquids: pc.liq, flow: pc.flow); } finally { limitFree--; }
-            GroupJobsFrom(first, "batch " + Path.GetFileName(path));
+            GroupJobsFrom(first, "batch " + Path.GetFileName(path), 1);
             SetBatchBox(first, pieces.Select(pc => (pc.file, pc.at, pc.rot)).ToList());
             return TextCommandResult.Success($"VAWE: queued {pieces.Count} pieces from {Path.GetFileName(path)} (jobs #{first} to #{nextJobId - 1}), starting at {Show(basePos)}. They print one after another. /vawe status to watch. /vawe undo takes back the whole batch; /vawe cancel batch stops it and takes it back.");
         }
@@ -2537,7 +2545,7 @@ namespace Vawe
             if (!cancelled && job.Kind == JobKind.Count && job.Distr != null) Tell(job, DistrText(job));
             else if (!cancelled && job.Kind == JobKind.Count) Tell(job, $"Count #{job.Id}: {job.Counted:N0} blocks match '{job.Mask.Text}' ({job.CountedFluid:N0} liquid blocks) out of {job.Total:N0}.");
             else if (job.Slash) { if (!cancelled && !job.Silent && job.Kind != JobKind.Copy) Tell(job, SlashDone(job)); }
-            else if (!cancelled) Tell(job, $"Finished job #{job.Id} {job.Label}: {job.Done:N0} blocks in {Duration(secs)}." + (job.LiquidsSkipped > 0 ? $" {job.LiquidsSkipped:N0} liquid blocks from the file were left out." : "") + (job.Undo != null ? " /vawe undo to take it back." : "")
+            else if (!cancelled) Tell(job, $"Finished job #{job.Id} {job.Label}: {job.Done:N0} blocks in {Duration(secs)}." + (job.LiquidsSkipped > 0 ? $" {job.LiquidsSkipped:N0} liquid blocks from the file were left out." : "") + (job.Undo == null ? "" : job.Undo.IsRedo ? (cfg.SlashCommands ? " //redo does it again." : "") : " /vawe undo to take it back.")
                 + (job.Kind != JobKind.Count && job.Kind != JobKind.Relight && !LightAsPlaced(job) ? (job.Kind == JobKind.Undo ? " The lighting there is redone in the background in a moment." : " It went in unlit for speed: the lighting follows in the background once all building is done (dark patches until then).") : ""));
             // Liquids and then lighting wait until nothing new has been queued for a little while (see OnTick)
             if (queue.Count == 0 && heldCount > 0) liquidsDueMs = sapi.World.ElapsedMilliseconds + 5000;
@@ -2550,7 +2558,7 @@ namespace Vawe
         void MarkScript(int firstJobId, string label)
         {
             var jobs = (current != null ? new[] { current } : Array.Empty<Job>()).Concat(queue).Where(j => j.Id >= firstJobId && j.Kind != JobKind.Undo).ToList();
-            if (jobs.Count < 2) return;
+            if (jobs.Count == 0) return;
             int id = nextJobId++;
             foreach (var j in jobs)
             {
@@ -2561,10 +2569,10 @@ namespace Vawe
         }
 
         /// <summary>A batch: its jobs are undone, kept and cancelled as one unit.</summary>
-        void GroupJobsFrom(int firstJobId, string label)
+        void GroupJobsFrom(int firstJobId, string label, int atLeast = 2)
         {
             var jobs = (current != null ? new[] { current } : Array.Empty<Job>()).Concat(queue).Where(j => j.Id >= firstJobId && j.Group == 0).ToList();
-            if (jobs.Count < 2) return;
+            if (jobs.Count < atLeast) return;
             foreach (var j in jobs)
             {
                 j.Group = firstJobId;
@@ -2643,7 +2651,7 @@ namespace Vawe
             sapi.Logger.Notification(msg);
             if (job.OwnerUid == null) return;
             var pl = sapi.World.PlayerByUid(job.OwnerUid) as IServerPlayer;
-            if (pl?.ConnectionState == EnumClientState.Playing) pl.SendMessage(GlobalConstants.GeneralChatGroup, msg, EnumChatType.Notification);
+            if (pl?.ConnectionState == EnumClientState.Playing) pl.SendMessage(GlobalConstants.GeneralChatGroup, Plain(msg), EnumChatType.Notification);
         }
     }
 }

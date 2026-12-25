@@ -284,7 +284,7 @@ namespace Vawe
 
         void Reply(Caller caller, string text, bool error)
         {
-            if (caller.Player is IServerPlayer sp) sp.SendMessage(GlobalConstants.GeneralChatGroup, text, error ? EnumChatType.CommandError : EnumChatType.Notification);
+            if (caller.Player is IServerPlayer sp) sp.SendMessage(GlobalConstants.GeneralChatGroup, Plain(text), error ? EnumChatType.CommandError : EnumChatType.Notification);
             else sapi.Logger.Notification(text);
         }
 

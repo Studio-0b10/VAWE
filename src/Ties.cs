@@ -546,7 +546,7 @@ namespace Vawe
             string code = sapi.World.BlockAccessor.GetBlock(pos).Code?.Path ?? "";
             if (!code.Contains("lever") && !code.Contains("button") && !code.Contains("switch") && !code.StartsWith("floorplate")) return false;
             var res = MakeTie(pl, pos, 0, false);
-            pl.SendMessage(GlobalConstants.CurrentChatGroup, res.StatusMessage, res.Status == EnumCommandStatus.Success ? EnumChatType.CommandSuccess : EnumChatType.CommandError);
+            pl.SendMessage(GlobalConstants.CurrentChatGroup, Plain(res.StatusMessage), res.Status == EnumCommandStatus.Success ? EnumChatType.CommandSuccess : EnumChatType.CommandError);
             return true;
         }
 

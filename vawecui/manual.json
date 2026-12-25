@@ -166,13 +166,13 @@
     {
       "group": "Control",
       "syntax": "/vawe undo [#job]",
-      "text": "Put back what the last finished (or cancelled) job changed. A whole batch or script is undone in one go (a script with batches in it too). #job names an older step. An undo still running when the server stops carries on after the restart.",
+      "text": "Put back what the last finished (or cancelled) job on the server changed, whoever started it (//undo takes back only your own). A whole batch or script is undone in one go (a script with batches in it too). #job names an older step. An undo still running when the server stops carries on after the restart.",
       "example": "/vawe undo"
     },
     {
       "group": "Control",
       "syntax": "/vawe speed gentle|slow|normal|fast|turbo|<ms>",
-      "text": "How much of each tick VAWE may use (2, 3, 8, 20 or 60 ms). gentle also lights every block as it goes in and caps changes at 20,000 blocks/s (busy servers); the other presets put big jobs in unlit and light them after. A number changes only the ms.",
+      "text": "How much of each tick VAWE may use (2, 3, 8, 20 or 60 ms). gentle also lights every block as it goes in and caps changes at 20,000 blocks/s (busy servers); the other presets put big jobs in unlit and light them after. A number changes only the ms. While players are online VAWE uses at most MaxMsPerTickWithPlayers (20 ms), so turbo only goes beyond fast on an empty server.",
       "example": "/vawe speed gentle"
     },
     {
@@ -543,6 +543,24 @@
     },
     {
       "group": "// commands",
+      "syntax": "//tie [-q] [seconds]",
+      "text": "Tie the marked blocks to the lever, switch or other clickable block you look at: pull it and they vanish, pull it again and they are back. With seconds they come back by themselves. -q does it without sound or sparkle.",
+      "example": "//tie"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//untie",
+      "text": "Take the tie off the lever you look at. The blocks come back first.",
+      "example": "//untie"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//ties [show|hide <number>]",
+      "text": "List your ties and where they are, or work one from here.",
+      "example": "//ties"
+    },
+    {
+      "group": "// commands",
       "syntax": "//undo [times]",
       "text": "Take back your last edits, or do them again.",
       "example": "//undo"
@@ -626,24 +644,6 @@
       "example": "//brush none"
     },
     {
-      "group": "// commands",
-      "syntax": "//tie [-q] [seconds]",
-      "text": "Tie the marked blocks to the lever, button or floor plate you look at: pull it and they vanish, pull it again and they are back. With seconds they come back by themselves. -q does it without sound or sparkle.",
-      "example": "//tie"
-    },
-    {
-      "group": "// commands",
-      "syntax": "//untie",
-      "text": "Take the tie off the lever you look at. The blocks come back first.",
-      "example": "//untie"
-    },
-    {
-      "group": "// commands",
-      "syntax": "//ties [show|hide <number>]",
-      "text": "List your ties and where they are, or work one from here.",
-      "example": "//ties"
-    },
-    {
       "group": "Build by hand",
       "syntax": "/vawe ghost <file> [x y z] [rotation] [mirror:x|z]",
       "text": "Lay the build out as a ghost to build by hand. Its low north-west corner goes at x y z, or your WorldEdit start mark, or where you stand. One ghost per player; a new one replaces the old.",
@@ -695,7 +695,7 @@
   "guides": [
     {
       "title": "Vanishing blocks",
-      "text": "- Everything comes back as it was: chest contents, water, decor, support beams and siding panels. While blocks are gone they are stored in the chunk they belong to, so a restart or a crash neither loses nor doubles them.\n- Works with levers, buttons, switches and floor plates of the game and of other mods, as long as they answer a right click (or are DonJon's Workshop signals). A lever swaps gone and back. A Workshop floor plate, relay or weather eye holds them gone while it is on.\n- Tie a second lever to the same marked blocks and both work them.\n- The blocks wait to come back while a player or creature stands in the gap, or while somebody has built something there.\n- Break the last lever and the blocks come back and the tie ends. A lever never vanishes itself.\n- //undo does not take back a tie, //untie does.\n- Players without the worldedit privilege need TiePrivilege, or another mod that lets them in. They only tie blocks and levers on their own claimed land, within the limits in the settings."
+      "text": "Mark the blocks with the wand, then sneak and right click a lever with it. That is all. For anything that isn't a lever, switch, button or floor plate, look at it and type //tie.\n\n- Everything comes back as it was: chest contents, water, decor, support beams and siding panels. While blocks are gone they are stored in the chunk they belong to, so a restart or a crash neither loses nor doubles them.\n- The lever can be any block of the game or another mod that answers a right click. The plain game has the elevator lever and the Jonas machine lever; a chest works too. DonJon's Workshop signals work as well. A lever swaps gone and back. A Workshop floor plate, relay or weather eye holds them gone while it is on.\n- Tie a second lever to the same marked blocks and both work them.\n- The blocks wait to come back while a player or creature stands in the gap, or while somebody has built something there.\n- Break the last lever and the blocks come back and the tie ends. A lever never vanishes itself.\n- Whatever stood on the blocks falls when they vanish, creatures too.\n- //undo does not take back a tie, //untie does.\n- Players without the worldedit privilege need TiePrivilege, or another mod that lets them in. They only tie blocks and levers on their own claimed land, within the limits in the settings."
     },
     {
       "title": "Block numbers",
@@ -729,6 +729,36 @@
       "name": "AdaptToServerLoad",
       "default": "true",
       "text": "Slow down automatically when ticks run late"
+    },
+    {
+      "name": "NoFreeze",
+      "default": "true",
+      "text": "A safety margin while players are online: the five settings below. With nobody online the speed applies as set"
+    },
+    {
+      "name": "MaxMsPerTickWithPlayers",
+      "default": "20",
+      "text": "Most of each tick VAWE may use while players are online, whatever the speed says"
+    },
+    {
+      "name": "LagTickMs",
+      "default": "80",
+      "text": "A gap between ticks longer than this counts as lag, and VAWE slows down"
+    },
+    {
+      "name": "HitchMs",
+      "default": "400",
+      "text": "A gap longer than this is a hitch, and VAWE rests"
+    },
+    {
+      "name": "PauseAfterHitchSeconds",
+      "default": "2",
+      "text": "How long it rests"
+    },
+    {
+      "name": "SecondsBetweenBackgroundLightingWithPlayers",
+      "default": "1",
+      "text": "Rest between lighting tiles in the background while players are online"
     },
     {
       "name": "BuildOrder",
@@ -903,7 +933,7 @@
     {
       "name": "SecondsBetweenBackgroundLighting",
       "default": "0.25",
-      "text": "Rest between lighting tiles in the background"
+      "text": "Rest between lighting tiles in the background with nobody online"
     },
     {
       "name": "SecondsBetweenRelights",
@@ -979,6 +1009,16 @@
       "name": "ReadAheadPastes",
       "default": "2",
       "text": "How many queued pastes have their file read into memory ahead of time. A long batch or script reads the rest as it goes, so it does not hold every file at once."
+    },
+    {
+      "name": "ReadAheadMaxMB",
+      "default": "40",
+      "text": "Reading ahead stops once the files in memory add up to this. The next paste is always read"
+    },
+    {
+      "name": "MaxPendingUndoWrites",
+      "default": "48",
+      "text": "Undo pieces waiting for the disk before a job pauses to let it catch up"
     },
     {
       "name": "LiquidFlow",

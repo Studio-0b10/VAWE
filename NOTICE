@@ -6,4 +6,12 @@ Made by Jason and Claude (an AI model made by Anthropic) at Studio 0b10. Not aff
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Vintage Story and its WorldEdit tools are by Anego Studios. VAWE is an
-independent add-on and does not include game code or assets.
+independent add-on and does not include game code or assets. The wand
+and staff models use the game's own textures by name; the textures stay in
+the game. Pictures in docs/ are drawn with Vintage Story block textures,
+which belong to Anego Studios.
+
+The icon, banner, staff model and texts were made with AI by Studio 0b10.
+
+The // commands follow the names and habits of WorldEdit (EngineHub) and the
+idea of FastAsyncWorldEdit (IntellectualSites). No code from either is used.

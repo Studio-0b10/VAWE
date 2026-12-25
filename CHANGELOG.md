@@ -1,0 +1,28 @@
+# Changelog
+
+## 1.15.1
+- First public release.
+- Fixed: `/vawe help` and usage answers lost words in `<angle brackets>` in the player's chat.
+- Fixed: `/vawe cancel batch` refused a script or batch with a single job.
+- Fixed: after `//undo` the message now says that `//redo` does it again.
+- New README, example script and in-game manual, checked command by command on a server with only VAWE on it.
+
+## Before the release
+
+| Version | What came in |
+|---|---|
+| 1.15.0 | Variants behind a block number: `003:2` |
+| 1.14.0 | Block numbers to type instead of block codes |
+| 1.13.0 | Vanishing blocks: `//tie`, `//untie`, `//ties` |
+| 1.12.1 | Saving an area in another world loads that world, not the main one |
+| 1.12.0 | The full set of `//` commands: selections, clipboard, move, stack, curves, terrain, brushes, `//regen` |
+| 1.11.x | Works in other worlds (Manifold), no-freeze mode, `gentle` speed, big jobs go in first and get their light after |
+| 1.10.x | One zip: the on-screen menus are inside VAWE |
+| 1.9.0 | Build-by-hand ghost and material lists |
+| 1.8.x | Wizard and in-game manual, shapes from other mods, player limits, wizard staff |
+| 1.7.x | On-screen menus, liquids that flow later, background lighting |
+| 1.6.0 | Preview boxes and job highlight |
+| 1.4.0 to 1.5.0 | Support beams, decor, chest contents, armor stands and VS Siding panels come along |
+| 1.2.0 | Masks everywhere, walls, outline, carrying on after a restart |
+| 1.1.0 | Shapes, scripts, Minecraft import |
+| 1.0.0 | Paste, batch, fill, replace, undo |
