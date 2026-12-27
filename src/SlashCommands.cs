@@ -214,7 +214,7 @@ namespace Vawe
             Add("cut", "[-e] [-m <mask>] [leave pattern]", "Copy the selection and clear it.", "ebm", (a, w) => OnCopy(a, w, true));
             Add("paste", "[-aeons] [-m <mask>]", "Paste where you stand. -a leaves out air, -o where it was copied, -s selects it, -n only selects, -e creatures too.", "aebonsm", OnSlashPaste);
             Add("rotate", "<degrees>", "Turn the clipboard: 90, 180 or 270 clockwise.", "", OnRotate);
-            Add("flip", "[direction]", "Mirror the clipboard the way you look.", "", OnFlip);
+            Add("flip", "[direction]", "Mirror the clipboard the way you look. \"up\" turns it upside down.", "", OnFlip);
             Add("clearclipboard", "", "Empty the clipboard.", "", (a, w) => { clipboards.Remove(Uid(a)); return Ok("Clipboard cleared."); });
             Add("schem schematic", "save [-f] <name> | load <name> | list [filter]", "Clipboard to a file and back.", "f", OnSchem);
 

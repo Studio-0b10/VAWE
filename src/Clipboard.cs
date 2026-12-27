@@ -9,6 +9,7 @@ using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Util;
+using Vintagestory.GameContent;
 
 namespace Vawe
 {
@@ -220,6 +221,11 @@ namespace Vawe
             foreach (var kv in src.BlockCodes) byCode[kv.Value] = kv.Key;
             var turnedId = new Dictionary<int, int>();
             var turnedBlock = new Dictionary<int, Block>();
+            int IdOf(Block b)
+            {
+                if (!byCode.TryGetValue(b.Code, out int t)) { t = next++; byCode[b.Code] = t; to.BlockCodes[t] = b.Code; }
+                return t;
+            }
             int TurnId(int id)
             {
                 if (turnedId.TryGetValue(id, out int t)) return t;
@@ -228,20 +234,42 @@ namespace Vawe
                 if (b != null)
                 {
                     b = TurnBlock(b, v.FlipX, v.FlipY, v.Rot);
-                    if (!byCode.TryGetValue(b.Code, out t)) { t = next++; byCode[b.Code] = t; to.BlockCodes[t] = b.Code; }
+                    t = IdOf(b);
                 }
                 turnedBlock[t] = b;
                 return turnedId[id] = t;
             }
 
             var blockAt = new Dictionary<uint, Block>();
+            var big = new Dictionary<uint, (int i, Block was, Block now)>(); // doors, trunks: one block with the contents ...
+            var fillers = new Dictionary<uint, int>();                       // ... and fillers that say where it is
             to.Indices.Capacity = to.BlockIds.Capacity = src.Indices.Count;
             for (int i = 0; i < src.Indices.Count; i++)
             {
                 uint at = Move(src.Indices[i]);
                 int id = TurnId(src.BlockIds[i]);
                 to.Indices.Add(at); to.BlockIds.Add(id);
-                if (src.BlockEntities.ContainsKey(src.Indices[i]) && turnedBlock[id] is Block tb && !tb.ForFluidsLayer) blockAt[src.Indices[i]] = tb;
+                if (turnedBlock[id] is not Block tb || tb.ForFluidsLayer) continue;
+                if (src.BlockEntities.ContainsKey(src.Indices[i])) blockAt[src.Indices[i]] = tb;
+                if (tb is BlockMultiblock) fillers[src.Indices[i]] = i;
+                if ((v.FlipX || v.FlipY) && Mirrors.IsBig(tb) && src.BlockCodes.TryGetValue(src.BlockIds[i], out var was) && world.GetBlock(was) is Block wb) big[src.Indices[i]] = (i, wb, tb);
+            }
+            // moves a big block to where it fills the mirrored spaces; stays put when that is outside the copied area
+            uint Settle(uint from, uint at, ITreeAttribute before, ITreeAttribute after)
+            {
+                if (!big.Remove(from, out var b)) return at;
+                List<Vec3i> filled = Mirrors.Spaces(b.was, before), fills = Mirrors.Spaces(b.now, after);
+                if (filled == null || fills?.Count != filled.Count) return at;
+                var d = Mirrors.Shift(filled, fills, p => { var q = Region.TurnPoint(p.X, p.Y, p.Z, v.FlipX, v.FlipY, v.Rot); return new Vec3i(q.x, q.y, q.z); });
+                int x = (int)(at & 0x3ff) + d.X, y = (int)(at >> 20) + d.Y, z = (int)((at >> 10) & 0x3ff) + d.Z;
+                if (x < 0 || y < 0 || z < 0 || x >= to.SizeX || y >= to.SizeY || z >= to.SizeZ) return at;
+                for (int k = 1; k < filled.Count; k++)
+                {
+                    var (f, n) = (filled[k], fills[k]);
+                    if (!fillers.TryGetValue((uint)(((int)(from >> 20) + f.Y) << 20 | ((int)((from >> 10) & 0x3ff) + f.Z) << 10 | ((int)(from & 0x3ff) + f.X)), out int i) || Mirrors.Filler(world, to.BlockCodes[to.BlockIds[i]], n) is not Block filler) continue;
+                    to.Indices[i] = (uint)(y + n.Y << 20 | z + n.Z << 10 | x + n.X); to.BlockIds[i] = IdOf(filler);
+                }
+                return to.Indices[b.i] = (uint)(y << 20 | z << 10 | x);
             }
             for (int i = 0; i < src.DecorIndices.Count; i++)
             {
@@ -261,22 +289,25 @@ namespace Vawe
                 try
                 {
                     var tree = src.DecodeBlockEntityData(data);
+                    var before = big.ContainsKey(kv.Key) ? tree.Clone() : null;
                     var be = world.ClassRegistry.CreateBlockEntity(block.EntityClass);
                     if (be is IRotatable rot)
                     {
                         be.Pos = new BlockPos((int)(at & 0x3ff), (int)(at >> 20), (int)((at >> 10) & 0x3ff), 0);
                         be.CreateBehaviors(block, world);
                         // one step at a time: many blocks forget the mirror when they are also turned
-                        if (v.FlipX) rot.OnTransformed(world, tree, 0, to.BlockCodes, to.ItemCodes, EnumAxis.X);
-                        if (v.FlipY) rot.OnTransformed(world, tree, 0, to.BlockCodes, to.ItemCodes, EnumAxis.Y);
-                        if (v.Rot != 0) rot.OnTransformed(world, tree, v.Rot, to.BlockCodes, to.ItemCodes, null);
+                        if (v.FlipX) Mirrors.Contents(world, block, rot, tree, to.BlockCodes, to.ItemCodes, EnumAxis.X);
+                        if (v.FlipY) Mirrors.Contents(world, block, rot, tree, to.BlockCodes, to.ItemCodes, EnumAxis.Y);
+                        if (v.Rot != 0) Mirrors.Turn(world, block, rot, tree, to.BlockCodes, to.ItemCodes, v.Rot);
                     }
+                    at = Settle(kv.Key, at, before, tree);
                     tree.SetString("blockCode", block.Code.ToShortString());
                     data = to.StringEncodeTreeAttribute(tree);
                 }
                 catch (Exception e) { sapi.Logger.Warning($"[vawe] contents of {block.Code} not turned: {e.Message}"); }
                 to.BlockEntities[at] = data;
             }
+            foreach (uint from in big.Keys.ToList()) Settle(from, Move(from), null, null);
             foreach (var g in src.VaweSidingGuests ?? new List<SidingGuest>())
             {
                 uint at = Move((uint)(g.Y << 20 | g.Z << 10 | g.X));
@@ -318,11 +349,9 @@ namespace Vawe
 
         Block TurnBlock(Block b, bool flipX, bool flipY, int rot)
         {
-            Block Get(AssetLocation code, Block was) => (code == null ? null : sapi.World.GetBlock(code)) ?? was;
-            if (flipX) b = Get(b.GetHorizontallyFlippedBlockCode(EnumAxis.X), b);
-            if (flipY) b = Get(b.GetVerticallyFlippedBlockCode(), b);
-            if (rot != 0) b = Get(b.GetRotatedBlockCode(rot), b);
-            return b;
+            if (flipX) b = Mirrors.Of(sapi.World, b, EnumAxis.X);
+            if (flipY) b = Mirrors.Of(sapi.World, b, EnumAxis.Y);
+            return rot == 0 ? b : Mirrors.Turned(sapi.World, b, rot);
         }
 
         // ------------------------------------------------------------------ putting it down

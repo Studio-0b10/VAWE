@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.0
+- First public release.
+- `//flip up` turns a build upside down properly, and `//flip` to the side mirrors more kinds of blocks: doors, trapdoors, trunks, fences and gates, corner pieces, chests and signs at an angle, snowy stairs and slabs, and sheets on walls. A paste with `mirror:x` or `mirror:z` gets the same.
+- Double doors stay a pair when a build is turned or mirrored.
+- Fixed: a build with one of the game's angled gears in it could not be pasted turned.
+- README and in-game manual: small fixes, upside down, and what to check before you paste a big build.
+
 ## 1.20.0
 - Windows find their own place: never on the bars at the bottom, the map or another open window, at every size of screen and interface. On a screen too low for both, a window starts at the top edge.
 - Drag a window by its title, no unlocking first. It opens there from then on; "Fixed" in the little menu of its title bar gives the place back.
@@ -24,7 +31,6 @@
 - New setting `LookAttributes`: the words VAWE looks for inside a block.
 
 ## 1.15.2
-- First public release.
 - Fixed: the game's own `/help` and the command list in the handbook showed "closing tag" errors for VAWE's commands, because of the `<angle brackets>` in their descriptions.
 - Fixed: usage answers of shapes from other mods lost those words in the player's chat.
 

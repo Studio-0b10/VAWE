@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Datastructures;
@@ -199,10 +200,27 @@ namespace Vawe
                 if (axis == EnumAxis.X) x = maxX - x; else if (axis == EnumAxis.Y) y = maxY - y; else z = maxZ - z;
                 return new BlockPos(x, y, z);
             }
-            Block FlipBlock(Block b)
+            Block FlipBlock(Block b) => Mirrors.Of(world, b, axis);
+            // a door, trunk or other big block: it and its fillers go where they fill the mirrored spaces
+            void Settle(uint from, ref BlockPos at, Block now, ITreeAttribute before, ITreeAttribute after)
             {
-                var code = axis == EnumAxis.Y ? b.GetVerticallyFlippedBlockCode() : b.GetHorizontallyFlippedBlockCode(axis);
-                return (code == null ? null : world.GetBlock(code)) ?? b;
+                int i = s.Indices.IndexOf(from);
+                if (i < 0 || !s.BlockCodes.TryGetValue(s.BlockIds[i], out var code)) return;
+                List<Vec3i> filled = Mirrors.Spaces(world.GetBlock(code), before), fills = Mirrors.Spaces(now, after);
+                if (filled == null || fills?.Count != filled.Count) return;
+                var d = Mirrors.Shift(filled, fills, p => new Vec3i(axis == EnumAxis.X ? -p.X : p.X, axis == EnumAxis.Y ? -p.Y : p.Y, axis == EnumAxis.Z ? -p.Z : p.Z));
+                var to = at.AddCopy(d.X, d.Y, d.Z);
+                if (to.X < 0 || to.Y < 0 || to.Z < 0 || to.X > maxX || to.Y > maxY || to.Z > maxZ) return;
+                Block kind = null;
+                s.BlocksUnpacked.Remove(at);
+                foreach (var f in filled)
+                {
+                    var p = at.AddCopy(axis == EnumAxis.X ? -f.X : f.X, axis == EnumAxis.Y ? -f.Y : f.Y, axis == EnumAxis.Z ? -f.Z : f.Z);
+                    if (s.BlocksUnpacked.TryGetValue(p, out int id) && world.GetBlock(id) is BlockMultiblock b) { kind = b; s.BlocksUnpacked.Remove(p); }
+                }
+                s.BlocksUnpacked[to] = now.BlockId;
+                if (kind != null) foreach (var n in fills.Skip(1)) if (Mirrors.Filler(world, kind.Code, n) is Block filler) s.BlocksUnpacked[to.AddCopy(n.X, n.Y, n.Z)] = filler.BlockId;
+                at = to;
             }
 
             s.BlocksUnpacked.Clear(); s.FluidsLayerUnpacked.Clear(); s.BlockEntitiesUnpacked.Clear(); s.DecorsUnpacked.Clear(); s.EntitiesUnpacked.Clear();
@@ -240,13 +258,15 @@ namespace Vawe
                         if (block?.EntityClass != null)
                         {
                             var tree = s.DecodeBlockEntityData(data);
+                            var before = Mirrors.IsBig(block) ? tree.Clone() : null;
                             var be = world.ClassRegistry.CreateBlockEntity(block.EntityClass);
                             if (be is IRotatable rot)
                             {
                                 be.Pos = p.Copy();
                                 be.CreateBehaviors(block, world);
-                                rot.OnTransformed(world, tree, 0, s.BlockCodes, s.ItemCodes, axis);
+                                Mirrors.Contents(world, block, rot, tree, s.BlockCodes, s.ItemCodes, axis);
                             }
+                            if (before != null) Settle(kv.Key, ref p, block, before, tree);
                             tree.SetString("blockCode", block.Code.ToShortString());
                             data = s.StringEncodeTreeAttribute(tree, ms);
                         }

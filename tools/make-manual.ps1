@@ -48,7 +48,7 @@ foreach ($l in $lines) {
   }
   if ($guideText -ne $null) {
     if ($l -match '^\|---') { continue }
-    $t = $l -replace '^\| ', '' -replace ' \|$', '' -replace ' \| ', ': ' -replace '`', ''
+    $t = $l -replace '^\| ', '' -replace ' \|$', '' -replace ' \| ', ': ' -replace '`', '' -replace '\*\*', ''
     if ($t -eq '```') { continue }
     $guideText += $t + "`n"
     continue

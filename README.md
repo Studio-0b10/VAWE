@@ -4,7 +4,7 @@
 
 ![VAWE](docs/banner.jpg)
 
-> **Paste entire kingdoms in seconds.**
+> **The WorldEdit Genie.** Paste entire kingdoms in seconds.
 
 VAWE pastes huge WorldEdit builds and clears, fills or replaces huge areas without freezing or crashing your server. It works a few chunk pieces per tick, bottom layer first, and slows down when the server is busy. Lighting is fixed once all the building is done, and unfinished pastes, fills and shapes carry on after a restart.
 
@@ -28,7 +28,8 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Vanishing walls:** mark blocks with the wand, sneak and right click a lever, and that lever makes them vanish and brings them back.
 
 **Building**
-- **Paste, pasteat, batch:** paste builds at your mark, at exact coordinates, or many pieces from one list. Turn and mirror them.
+- **Paste, pasteat, batch:** paste builds at your mark, at exact coordinates, or many pieces from one list. Turn them, mirror them, or put them upside down.
+- **Small fixes too:** a wall one block higher, half a building three steps to the side. See [Small fixes](#small-fixes).
 - **The whole build comes along:** support beams, decor, chest and sign contents, armor stands, creatures, boats and VS Siding panels.
 - **Fill, clear, replace, walls, outline,** with % block mixes like `70%rock-granite,30%cobblestone-granite`.
 - **Shapes:** sphere, cylinder and pyramid, solid or hollow. Spheres can be cut to a dome or bowl.
@@ -184,7 +185,7 @@ Coordinates:
 | `//cut [-e] [-m <mask>] [pattern]` | Copy, then clear (or leave the pattern behind). |
 | `//paste [-aeons] [-m <mask>]` | Paste the same way round you as it was copied. Everything in the target box is replaced, air included. `-a` leaves out air, `-o` puts it back where it came from, `-s` selects it, `-n` only selects, `-e` with creatures. |
 | `//rotate <degrees>` | Turn the clipboard 90, 180 or 270 clockwise. |
-| `//flip [direction]` | Mirror the clipboard the way you look. |
+| `//flip [direction]` | Mirror the clipboard the way you look. `//flip up`, or `//flip` while you look straight up or down, turns it upside down. |
 | `//clearclipboard` | Empty the clipboard. |
 | `//schem save [-f] <name>`, `//schem load <name>`, `//schem list [filter]` | Clipboard to a file in the `WorldEdit` folder and back. Loads Minecraft files too. `-f` writes over an existing file. |
 | `//set <pattern>` | Fill the selection. |
@@ -228,6 +229,31 @@ Block names are short here: `stone`, `dirt`, `grass`, `water`, `planks`, Minecra
 A lone marker block in a top corner of the selection that touches nothing is not copied.
 
 **The built-in WorldEdit stays.** When somebody uses a `/we` command or tool that VAWE has its own command for, VAWE asks once: "We recommend this command instead. Would you like to continue?" Yes runs it, No doesn't. `AskBeforeBuiltIn` turns the question off.
+
+### Small fixes
+
+VAWE isn't only for castles. Both of these take a few seconds and `//undo` takes them back.
+
+**A wall is too low**
+1. Mark its top row with the wand: left click one end, right click the other.
+2. `//stack 10 up` adds ten more rows. `//stack 1 up` adds one.
+
+**A building is too narrow**
+1. Mark half of it with the wand, from the middle to the outer wall, floor and roof included.
+2. `//copy`
+3. Walk three steps away from the middle, straight to the side.
+4. `//paste`: the building is three blocks wider. The three rows beside the middle are now there twice, so cut where the building looks the same for a few blocks.
+
+One step makes it one wider, six steps six. Pasting replaces everything in its box, air included, so look first at what stands next to the building.
+
+### Upside down
+
+`//copy`, `//flip up`, `//paste`. Stairs, slabs, doors, trapdoors and wall sheets turn over with the build. Things the game has no upside-down version of stay upright: roof slopes, beds, chests, signs and other furniture. A torch that stood on the floor drops off. `//flip up` again turns the clipboard back.
+
+### Before you paste a big build
+
+- **Fire and lava:** live fire, or lava beside wood, can burn a pasted build down. Lava lights things up to 3 blocks to the side and 3 above it. Mark the build and type `//count fire` and `//count lava`. `//replace fire air` puts the fires out, and `/vawe paste <file> -nolava` leaves the lava out.
+- **Farms and barrels:** they keep working after the paste, and thousands of them can slow a server. `//count barrel` and `//count farmland` tell you how many there are.
 
 ### Vanishing blocks
 
@@ -443,11 +469,12 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Lighting** takes longer than the building: about 30 seconds for the 2 million blocks above. If a game update changes the internals the background thread needs, VAWE says so in the log and lights on the main thread instead, with short hitches.
 - **`/vawe export`** saves in one go: 2 million blocks stop the server for about 2 seconds. `//copy` and `//schem save` do the same job without the stop.
 - **Fresh land** is limited by the game generating chunks, not by VAWE. Big clears of empty sky are limited by the game loading chunk columns.
-- **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in.
+- **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in. See [Before you paste a big build](#before-you-paste-a-big-build).
 - **Sizes:** Minecraft builds over `MaxImportSize` (1024) blocks in any direction are refused; shapes can be at most 4 times the world height.
 - **Player limits:** players (not admins) get `MaxJobBlocks` per job and `MaxQueuedJobsPerPlayer` jobs at a time; `/vawe help` shows the numbers. A too-big paste is refused once its file is read, with its size and the limit.
 - **Minecraft worlds:** VAWE imports builds (`.schem`, `.schematic`, `.litematic`), never whole worlds (`.mca` region files, `level.dat`). Save the part you want in Minecraft with WorldEdit or Litematica first.
 - **After a restart:** `//copy`, `//cut`, `//move`, `//stack`, terrain tools and clipboards do not carry on (a half-done one can still be undone); a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
+- **`//flip`** picks the block that is the real mirror image. Where the game has none, the block stays as it is: roof slopes and ridges, beds, chests, signs and chairs upside down, and an open fence gate.
 - **`//rotate`** turns around the upright axis only. **`//regen`** makes every chunk again on the side first, about 1.5 seconds each. Creatures copied with `-e` stay where they were, also with `//cut`. `//redo` does not bring back creatures and armor stands that a paste had placed.
 - **Living things and moving water:** undo puts every block back. An armor stand or animal whose floor went away has fallen, and water or lava that was still flowing may settle in another way.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.
@@ -500,9 +527,15 @@ Only import builds you have the right to use, and keep the original creator's cr
 
 ## Roadmap
 
+Coming next:
+
+- Warns you when lava sits beside wood, before your castle burns down. The same for live fire. You choose: leave it, take it out, or swap it for **Safe Fire** and **Safe Lava**, which glow like a lamp, give no heat and burn nothing.
+- Counts farms and barrels before a paste, with a plain look-alike for barrels that are only decoration.
+- Counts gold and other valuables before a paste: "Warning, you're about to beam in more gold than humanity ever mined." And to the server owner: "A note to the server owner: you're about to skew the economy."
+- Blend edges: a pasted piece of land slopes into the ground around it.
+
 Ideas, not promises:
 
-- Blend edges: a pasted piece of land slopes into the ground around it.
 - For the build-by-hand ghost: a next-block path and sharing one between players.
 - As separate optional mods, so VAWE stays lean: survival building tools that use real materials, and generators for villages and dungeons.
 

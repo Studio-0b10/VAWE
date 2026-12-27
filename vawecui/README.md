@@ -11,6 +11,7 @@ The on-screen side of [VAWE](../README.md) (Vintage Async WorldEdit): it shows w
 
 | Feature | What you get |
 |---|---|
+| Windows | Find their own place, clear of the bars, the map and each other. Drag one by its title bar and it opens there from then on; "Fixed" in the little menu of the title bar gives the place back |
 | HUD job bar | The running job, a progress bar, %, blocks per second and time left; shows paused or waiting for chunks |
 | HUD queue | Jobs queued, your held preview, and sand, liquids or lighting still to come |
 | HUD lighting stage | Lighting gets its own amber bar: %, tile n of N (3x3 chunk columns each), time left, what it waits for, and a "more commands not recommended" line |
@@ -57,7 +58,7 @@ All are Ctrl+Shift plus a key, and can be changed in the game's Controls setting
 
 ## Settings
 
-Change them in the settings dialog (Ctrl+Shift+O, or Settings in the panel), or in `ModConfig/vawecui.json` in your game data folder.
+The settings window (Ctrl+Shift+O, or Settings in the panel) has the ones people change most, in four groups. All of them are in `ModConfig/vawecui.json` in your game data folder.
 
 | Setting | Default | Meaning |
 |---|---|---|

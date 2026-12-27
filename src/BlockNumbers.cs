@@ -341,6 +341,7 @@ namespace Vawe
             numbers.NumberAll();
             SaveNumbers(true);
             BlockPattern.Numbers = numbers;
+            Mirrors.Forget();
             sapi.Logger.Notification($"[vawe] {numbers.FullCount:N0} blocks ({numbers.BlockCount:N0} with their variants) have a number, {numbers.ShortCount:N0} of them a short one.");
         }
 
