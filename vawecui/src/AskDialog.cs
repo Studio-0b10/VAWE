@@ -27,7 +27,7 @@ namespace Vawe.Cui
                 .AddShadedDialogBG(bg).AddDialogTitleBar("VAWE", () => TryClose())
                 .BeginChildElements(bg)
                 .AddStaticText(ask.Text, CairoFont.WhiteSmallText(), text)
-                .AddSmallButton("Yes", () => Answer(true), yes)
+                .AddSmallButton("Yes", () => Answer(true), yes).AsMain()
                 .AddSmallButton("No", () => Answer(false), no)
                 .EndChildElements().Compose();
             base.OnGuiOpened();

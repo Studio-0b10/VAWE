@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.0
+- New look for every window and for the panel on the screen: the same dark violet windows as our other mods. Nothing works differently.
+- The settings window is in four groups, with lists and a slider instead of buttons you click through.
+- The build you picked in the wizard is lit up in the list.
+- The panel on the screen is as wide as its longest line, so lines are no longer cut off.
+
 ## 1.18.0
 - The two fixes of 1.15.2: `/help` and the handbook show VAWE's commands without errors.
 

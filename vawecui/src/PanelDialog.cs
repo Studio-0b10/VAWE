@@ -93,7 +93,7 @@ namespace Vawe.Cui
             if (held != null)
             {
                 c.AddStaticText($"Preview #{held.Id}: {held.Label}" + (held.Box != null ? $" ({held.Box.Width} x {held.Box.Height} x {held.Box.Length})" : ""), font, Row(0, W)); y += RowH;
-                c.AddSmallButton("Build it", () => { sys.Command("confirm"); return true; }, Row(0, 90));
+                c.AddSmallButton("Build it", () => { sys.Command("confirm"); return true; }, Row(0, 90)).AsMain();
                 c.AddSmallButton("Drop it", () => { sys.Command("cancel " + held.Id); return true; }, Row(100, 90));
                 y += RowH;
             }

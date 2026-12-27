@@ -18,7 +18,7 @@ namespace Vawe.Cui
     public class WandLook
     {
         public const string Flavor = "Don't worry about the wooden axe, laddie. Grab the wizard staff and make some magic.";
-        static readonly string[] Looks = { "server", "staff", "axe", "vanilla" };
+        internal static readonly string[] Looks = { "server", "staff", "axe", "vanilla" };
 
         readonly ICoreClientAPI capi;
         readonly CuiSystem sys;

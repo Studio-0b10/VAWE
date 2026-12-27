@@ -117,7 +117,7 @@ namespace Vawe.Cui
                 .BeginChildElements(bg);
             double y = GuiStyle.TitleBarHeight + 4;
             var tabs = TabNames.Select((n, i) => new GuiTab { Name = n, DataInt = i }).ToArray();
-            c.AddHorizontalTabs(tabs, ElementBounds.Fixed(0, y, W, 26), i => { Tab = i; page = 0; search = ""; if (i == TSettings) sys.Ask("settings"); if ((i == TPaste || i == TBatch) && sys.Builds == null) sys.Ask("builds"); Recompose(); }, CairoFont.WhiteSmallText(), CairoFont.WhiteSmallText().WithColor(new double[] { 1, 0.85, 0.4, 1 }), "tabs");
+            c.AddHorizontalTabs(tabs, ElementBounds.Fixed(0, y, W, 26), i => { Tab = i; page = 0; search = ""; if (i == TSettings) sys.Ask("settings"); if ((i == TPaste || i == TBatch) && sys.Builds == null) sys.Ask("builds"); Recompose(); }, CairoFont.WhiteSmallText(), CairoFont.WhiteSmallText().WithColor(FacetsLook.Gold), "tabs");
             y += 36;
 
             var ctx = new Ctx { c = c, font = font, dim = dim, y = y };
@@ -182,7 +182,9 @@ namespace Vawe.Cui
                     string name = b.Name;
                     string info = $"{b.SizeX} x {b.SizeY} x {b.SizeZ}" + (b.Blocks >= 0 ? $", {b.Blocks:N0} blocks" : "") + (b.Pieces > 0 ? $", {b.Pieces} pieces" : "")
                                   + (b.PartOf != null ? $", piece of {Path.GetFileNameWithoutExtension(b.PartOf)}" : "");
-                    c.AddSmallButton(name == pick ? "> " + Short(name, 34) : Short(name, 36), () => { pick = name; Recompose(); return true; }, ElementBounds.Fixed(0, x.y, 300, 24));
+                    string row = x.Key("row");
+                    c.AddToggleButton(Short(name, 36), x.font, _ => { pick = name; capi.Event.EnqueueMainThreadTask(Recompose, "vawe-pick"); }, ElementBounds.Fixed(0, x.y, 300, 24), row);
+                    x.after.Add(() => SingleComposer.GetToggleButton(row)?.SetValue(name == pick));
                     c.AddStaticText(info, x.dim, ElementBounds.Fixed(310, x.y + 4, W - 310, 22));
                     x.y += 27;
                 }
@@ -250,14 +252,14 @@ namespace Vawe.Cui
                 if (cyl) Input(x, "Height", height, v => { height = v.Trim(); Cmd(); LiveOutline(); }, 80);
                 if (hollow) Input(x, "Wall thickness", thick, v => { thick = v.Trim(); Cmd(); LiveOutline(); }, 80);
             }
-            x.Text("Centre:", 20);
+            x.Text("Center:", 20);
             Coords(x, LiveOutline);
             x.Text("Show outline draws the shape's true outline in the world and waits. Change the numbers and it follows. Build it when it looks right.", 40, true);
             var held = HeldMine();
             x.c.AddSmallButton(held != null ? "Outline showing" : "Show outline", () => { SendAll(ShapeCommands(true)); return true; }, ElementBounds.Fixed(0, x.y, 140, 26));
             if (held != null)
             {
-                x.c.AddSmallButton("Build it", () => { sys.Command("confirm"); return true; }, ElementBounds.Fixed(150, x.y, 100, 26));
+                x.c.AddSmallButton("Build it", () => { sys.Command("confirm"); return true; }, ElementBounds.Fixed(150, x.y, 100, 26)).AsMain();
                 x.c.AddSmallButton("Drop it", () => { sys.Command("cancel " + held.Id); return true; }, ElementBounds.Fixed(260, x.y, 100, 26));
             }
             x.y += 34;
@@ -308,7 +310,7 @@ namespace Vawe.Cui
             Dropdown(x, "Do", FillNames, fillAct, i => { fillAct = i; Recompose(); });
             string act = FillCodes[fillAct];
             if (act != "clear") Input(x, "Block (or mix)", fillBlock, v => { fillBlock = v.Trim(); Cmd(); });
-            Input(x, act == "replace" ? "Only blocks matching" : "Only where (mask, optional)", fillMask, v => { fillMask = v.Trim(); Cmd(); });
+            Input(x, act == "replace" ? "Only blocks matching" : "Only where (mask)", fillMask, v => { fillMask = v.Trim(); Cmd(); });
             x.Text("Mixes: 70%rock-granite,30%cobblestone-granite. Masks: air, solid, rock-*, !air, surface. See the Manual tab for more.", 40, true);
             Switch(x, "Preview first (green box, then Build it)", preview, v => { preview = v; Cmd(); });
             Footer(x, "Do it", sel == null ? null : (Func<List<string>>)FillCommands);
@@ -371,8 +373,8 @@ namespace Vawe.Cui
             page = Math.Clamp(page, 0, pages - 1);
             foreach (var e in all.Skip(page * per).Take(per))
             {
-                x.c.AddStaticText(e.title, CairoFont.WhiteSmallText().WithColor(new double[] { 1, 0.85, 0.4, 1 }), ElementBounds.Fixed(0, x.y, W, 22));
-                x.y += 22;
+                x.c.AddStaticText(e.title, CairoFont.WhiteSmallText().WithColor(FacetsLook.Gold), ElementBounds.Fixed(0, x.y, W, 20 * Lines(e.title, 76) + 2));
+                x.y += 20 * Lines(e.title, 76) + 2;
                 double h = Lines(e.text, 88) * 17 + 4;
                 x.c.AddStaticText(e.text, x.dim, ElementBounds.Fixed(10, x.y, W - 10, h));
                 x.y += h;
@@ -485,7 +487,7 @@ namespace Vawe.Cui
 
         void Coords(Ctx x, Action also = null)
         {
-            x.c.AddStaticText("x y z (the numbers on screen; ~5 = 5 from you)", x.font, ElementBounds.Fixed(0, x.y + 4, 180, 40));
+            x.c.AddStaticText("x y z (~5 = 5 from you)", x.font, ElementBounds.Fixed(0, x.y + 4, 188, 22));
             string k1 = x.Key("cx"), k2 = x.Key("cy"), k3 = x.Key("cz");
             x.c.AddTextInput(ElementBounds.Fixed(190, x.y, 80, 26), v => { tx = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k1);
             x.c.AddTextInput(ElementBounds.Fixed(280, x.y, 80, 26), v => { ty = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k2);
@@ -503,12 +505,12 @@ namespace Vawe.Cui
         {
             footerCommands = commands;
             x.c.AddStaticText("Command:", x.dim, ElementBounds.Fixed(0, x.y, W, 18)); x.y += 18;
-            x.c.AddDynamicText(CommandText(), CairoFont.WhiteSmallText().WithColor(new double[] { 0.6, 1, 0.6, 1 }), ElementBounds.Fixed(0, x.y, W, 44), "cmd");
+            x.c.AddDynamicText(CommandText(), CairoFont.WhiteSmallText().WithColor(FacetsLook.Mint), ElementBounds.Fixed(0, x.y, W, 44), "cmd");
             x.y += 48;
             if (commands != null)
             {
-                x.c.AddSmallButton(button, () => { SendAll(commands()); return true; }, ElementBounds.Fixed(0, x.y, 160, 28));
-                if (ghost != null) { x.c.AddSmallButton("Place as ghost", () => { var g = ghost(); if (g != null) sys.Command(g); return true; }, ElementBounds.Fixed(0, x.y + 32, 160, 28)); x.c.AddStaticText("Lays it out see-through, to build by hand (nothing placed; Ctrl+Shift+G for its panel)", x.dim, ElementBounds.Fixed(170, x.y + 38, W - 170, 22)); }
+                x.c.AddSmallButton(button, () => { SendAll(commands()); return true; }, ElementBounds.Fixed(0, x.y, 160, 28)); if (Tab != TShapes) x.c.AsMain();
+                if (ghost != null) { x.c.AddSmallButton("Place as ghost", () => { var g = ghost(); if (g != null) sys.Command(g); return true; }, ElementBounds.Fixed(0, x.y + 32, 160, 28)); x.c.AddStaticText("See-through, to build by hand (its panel: Ctrl+Shift+G)", x.dim, ElementBounds.Fixed(170, x.y + 38, W - 170, 22)); }
                 x.c.AddSmallButton("Copy command", () => { Copy(string.Join("\n", commands().Select(s => "/vawe " + s))); return true; }, ElementBounds.Fixed(170, x.y, 140, 28));
             }
             var held = HeldMine();
@@ -518,7 +520,7 @@ namespace Vawe.Cui
                 x.c.AddSmallButton("Drop it", () => { sys.Command("cancel " + held.Id); return true; }, ElementBounds.Fixed(430, x.y, 100, 28));
             }
             x.y += ghost != null && commands != null ? 68 : 36;
-            x.c.AddDynamicText(ReplyText(), CairoFont.WhiteSmallText().WithColor(sys.LastReplyError ? new double[] { 1, 0.55, 0.45, 1 } : new double[] { 0.85, 0.85, 1, 1 }), ElementBounds.Fixed(0, x.y, W, 40), "reply");
+            x.c.AddDynamicText(ReplyText(), CairoFont.WhiteSmallText().WithColor(sys.LastReplyError ? new double[] { 1, 0.55, 0.45, 1 } : FacetsLook.Dim), ElementBounds.Fixed(0, x.y, W, 40), "reply");
             x.y += 44;
         }
 

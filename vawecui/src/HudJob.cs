@@ -10,7 +10,7 @@ namespace Vawe.Cui
     {
         readonly CuiSystem sys;
         string layout = "";          // which lines exist; recompose only when this changes
-        const int Width = 420;
+        int width = 420;             // as wide as the longest line, in steps, so it doesn't twitch with every number
 
         public HudJob(ICoreClientAPI capi, CuiSystem sys) : base(capi)
         {
@@ -108,12 +108,19 @@ namespace Vawe.Cui
         {
             var lines = Lines(out bool bar, out float percent);
             if (lines.Count == 0) { if (IsOpened()) TryClose(); layout = ""; return; }
-            string lay = string.Join(",", lines.Select(x => x.key)) + (bar ? "+bar" : "") + $"@{sys.Cfg.HudPosition}{sys.Cfg.HudOffsetX},{sys.Cfg.HudOffsetY}";
-            if (lay != layout || SingleComposer == null) { layout = lay; Compose(lines, bar); }
+            string lay = string.Join(",", lines.Select(x => x.key)) + (bar ? "+bar" : "") + $"@{Wide(lines)},{sys.Cfg.HudPosition}{sys.Cfg.HudOffsetX},{sys.Cfg.HudOffsetY}";
+            if (lay != layout || SingleComposer == null) { layout = lay; width = Wide(lines); Compose(lines, bar); }
             foreach (var (key, text) in lines) SingleComposer.GetDynamicText(key)?.SetNewText(text);
             if (bar) SingleComposer.GetStatbar("bar")?.SetValues(percent, 0, 100);
             if (bar) SingleComposer.GetStatbar("lightbar")?.SetValues(percent, 0, 100);
             if (!IsOpened()) TryOpen();
+        }
+
+        static int Wide(List<(string key, string text)> lines)
+        {
+            var font = CairoFont.WhiteSmallText();
+            double w = lines.Max(l => font.GetTextExtents(l.text).XAdvance) / Vintagestory.API.Config.RuntimeEnv.GUIScale;
+            return Math.Clamp((int)Math.Ceiling((w + 6) / 40) * 40, 280, 640);
         }
 
         void Compose(List<(string key, string text)> lines, bool bar)
@@ -132,16 +139,16 @@ namespace Vawe.Cui
             int y = 0;
             foreach (var (key, text) in lines)
             {
-                compo.AddDynamicText(text, font, ElementBounds.Fixed(0, y, Width, lineH), key);
+                compo.AddDynamicText(text, font, ElementBounds.Fixed(0, y, width, lineH), key);
                 y += lineH;
                 if (key == "job" && bar)
                 {
-                    compo.AddStatbar(ElementBounds.Fixed(0, y + 2, Width, 8), new double[] { 0.35, 0.65, 1.0, 1 }, "bar");
+                    compo.AddStatbar(ElementBounds.Fixed(0, y + 2, width, 8), new double[] { 0.35, 0.65, 1.0, 1 }, "bar");
                     y += 14;
                 }
                 if (key == "light" && bar)
                 {
-                    compo.AddStatbar(ElementBounds.Fixed(0, y + 2, Width, 8), new double[] { 1.0, 0.75, 0.25, 1 }, "lightbar");
+                    compo.AddStatbar(ElementBounds.Fixed(0, y + 2, width, 8), new double[] { 1.0, 0.75, 0.25, 1 }, "lightbar");
                     y += 14;
                 }
             }
