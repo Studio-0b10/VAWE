@@ -2129,6 +2129,7 @@ namespace Vawe
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
             changedNow = 0;
             looksToSet.Clear();
+            StartSeams(job, cell, atOnce);
             if (cfg.KeepBeamSupportMap)
             {
                 VaweExtras.UnregisterBeams(sapi, cell.MinX, cell.MinY, cell.MinZ, cell.MaxX, cell.MaxY, cell.MaxZ);
@@ -2175,6 +2176,7 @@ namespace Vawe
 
             if (atOnce) NoteQuiet(job, ba.StagedBlocks.Keys);
             CommitStill(ba);
+            CommitSeams();
             ApplyBlockEntities(blockEntities);
             ApplyLooks();
             RunAfterPlaced();
@@ -2264,6 +2266,48 @@ namespace Vawe
                     }
         }
 
+        // A torch, ladder, shelf or lantern at the edge of a piece may hang on a block of the next piece, which isn't there yet.
+        // The game asks every block a paste places, a tick later, whether it still holds, and drops those that don't.
+        // So these go in without the game being asked; the players' screens are told of them by hand.
+        IBulkBlockAccessor seams;
+        readonly List<BlockPos> seamSpots = new List<BlockPos>();
+        Cell seamCell;
+        BlockPos seamMin, seamMax; // the whole paste, max exclusive
+
+        void StartSeams(Job job, Cell cell, bool atOnce)
+        {
+            seamSpots.Clear();
+            seams = null; seamCell = null;
+            if (job.Kind != JobKind.Paste || atOnce || job.Schem == null) return;
+            seams = sapi.World.GetBlockAccessorBulkUpdate(false, LightAsPlaced(job));
+            seamCell = cell;
+            seamMin = new BlockPos(job.Origin.X, job.Origin.InternalY, job.Origin.Z, 0);
+            seamMax = new BlockPos(seamMin.X + job.Schem.SizeX, seamMin.Y + job.Schem.SizeY, seamMin.Z + job.Schem.SizeZ, 0);
+        }
+
+        /// <summary>Whether this block has no solid side of its own and touches a piece of the same paste that may come later (beside or above it).</summary>
+        bool OnSeam(BlockPos pos, int solid)
+        {
+            var c = seamCell;
+            if (c == null) return false;
+            int y = pos.InternalY;
+            bool edge = pos.X == c.MinX && pos.X > seamMin.X || pos.X == c.MaxX - 1 && pos.X < seamMax.X - 1
+                     || pos.Z == c.MinZ && pos.Z > seamMin.Z || pos.Z == c.MaxZ - 1 && pos.Z < seamMax.Z - 1
+                     || y == c.MaxY - 1 && y < seamMax.Y - 1;
+            if (!edge) return false;
+            var b = sapi.World.Blocks[solid];
+            return b != null && !BlockFacing.ALLFACES.Any(f => b.SideSolid[f.Index]);
+        }
+
+        void CommitSeams()
+        {
+            seamCell = null;
+            if (seamSpots.Count == 0) return;
+            CommitStill(seams);
+            foreach (var p in seamSpots) sapi.World.BlockAccessor.MarkBlockDirty(p);
+            seamSpots.Clear();
+        }
+
         bool loggedBoth;
 
         /// <summary>Stage a change of the solid and/or liquid layer (-1 = leave that layer alone). The liquid layer is only touched when it really changes.</summary>
@@ -2284,6 +2328,7 @@ namespace Vawe
                 if (heldCount > 0 && (solid >= 0 || fluid >= 0)) Forget(pos, solid >= 0, fluid >= 0);
                 if (flowCount > 0 && fluid >= 0) ForgetFlow(pos);
             }
+            if (solid > 0 && OnSeam(pos, solid)) { ba = seams; seamSpots.Add(pos.Copy()); }
             if (fluidChange) ba.SetBlock(fluid, pos, BlockLayersAccess.Fluid);
             if (solid >= 0) ba.SetBlock(solid, pos);
             blocksWritten++;

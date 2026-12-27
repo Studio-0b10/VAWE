@@ -4,6 +4,7 @@
 - First public release.
 - `//flip up` turns a build upside down properly, and `//flip` to the side mirrors more kinds of blocks: doors, trapdoors, trunks, fences and gates, corner pieces, chests and signs at an angle, snowy stairs and slabs, and sheets on walls. A paste with `mirror:x` or `mirror:z` gets the same.
 - Double doors stay a pair when a build is turned or mirrored.
+- Fixed: in a paste of more than 20,000 blocks, or one with `/vawe paste`, some torches, ladders, shelves and hanging lanterns dropped off where two pieces of the build meet.
 - Fixed: a build with one of the game's angled gears in it could not be pasted turned.
 - README and in-game manual: small fixes, upside down, and what to check before you paste a big build.
 
