@@ -175,9 +175,10 @@ namespace Vawe.Cui
                     if (search.Length > 0 && lists > 0) x.Text($"{lists} batch list(s) match too: see the Batch tab.", 20, true);
                     if (hidden > 0) Switch(x, $"Also show the {hidden} pieces of batch lists", showPieces, v => { showPieces = v; page = 0; Recompose(); });
                 }
-                int pages = Math.Max(1, (all.Count + ListRows - 1) / ListRows);
+                int rows = Math.Clamp((int)((FacetsPlace.Room(capi) - (batch ? 540 : 572)) / 27), 2, ListRows); // fewer lines where the screen is low
+                int pages = Math.Max(1, (all.Count + rows - 1) / rows);
                 page = Math.Clamp(page, 0, pages - 1);
-                foreach (var b in all.Skip(page * ListRows).Take(ListRows))
+                foreach (var b in all.Skip(page * rows).Take(rows))
                 {
                     string name = b.Name;
                     string info = $"{b.SizeX} x {b.SizeY} x {b.SizeZ}" + (b.Blocks >= 0 ? $", {b.Blocks:N0} blocks" : "") + (b.Pieces > 0 ? $", {b.Pieces} pieces" : "")
@@ -196,7 +197,7 @@ namespace Vawe.Cui
             if (spot == 2)
             {
                 Coords(x);
-                x.Text("The build's low north-west corner goes at x y z (lowest point, smallest x and z).", 20, true);
+                if (FacetsPlace.Room(capi) > 640) x.Text("The build's low north-west corner goes at x y z (lowest point, smallest x and z).", 20, true);
             }
             if (!batch) Dropdown(x, "Turn it", RotNames, rot, i => { rot = i; Cmd(); });
             Dropdown(x, "Water and lava", LiquidNames, liquids, i => { liquids = i; Cmd(); });
@@ -368,10 +369,18 @@ namespace Vawe.Cui
             Dropdown(x, "Show", ManGroups, manGroup, i => { manGroup = i; page = 0; Recompose(); });
             SearchBox(x, "Search the manual");
             var all = ManualEntries();
-            const int per = 5;
-            int pages = Math.Max(1, (all.Count + per - 1) / per);
+            // As many as there is room for over the bars, five at most
+            double room = FacetsPlace.Room(capi) - 256, used = 0;
+            var starts = new List<int> { 0 };
+            for (int i = 0; i < all.Count; i++)
+            {
+                double tall = 20 * Lines(all[i].title, 76) + 2 + Lines(all[i].text, 88) * 17 + 4 + (all[i].example != null ? 28 : 0) + 6;
+                if (i > starts[^1] && (used + tall > room || i - starts[^1] == 5)) { starts.Add(i); used = 0; }
+                used += tall;
+            }
+            int pages = starts.Count;
             page = Math.Clamp(page, 0, pages - 1);
-            foreach (var e in all.Skip(page * per).Take(per))
+            foreach (var e in all.Take(page + 1 < pages ? starts[page + 1] : all.Count).Skip(starts[page]))
             {
                 x.c.AddStaticText(e.title, CairoFont.WhiteSmallText().WithColor(FacetsLook.Gold), ElementBounds.Fixed(0, x.y, W, 20 * Lines(e.title, 76) + 2));
                 x.y += 20 * Lines(e.title, 76) + 2;

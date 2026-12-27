@@ -35,19 +35,28 @@ namespace Vawe.Cui
         /// <summary>The letters, a little smaller where a line would not fit.</summary>
         static CairoFont Fit(CairoFont font, string text, double room) { double w = font.GetTextExtents(text).XAdvance / Vintagestory.API.Config.RuntimeEnv.GUIScale; if (w <= room - 2) return font; font = font.Clone(); font.UnscaledFontsize *= Math.Max(.7, (room - 2) / w); return font; }
 
+        /// <summary>Where the columns after the first begin, so that the deepest is as short as it can be.</summary>
+        static List<int> Cuts(List<LookSetting> lines, int columns)
+        {
+            var heads = Enumerable.Range(1, Math.Max(0, lines.Count - 1)).Where(i => lines[i].IsHead).ToList(); var best = new List<int>(); if (columns < 2) return best;
+            foreach (int a in heads) { if (columns == 2) Try(a); else foreach (int b in heads) if (b > a) Try(a, b); } return best;
+            void Try(params int[] cuts) { if (best.Count == 0 || Deepest(lines, cuts) < Deepest(lines, best)) best = cuts.ToList(); }
+        }
+        static double Deepest(List<LookSetting> lines, IList<int> cuts) { double deep = 0, run = 0; for (int i = 0; i < lines.Count; i++) { if (cuts.Contains(i)) run = 0; run += lines[i].Tall; deep = Math.Max(deep, run); } return deep; }
+
         public void Compose()
         {
             var all = pages(); page = Math.Clamp(page, 0, all.Count - 1); var now = all[page]; var font = CairoFont.WhiteSmallText(); var small = CairoFont.WhiteDetailText();
-            // The second column starts at the heading nearest the middle.
-            double sum = now.Lines.Sum(l => l.Tall), run = 0, best = double.MaxValue; int cut = now.Lines.Count; if (now.Lines.Count > 8) for (int i = 0; i < now.Lines.Count; i++) { if (i > 0 && now.Lines[i].IsHead && Math.Abs(run - sum / 2) < best) { best = Math.Abs(run - sum / 2); cut = i; } run += now.Lines[i].Tall; }
-            double w = cut < now.Lines.Count ? 2 * Wide + Gap : Wide + 60, y = GuiStyle.TitleBarHeight + 8; var bg = ElementBounds.Fill.WithFixedPadding(GuiStyle.ElementToDialogPadding); bg.BothSizing = ElementSizing.FitToChildren;
+            // Two columns when there is much, three when two would reach the bars at the foot of the screen. A column starts at a heading.
+            var cuts = Cuts(now.Lines, now.Lines.Count > 8 ? 2 : 1); double room = FacetsPlace.Room(capi) - 170; if (cuts.Count == 1 && Deepest(now.Lines, cuts) > room && capi.Render.FrameWidth / Vintagestory.API.Config.RuntimeEnv.GUIScale > 3 * Wide + 2 * Gap + 50 && Cuts(now.Lines, 3) is { Count: 2 } three && Deepest(now.Lines, three) < Deepest(now.Lines, cuts)) cuts = three;
+            double w = cuts.Count > 0 ? (cuts.Count + 1) * Wide + cuts.Count * Gap : Wide + 60, y = GuiStyle.TitleBarHeight + 8; var bg = ElementBounds.Fill.WithFixedPadding(GuiStyle.ElementToDialogPadding); bg.BothSizing = ElementSizing.FitToChildren;
             var c = capi.Gui.CreateCompo("looksettings-" + title, ElementStdBounds.AutosizedMainDialog.WithAlignment(EnumDialogArea.CenterMiddle)).AddShadedDialogBG(bg).AddDialogTitleBar(title, () => TryClose()).BeginChildElements(bg); var after = new List<Action<GuiComposer>>();
             if (all.Count > 1) { double b = Math.Min(190, (w - 8 * (all.Count - 1)) / all.Count); for (int i = 0; i < all.Count; i++) { int to = i; c.AddToggleButton(all[i].Name, font, _ => capi.Event.EnqueueMainThreadTask(() => { page = to; if (IsOpened()) Compose(); }, "looksettings"), ElementBounds.Fixed(i * (b + 8), y, b, 26), "page" + i); after.Add(k => k.GetToggleButton("page" + to).SetValue(to == page)); } y += 36; }
             if (now.Note != null) { double h = 18 * Math.Ceiling(now.Note.Length * 6.4 / w); c.AddStaticText(now.Note, small, ElementBounds.Fixed(0, y, w, h)); y += h + 6; }
             double top = y, deep = y, x = 0;
             for (int i = 0; i < now.Lines.Count; i++)
             {
-                var l = now.Lines[i]; string key = "line" + i; if (i == cut) { x = Wide + Gap; y = top; }
+                var l = now.Lines[i]; string key = "line" + i; if (cuts.Contains(i)) { x += Wide + Gap; y = top; }
                 if (l.IsHead) c.AddStaticText(l.Label, font.Clone().WithWeight(Cairo.FontWeight.Bold).WithColor(FacetsLook.Mint), ElementBounds.Fixed(x, y + 6, Wide, 22));
                 else if (l.On != null) { c.AddSwitch(v => { l.Turn(v); changed?.Invoke(); }, ElementBounds.Fixed(x, y + 1, 24, 24), key, 24, 3); c.AddStaticText(l.Label, Fit(font, l.Label, Wide - 32), ElementBounds.Fixed(x + 32, y + 4, Wide - 32, 22)); after.Add(k => k.GetSwitch(key).SetValue(l.On())); }
                 else
