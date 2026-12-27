@@ -4,6 +4,7 @@
 - Windows find their own place: never on the bars at the bottom, the map or another open window, at every size of screen and interface. On a screen too low for both, a window starts at the top edge.
 - Drag a window by its title, no unlocking first. It opens there from then on; "Fixed" in the little menu of its title bar gives the place back.
 - The panel on the screen makes room too: it never lies on the map, the name of the block you look at, or the panels of our other mods.
+- On a low screen the lists of the wizard and the manual show fewer lines, so the window stays off the bars.
 
 ## 1.19.0
 - New look for every window and for the panel on the screen: the same dark violet windows as our other mods. Nothing works differently.
