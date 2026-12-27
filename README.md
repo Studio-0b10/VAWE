@@ -76,6 +76,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 **On-screen menus (VAWE CUI), built in and never required**
 - **Wizard and manual (Ctrl+Shift+M):** pick a build from a list with its size and block count, set spot, turn, liquids and speed, preview, confirm. Also shapes with a live outline, fills, batches, undo, the full searchable manual and the server's settings. Each wizard shows the command it sends. Classic mode hides it all.
 - **HUD:** job bar, blocks per second, time left, queue, selection size, speed, amber lighting bar. Top-left by default, movable.
+- **My Creative Mode (`//mcmode` or Ctrl+Shift+F):** flying in creative the way your fingers expect. Forward stays level wherever you look, Space and Shift go up and down at full speed.
 - **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
 - **In the world:** grid lines, chunk borders, true shape outlines, and see-through ghosts made of the real blocks: a held paste shows exactly where it will sit before you confirm, however big (the part near you first, then the rest).
 

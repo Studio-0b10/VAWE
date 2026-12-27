@@ -35,6 +35,7 @@ namespace Vawe.Cui
         WizardDialog wizard;
         WorldOverlay overlay;
         BlockNumberLabels numberLabels;
+        LevelFlight flight;
         public WandLook Wand;
         bool helloSent;
 
@@ -77,6 +78,7 @@ namespace Vawe.Cui
                 .SetMessageHandler<CuiAsk>(a => new AskDialog(api, a).TryOpen());
 
             numberLabels = new BlockNumberLabels(api, this);
+            flight = new LevelFlight(api, this);
             hud = new HudJob(api, this);
             panel = new PanelDialog(api, this);
             settings = new SettingsDialog(api, this);
@@ -220,6 +222,7 @@ namespace Vawe.Cui
             Key("vawecui-faster", "VAWE: faster (/vawe speed)", GlKeys.PageUp, () => ChangeSpeed(+1));
             Key("vawecui-slower", "VAWE: slower (/vawe speed)", GlKeys.PageDown, () => ChangeSpeed(-1));
             Key("vawecui-settings", "VAWE: open VAWE CUI settings", GlKeys.O, () => { if (settings.IsOpened()) settings.TryClose(); else settings.TryOpen(); return true; });
+            Key("vawecui-flight", "VAWE: My Creative Mode (level flight) on or off", GlKeys.F, () => { Capi.ShowChatMessage(flight.Switch()); return true; });
             Key("vawecui-wizard", "VAWE: open the wizard and manual", GlKeys.M, () => { if (Cfg.ClassicMode || State?.GhostOnly == true) return false; if (wizard.IsOpened()) wizard.TryClose(); else wizard.TryOpen(); return true; });
             Key("vawecui-ghost", "VAWE: open the ghost panel (build by hand)", GlKeys.G, () => { OpenGhostDialog(); return true; });
             Key("vawecui-ghostup", "VAWE: ghost, next layer up", GlKeys.Up, () => { if (Plan == null) return false; Command("ghost next"); return true; });
@@ -252,6 +255,7 @@ namespace Vawe.Cui
         {
             overlay?.Dispose();
             numberLabels?.Dispose();
+            flight?.Dispose();
             Ghosts?.Dispose();
             Wand?.Dispose();
             hud?.Dispose();

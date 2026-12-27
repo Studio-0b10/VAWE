@@ -35,6 +35,7 @@ The on-screen side of [VAWE](../README.md) (Vintage Async WorldEdit): it shows w
 | Manual | Every command with a one-line explanation and an example, the guides (block mixes, masks, batch lists), search, and Copy (or Try it, for commands that change nothing). Made from VAWE's README when the mod is built, so they always match |
 | Server settings | The server's `vawe.json` values with what each one does (VAWE 1.8+) |
 | Classic mode | Hides the wizard and manual for players who want just the commands |
+| My Creative Mode (`//mcmode` or Ctrl+Shift+F) | Flying in creative the way your fingers expect: forward and back stay level wherever you look, Space and Shift go up and down at full speed. Only for you and only while flying in creative or spectator. It stays as you left it, also after a restart. The game's own `.lockfly` and gliding are left alone |
 | Wand look | A sharper wizard staff (its own model: a gnarled staff with a glowing blue gem held in four claws, blue sparks, its own name and tooltip), or pick your own look for the magic wand: what the server chose, staff, axe or vanilla. Only you see your choice |
 
 Hold a job with `/vawe preview on`: your next paste, fill or shape waits with its box, outline or ghost until you build or drop it.
@@ -54,11 +55,12 @@ All are Ctrl+Shift plus a key, and can be changed in the game's Controls setting
 | Ctrl+Shift+O | Open the settings |
 | Ctrl+Shift+M | Open the wizard and manual |
 | Ctrl+Shift+G | Open the ghost panel (build by hand) |
+| Ctrl+Shift+F | My Creative Mode on or off (`//mcmode`) |
 | Ctrl+Shift+Up / Down | Ghost: one layer up or down (`/vawe ghost next`, `prev`) |
 
 ## Settings
 
-The settings window (Ctrl+Shift+O, or Settings in the panel) has the ones people change most, in four groups. All of them are in `ModConfig/vawecui.json` in your game data folder.
+The settings window (Ctrl+Shift+O, or Settings in the panel) has the ones people change most, in five groups. All of them are in `ModConfig/vawecui.json` in your game data folder.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -70,6 +72,7 @@ The settings window (Ctrl+Shift+O, or Settings in the panel) has the ones people
 | `HudSpeed` | true | HUD: speed and server load |
 | `HudWandHint` | true | HUD: how to select, when you hold the wand and have no selection |
 | `HudLightingWarning` | true | HUD: "Lighting in progress: more VAWE commands now are not recommended" while the lighting stage runs or waits |
+| `MyCreativeMode` | false | My Creative Mode: level flight, up and down at full speed |
 | `BlockNumbers` | true | In Creative, show each block's number (to type in commands) on its tooltip and when you look at it |
 | `HudPosition` | "topleft" | Screen corner for the HUD: `topleft`, `topright` (where the minimap is), `bottomleft`, `bottomright` |
 | `HudOffsetX`, `HudOffsetY` | 0 | Move the HUD from its corner (pixels; + is right and down) |

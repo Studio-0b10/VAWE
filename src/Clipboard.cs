@@ -140,7 +140,7 @@ namespace Vawe
             {
                 var r = job.Region;
                 var at = Dims.Real(r.Min);
-                foreach (var e in sapi.World.GetEntitiesInsideCuboid(at, Dims.Real(r.Max).AddCopy(1, 1, 1), e => !(e is EntityPlayer)))
+                foreach (var e in sapi.World.GetEntitiesInsideCuboid(at, Dims.Real(r.Max).AddCopy(1, 1, 1), e => !(e is EntityPlayer or EntityItem)))
                 {
                     if (!r.Contains((int)Math.Floor(e.Pos.X), (int)Math.Floor(e.Pos.InternalY), (int)Math.Floor(e.Pos.Z))) continue;
                     e.OnStoreCollectibleMappings(clip.S.BlockCodes, clip.S.ItemCodes);

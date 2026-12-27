@@ -27,6 +27,9 @@ namespace Vawe.Cui
         /// <summary>In Creative: the number to type for a block, on its tooltip and when you look at it.</summary>
         public bool BlockNumbers = true;
 
+        /// <summary>My Creative Mode (//mcmode). While flying in Creative or Spectator: forward stays level wherever you look, up and down go at full speed.</summary>
+        public bool MyCreativeMode = false;
+
         /// <summary>Lines along the edges of your WorldEdit selection.</summary>
         public bool SelectionBox = true;
         /// <summary>Grid lines on the faces of your selection.</summary>

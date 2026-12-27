@@ -745,6 +745,7 @@ namespace Vawe
         {
             var sch = new VaweSchematic();
             sch.AddArea(sapi.World, start, end);
+            sch.EntitiesUnpacked.RemoveAll(e => e is EntityItem); // things lying on the ground are not part of the build
             if (!sch.Pack(sapi.World, start)) return "VAWE: could not pack the area (too big?).";
             var guests = SidingGuests.In(sapi, start.X, start.Y, start.Z, end.X, end.Y, end.Z);
             var off = sch.PackedOffset;

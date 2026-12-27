@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.0
+- My Creative Mode, MC mode for short: flying the way your fingers expect. Forward stays level wherever you look, and Space and Shift go up and down at full speed. Type `//mcmode`, press Ctrl+Shift+F, or use the switch in the settings window. It is off until you turn it on.
+- Fixed: things lying on the ground were saved with a build, and every paste made copies of them. They stay out now, also when you paste an older file.
+
 ## 1.21.0
 - First public release.
 - `//flip up` turns a build upside down properly, and `//flip` to the side mirrors more kinds of blocks: doors, trapdoors, trunks, fences and gates, corner pieces, chests and signs at an angle, snowy stairs and slabs, and sheets on walls. A paste with `mirror:x` or `mirror:z` gets the same.

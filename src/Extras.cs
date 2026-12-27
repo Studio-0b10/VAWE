@@ -155,6 +155,7 @@ namespace Vawe
                     var reader = new BinaryReader(ms);
                     cls = reader.ReadString();
                     var e = sapi.World.ClassRegistry.CreateEntity(cls);
+                    if (e is EntityItem) continue; // files saved before 1.22.0 can hold things that lay on the ground: every paste would copy them
                     e.FromBytes(reader, false, ((IServerWorldAccessor)sapi.World).RemappedEntities);
                     e.DidImportOrExport(origin);
                     if (sapi.World.GetEntityType(e.Code) == null) { sapi.Logger.Warning($"[vawe] entity {e.Code} is not in this game, skipped"); continue; }
