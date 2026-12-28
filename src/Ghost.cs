@@ -416,6 +416,7 @@ namespace Vawe
                     p.Seq++;
                     var owner = sapi.World.PlayerByUid(spec.Owner) as IServerPlayer;
                     if (p.CutOff > 0) owner?.SendMessage(GlobalConstants.GeneralChatGroup, $"Ghost {p.Label}: {p.CutOff:N0} blocks are outside the world and left out.", EnumChatType.Notification);
+                    if (owner != null) ExpectAnomalies(spec.Owner, job.Minecraft, schem.BlockCodes?.Values, "ghost " + p.Label); // once: ghosts come back after every restart
                 }, "vawe-ghost");
             });
         }

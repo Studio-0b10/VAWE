@@ -55,7 +55,7 @@ namespace Vawe
             StartCuiLink();
             StartTies();
             StartHooks();
-            api.Event.PlayerDisconnect += pl => DropPreview(pl.PlayerUID);
+            api.Event.PlayerDisconnect += pl => { DropPreview(pl.PlayerUID); ForgetAnomalies(pl.PlayerUID); };
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { lightGuard?.Release(); CloseUnfinished(); RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
             // (no RestoreFalling on world save any more: see Liquids.cs)
@@ -919,7 +919,8 @@ namespace Vawe
         {
             string error = null;
             BlockSchematic schem;
-            if (Mc.McImport.IsMinecraftFile(path)) schem = Mc.McImport.Convert(sapi, path, out job.McNote, Math.Max(1, cfg.MaxImportSize));
+            job.Minecraft = Mc.McImport.IsMinecraftFile(path);
+            if (job.Minecraft) schem = Mc.McImport.Convert(sapi, path, out job.McNote, Math.Max(1, cfg.MaxImportSize));
             else
             {
                 // read as a VAWE schematic, so the extras from /vawe export come along (plain WorldEdit files read the same)
@@ -1116,6 +1117,7 @@ namespace Vawe
             msg += LiquidText(job) + FlowText(job);
             if (s.Entities?.Count > 0) msg += cfg.PasteEntities ? $" {s.Entities.Count} creature(s)/armor stand(s) in the file are placed when the paste is done." : $" {s.Entities.Count} creature(s)/entities in the file are not placed (PasteEntities is off in the config).";
             Tell(job, msg);
+            ExpectAnomalies(job.OwnerUid, job.Minecraft, s.BlockCodes?.Values, job.Group > 0 ? "batch" + job.Group : null);
             job.Ready = true;
         }
 

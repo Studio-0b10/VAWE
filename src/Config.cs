@@ -73,7 +73,7 @@ namespace Vawe
         /// <summary>Save what was replaced to disk, so "/vawe undo" can put it back.</summary>
         public bool UndoEnabled = true;
 
-        /// <summary>How many big edits can be undone (older undo data is deleted). Before 1.23.4 this was 3.</summary>
+        /// <summary>How many big edits can be undone (older undo data is deleted). Before 1.23.5 this was 3.</summary>
         public int UndoJobsKept = 15;
 
         /// <summary>Undo data of big edits may take this much disk space, in MB: older steps go when it is more. The newest three always stay. 0 = no limit.</summary>

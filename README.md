@@ -561,15 +561,27 @@ Ideas, not promises:
 - For the build-by-hand ghost: a next-block path and sharing one between players.
 - As separate optional mods, so VAWE stays lean: survival building tools that use real materials, and generators for villages and dungeons.
 
-## Help and bug reports
+## Report anomalies
 
-VAWE is a hobby project: we fix things as time allows.
+Minecraft builds, and builds with blocks from other mods: expect anomalies. Please report anomalies so we can test and fix. Write in [Issues](https://github.com/Studio-0b10/VAWE/issues) or as a comment on the mod's page, with:
 
-- Report bugs in [Issues](https://github.com/Studio-0b10/VAWE/issues) or as a comment on the mod's page. Say what you typed, and attach `server-main.log`, `client-main.log` and your mod list.
-- We can't test with paid or private mods.
-- Some crashes only happen with your world or on your PC. We may ask you to try a test build.
-- When the crash turns out to be in another mod, we tell its author.
-- Back up your world before you try any world editor on it, this one included.
+- your VAWE version and game version, and your mod list,
+- what you did: the command you typed or the button you pressed, and for a Minecraft build the file, if you may share it,
+- a screenshot, if you can see it (F12 in the game),
+- after a crash the crash report, else `client-main.log` and `server-main.log`.
+
+Where to find them:
+
+| | Windows | Linux |
+|---|---|---|
+| Crash report: `client-crash.log`, on a server `server-crash.log` | `%APPDATA%\VintagestoryData\Logs` | `~/.config/VintagestoryData/Logs` |
+| Screenshots | `Pictures\Vintagestory` | `~/Pictures/Vintagestory` |
+
+A server started with its own data folder keeps its logs there. Logs can hold private things, such as server addresses and player names: look through them and take those out before you post.
+
+VAWE is a hobby project: we fix things as time allows. We can't test with paid or private mods. Some crashes only happen with your world or on your PC, so we may ask you to try a test build. When the crash turns out to be in another mod, we tell its author.
+
+Back up your world before big edits. Use at your own risk, you castle-building nerds.
 
 ## Building from source
 

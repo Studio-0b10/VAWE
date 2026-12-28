@@ -88,6 +88,7 @@ namespace Vawe
                     if (sapi.World.PlayerByUid(uid) is IServerPlayer p2 && p2.ConnectionState == EnumClientState.Playing && cuiClients.ContainsKey(uid))
                     {
                         cuiChannel.SendPacket(r, p2);
+                        if (r.Error == null) ExpectAnomalies(uid, true, null);
                         if (r.Error == null) cuiChannel.SendPacket(BuildList(false, out _), p2);
                     }
                 }, "vawe-upload");

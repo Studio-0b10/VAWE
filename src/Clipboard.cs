@@ -496,7 +496,7 @@ namespace Vawe
         // ------------------------------------------------------------------ files
 
         /// <summary>//schem load: reads the file in the background. A paste typed meanwhile waits for it.</summary>
-        void LoadClip(Clip clip, string path, Action<string> say)
+        void LoadClip(Clip clip, string path, string uid, Action<string> say)
         {
             Task.Run(() =>
             {
@@ -525,6 +525,7 @@ namespace Vawe
                 {
                     if (clip.Error != null) foreach (var kv in clipboards.Where(kv => kv.Value == clip).ToList()) clipboards.Remove(kv.Key);
                     say(clip.Error ?? $"{Path.GetFileName(path)} loaded: {clip.Region.W}x{clip.Region.H}x{clip.Region.L}, {clip.S.Indices.Count:N0} blocks. Paste it with //paste." + (note != null ? " " + note : ""));
+                    if (clip.Error == null) ExpectAnomalies(uid, note != null, clip.S.BlockCodes?.Values);
                 }, "vawe-load");
             });
         }

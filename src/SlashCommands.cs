@@ -536,7 +536,7 @@ namespace Vawe
                         var clip = new Clip { Name = name, Region = Region.Box(new BlockPos(0, 0, 0, 0), new BlockPos(0, 0, 0, 0)) };
                         clipboards[Uid(a)] = clip;
                         string uid = a.Caller.Player?.PlayerUID;
-                        LoadClip(clip, path, msg => Tell(new Job { OwnerUid = uid }, msg));
+                        LoadClip(clip, path, uid, msg => Tell(new Job { OwnerUid = uid }, msg));
                         return Ok($"Reading {Path.GetFileName(path)}...");
                     }
                 case "save":

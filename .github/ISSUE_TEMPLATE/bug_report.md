@@ -5,7 +5,7 @@ labels: bug
 ---
 
 **Game version:** (e.g. 1.22.7)
-**Mod version:**
+**VAWE version:**
 **Single player or server:**
 **Other mods:** (count, or attach the list)
 
@@ -15,4 +15,6 @@ labels: bug
 
 **What happened instead?**
 
-**Logs:** attach `client-main.log` and/or `server-main.log` from the `Logs` folder.
+**Logs:** after a crash `client-crash.log` or `server-crash.log`, else `client-main.log` and `server-main.log`, from the `Logs` folder. A log can hold server addresses and player names: look before you post.
+
+**Screenshot:** (F12 in the game; they are in `Pictures/Vintagestory`)

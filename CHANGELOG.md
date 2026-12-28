@@ -1,6 +1,7 @@
 # Changelog
 
-## 1.23.4
+## 1.23.5
+- A Minecraft build, and the first build with blocks from other mods, now says in the chat: expect anomalies, please report anomalies. What to send and where to find it is in the README.
 - `//undo` remembers more: the 15 newest big edits instead of 3. `UndoJobsKept` in `ModConfig/vawe.json` sets how many, and the new `UndoDiskMB` how much disk space they may take (2 GB).
 - Fixed: after undoing a big edit, some grass, torches, fences and benches were gone or had another shape, where two pieces of the work met. An undo puts back exactly what stood there.
 - Fixed: undoing a `//cut` could leave out parts of big furniture from other mods, such as an organ, where it crossed a chunk border.
