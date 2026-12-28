@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.23.0
+## 1.23.1
 - **Minecraft builds from your own PC.** The wizard has a new tab, Import: pick a file or drag it onto the game window, and it goes to the server, ready to paste with its ghost first. By default only admins may send files; `UploadPrivilege`, `MaxUploadMB` and `MaxUploadsPerPlayer` in `ModConfig/vawe.json` decide.
 - **A new converter,** the one from our app MC2VS. Doors, trapdoors, chests, beds, ladders and signs come in, turned the right way, signs with their text. It knows the blocks of the newest Minecraft versions and of many Minecraft mods, reads structure files (`.nbt`), and carves Chisels & Bits blocks.
 - **Warnings before you paste** a Minecraft build: lava close to wood, gold and other metal, torches that burn out, lots of farms and chests.
