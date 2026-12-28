@@ -32,7 +32,7 @@ namespace Vawe
 
         static readonly string[] MaskWords = { "air", "solid", "existing", "any", "surface", "exposed", "liquid" };
 
-        Mc.McMapper mcNames;
+        Buildport.Core.McMapper mcNames;
 
         /// <summary>What the Minecraft import makes of a Minecraft block name, or null when it only guesses.</summary>
         string FromMinecraft(string name)
@@ -41,10 +41,8 @@ namespace Vawe
             {
                 if (mcNames == null)
                 {
-                    var world = sapi.World;
-                    mcNames = new Mc.McMapper(c => world.GetBlock(new AssetLocation(c)) != null,
-                        c => { var b = world.GetBlock(new AssetLocation(c)); return b != null && b.SideSolid.All && !b.ForFluidsLayer; },
-                        world.Blocks.Where(b => b?.Code != null).Select(b => b.Code.ToString()).ToList(), Mc.McImport.LoadConfig(sapi));
+                    var reg = Mc.McImport.LiveBlocks(sapi);
+                    mcNames = new Buildport.Core.McMapper(reg.Exists, reg.IsCube, reg.Codes, Mc.McImport.LoadConfig(sapi));
                 }
                 var r = mcNames.Map(name.Contains(':') ? name : "minecraft:" + name);
                 return r?.Code != null && r.Source is "list" or "rule" ? r.Code : null;

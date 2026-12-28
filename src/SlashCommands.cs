@@ -513,7 +513,7 @@ namespace Vawe
                 case "list": case "ls": case "all":
                     {
                         var files = Directory.EnumerateFiles(WorldEditFolder(), "*.*", SearchOption.AllDirectories)
-                            .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McReader.IsMinecraftFile(f)).Select(f => Path.GetRelativePath(WorldEditFolder(), f).Replace('\\', '/'))
+                            .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McImport.IsMinecraftFile(f)).Select(f => Path.GetRelativePath(WorldEditFolder(), f).Replace('\\', '/'))
                             .Where(f => name.Length == 0 || f.Contains(name, StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
                         if (files.Count == 0) return Ok(name.Length == 0 ? "No schematics saved yet." : $"No schematic with '{name}' in its name.");
                         return Ok($"{files.Count} schematic(s):\n" + string.Join("\n", files.Take(40)) + (files.Count > 40 ? $"\n... and {files.Count - 40} more. //schem list <part of the name> narrows it down." : ""));

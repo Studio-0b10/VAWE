@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Vawe.Mc
+namespace Buildport.Core
 {
     /// <summary>Turns pre-1.13 numeric block ids (id + 4-bit data) into modern block state names.</summary>
     public static class McLegacy
@@ -14,6 +14,12 @@ namespace Vawe.Mc
         static string W(int i) => Woods[i % 6];
         static string Stairs(string mat, int m) => $"minecraft:{mat}_stairs[facing={StairFacing[m & 3]},half={((m & 4) != 0 ? "top" : "bottom")}]";
         static string Slab(string mat, int m) => $"minecraft:{mat}_slab[type={((m & 8) != 0 ? "top" : "bottom")}]";
+        static readonly string[] DoorFacing = { "east", "south", "west", "north" };
+        static readonly string[] TrapFacing = { "north", "south", "west", "east" };
+        /// <summary>The lower half knows the direction and whether it is open, the upper half the hinge (Passes.CleanTwoBlockThings brings them together).</summary>
+        static string Door(string mat, int m) => (m & 8) != 0
+            ? $"minecraft:{mat}_door[half=upper,hinge={((m & 1) != 0 ? "right" : "left")}]"
+            : $"minecraft:{mat}_door[facing={DoorFacing[m & 3]},half=lower,open={((m & 4) != 0 ? "true" : "false")}]";
         static string Axis(int m) => ((m >> 2) & 3) switch { 1 => "x", 2 => "z", _ => "y" };
 
         static readonly string[] StoneSlabs = { "smooth_stone", "sandstone", "oak", "cobblestone", "brick", "stone_brick", "nether_brick", "quartz" };
@@ -23,7 +29,9 @@ namespace Vawe.Mc
         {
             string s = Known(id, m);
             if (s != null) return s;
-            if (names != null && names.TryGetValue(id, out var n)) return n.Contains(':') ? n : "minecraft:" + n;
+            // A mod block: its variants share one name and differ by the number (meta) alone, so keep it.
+            if (names != null && names.TryGetValue(id, out var n) && !n.StartsWith("minecraft:") && LegacyModNames.Resolve(n.Contains(':') ? n : "minecraft:" + n, m) is string named) return named;
+            if (names != null && names.TryGetValue(id, out n)) return (n.Contains(':') ? n : "minecraft:" + n) + (m != 0 && !n.StartsWith("minecraft:") ? $"[meta={m}]" : "");
             return $"legacy:{id}:{m}";
         }
 
@@ -62,7 +70,7 @@ namespace Vawe.Mc
                 case 32: return "minecraft:dead_bush";
                 case 35: return $"minecraft:{Colors[m]}_wool";
                 case 37: return "minecraft:dandelion";
-                case 38: return "minecraft:poppy";
+                case 38: return m switch { 1 => "minecraft:blue_orchid", 2 => "minecraft:allium", 3 => "minecraft:azure_bluet", 4 => "minecraft:red_tulip", 5 => "minecraft:orange_tulip", 6 => "minecraft:white_tulip", 7 => "minecraft:pink_tulip", 8 => "minecraft:oxeye_daisy", _ => "minecraft:poppy" };
                 case 39: return "minecraft:brown_mushroom";
                 case 40: return "minecraft:red_mushroom";
                 case 41: return "minecraft:gold_block";
@@ -86,15 +94,15 @@ namespace Vawe.Mc
                 case 59: return "minecraft:wheat";
                 case 60: return "minecraft:farmland";
                 case 61: case 62: return $"minecraft:furnace[facing={Facing6[GameMathClamp(m, 2, 5)]}]";
-                case 63: return "minecraft:oak_sign";
-                case 64: return "minecraft:oak_door";
+                case 63: return $"minecraft:oak_sign[rotation={m & 15}]";
+                case 64: return Door("oak", m);
                 case 65: return $"minecraft:ladder[facing={Facing6[GameMathClamp(m, 2, 5)]}]";
                 case 66: return "minecraft:rail";
                 case 67: return Stairs("cobblestone", m);
                 case 68: return $"minecraft:oak_wall_sign[facing={Facing6[GameMathClamp(m, 2, 5)]}]";
                 case 69: return "minecraft:lever";
                 case 70: return "minecraft:stone_pressure_plate";
-                case 71: return "minecraft:iron_door";
+                case 71: return Door("iron", m);
                 case 72: return "minecraft:oak_pressure_plate";
                 case 73: case 74: return "minecraft:redstone_ore";
                 case 75: case 76: return "minecraft:redstone_torch";
@@ -116,11 +124,11 @@ namespace Vawe.Mc
                 case 92: return "minecraft:cake";
                 case 93: case 94: return "minecraft:repeater";
                 case 95: return $"minecraft:{Colors[m]}_stained_glass";
-                case 96: return $"minecraft:oak_trapdoor[half={((m & 8) != 0 ? "top" : "bottom")},open={((m & 4) != 0 ? "true" : "false")}]";
+                case 96: return $"minecraft:oak_trapdoor[facing={TrapFacing[m & 3]},half={((m & 8) != 0 ? "top" : "bottom")},open={((m & 4) != 0 ? "true" : "false")}]";
                 case 97: return "minecraft:infested_stone";
                 case 98: return m switch { 1 => "minecraft:mossy_stone_bricks", 2 => "minecraft:cracked_stone_bricks", 3 => "minecraft:chiseled_stone_bricks", _ => "minecraft:stone_bricks" };
-                case 99: return "minecraft:brown_mushroom_block";
-                case 100: return "minecraft:red_mushroom_block";
+                case 99: return m == 10 || m == 15 ? "minecraft:mushroom_stem" : "minecraft:brown_mushroom_block";
+                case 100: return m == 10 || m == 15 ? "minecraft:mushroom_stem" : "minecraft:red_mushroom_block";
                 case 101: return "minecraft:iron_bars";
                 case 102: return "minecraft:glass_pane";
                 case 103: return "minecraft:melon";
@@ -183,7 +191,7 @@ namespace Vawe.Mc
                 case 164: return Stairs("dark_oak", m);
                 case 165: return "minecraft:slime_block";
                 case 166: return "minecraft:barrier";
-                case 167: return $"minecraft:iron_trapdoor[half={((m & 8) != 0 ? "top" : "bottom")},open={((m & 4) != 0 ? "true" : "false")}]";
+                case 167: return $"minecraft:iron_trapdoor[facing={TrapFacing[m & 3]},half={((m & 8) != 0 ? "top" : "bottom")},open={((m & 4) != 0 ? "true" : "false")}]";
                 case 168: return m == 1 ? "minecraft:prismarine_bricks" : m == 2 ? "minecraft:dark_prismarine" : "minecraft:prismarine";
                 case 169: return "minecraft:sea_lantern";
                 case 170: return $"minecraft:hay_block[axis={Axis(m)}]";
@@ -191,7 +199,7 @@ namespace Vawe.Mc
                 case 172: return "minecraft:terracotta";
                 case 173: return "minecraft:coal_block";
                 case 174: return "minecraft:packed_ice";
-                case 175: return m switch { 0 => "minecraft:sunflower", 1 => "minecraft:lilac", 2 => "minecraft:tall_grass", 3 => "minecraft:large_fern", 4 => "minecraft:rose_bush", 5 => "minecraft:peony", _ => "minecraft:tall_grass" };
+                case 175: return (m & 8) != 0 ? "minecraft:tall_grass[half=upper]" : (m switch { 0 => "minecraft:sunflower", 1 => "minecraft:lilac", 2 => "minecraft:tall_grass", 3 => "minecraft:large_fern", 4 => "minecraft:rose_bush", 5 => "minecraft:peony", _ => "minecraft:tall_grass" }) + "[half=lower]";
                 case 176: return "minecraft:white_banner";
                 case 177: return "minecraft:white_wall_banner";
                 case 179: return m == 1 ? "minecraft:chiseled_red_sandstone" : m == 2 ? "minecraft:cut_red_sandstone" : "minecraft:red_sandstone";
@@ -208,11 +216,11 @@ namespace Vawe.Mc
                 case 190: return "minecraft:jungle_fence";
                 case 191: return "minecraft:dark_oak_fence";
                 case 192: return "minecraft:acacia_fence";
-                case 193: return "minecraft:spruce_door";
-                case 194: return "minecraft:birch_door";
-                case 195: return "minecraft:jungle_door";
-                case 196: return "minecraft:acacia_door";
-                case 197: return "minecraft:dark_oak_door";
+                case 193: return Door("spruce", m);
+                case 194: return Door("birch", m);
+                case 195: return Door("jungle", m);
+                case 196: return Door("acacia", m);
+                case 197: return Door("dark_oak", m);
                 case 198: return "minecraft:end_rod";
                 case 199: return "minecraft:chorus_plant";
                 case 200: return "minecraft:chorus_flower";
@@ -242,3 +250,4 @@ namespace Vawe.Mc
         static int GameMathClamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;
     }
 }
+

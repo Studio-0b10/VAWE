@@ -501,7 +501,7 @@ namespace Vawe
                 string note = null;
                 try
                 {
-                    BlockSchematic read = Mc.McReader.IsMinecraftFile(path) ? Mc.McImport.Convert(sapi, path, out note, Math.Max(1, cfg.MaxImportSize)) : JsonConvert.DeserializeObject<VaweSchematic>(File.ReadAllText(path));
+                    BlockSchematic read = Mc.McImport.IsMinecraftFile(path) ? Mc.McImport.Convert(sapi, path, out note, Math.Max(1, cfg.MaxImportSize)) : JsonConvert.DeserializeObject<VaweSchematic>(File.ReadAllText(path));
                     if (read == null) throw new InvalidDataException("the file is empty");
                     var s = read as VaweSchematic ?? new VaweSchematic
                     {

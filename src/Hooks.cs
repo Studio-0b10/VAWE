@@ -47,7 +47,7 @@ namespace Vawe
             {
                 string find = t.GetString("find"), folder = WorldEditFolder();
                 return new JArray(Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories)
-                    .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McReader.IsMinecraftFile(f))
+                    .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McImport.IsMinecraftFile(f))
                     .Select(f => (name: Path.GetRelativePath(folder, f).Replace('\\', '/'), file: f))
                     .Where(f => string.IsNullOrEmpty(find) || f.name.Contains(find, StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.name)
                     .Select(f => new JObject { ["name"] = f.name.EndsWith(".json") ? f.name[..^5] : f.name, ["kb"] = new FileInfo(f.file).Length / 1024, ["minecraft"] = !f.file.EndsWith(".json", StringComparison.OrdinalIgnoreCase) }));

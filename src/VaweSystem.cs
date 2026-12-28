@@ -467,7 +467,7 @@ namespace Vawe
         {
             string filter = args.Parsers[0].IsMissing ? null : (string)args[0];
             var files = Directory.GetFiles(WorldEditFolder(), "*.*", SearchOption.AllDirectories)
-                .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McReader.IsMinecraftFile(f))
+                .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McImport.IsMinecraftFile(f))
                 .Select(f => Path.GetRelativePath(WorldEditFolder(), f).Replace('\\', '/'))
                 .Select(f => f.EndsWith(".json") ? f[..^5] : f)
                 .Where(f => filter == null || f.Contains(filter, StringComparison.OrdinalIgnoreCase))
@@ -855,11 +855,11 @@ namespace Vawe
             }
             string root = WorldEditFolder();
             string p = Path.Combine(root, file);
-            if (Mc.McReader.IsMinecraftFile(p) && File.Exists(p)) return p;
+            if (Mc.McImport.IsMinecraftFile(p) && File.Exists(p)) return p;
             if (!p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             {
                 if (!File.Exists(p + ".json"))
-                    foreach (var ext in Mc.McReader.Extensions)
+                    foreach (var ext in Mc.McImport.Extensions)
                         if (File.Exists(p + ext)) return p + ext;
                 p += ".json";
             }
@@ -880,7 +880,7 @@ namespace Vawe
                 if (want.Length == 0) return "";
                 var names = Directory.EnumerateFiles(WorldEditFolder(), "*.*", SearchOption.AllDirectories)
                     .Where(f => lists ? f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                                      : f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McReader.IsMinecraftFile(f))
+                                      : f.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || Mc.McImport.IsMinecraftFile(f))
                     .Select(Path.GetFileNameWithoutExtension).Distinct().ToList();
                 var best = names.Select(n => (n, d: Edits(want, n.ToLowerInvariant())))
                     .Where(t => t.d <= Math.Max(2, want.Length / 4) || (want.Length >= 4 && t.n.ToLowerInvariant().Contains(want)))
@@ -906,7 +906,7 @@ namespace Vawe
         {
             string error = null;
             BlockSchematic schem;
-            if (Mc.McReader.IsMinecraftFile(path)) schem = Mc.McImport.Convert(sapi, path, out job.McNote, Math.Max(1, cfg.MaxImportSize));
+            if (Mc.McImport.IsMinecraftFile(path)) schem = Mc.McImport.Convert(sapi, path, out job.McNote, Math.Max(1, cfg.MaxImportSize));
             else
             {
                 // read as a VAWE schematic, so the extras from /vawe export come along (plain WorldEdit files read the same)
