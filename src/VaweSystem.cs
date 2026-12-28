@@ -2150,7 +2150,8 @@ namespace Vawe
                 undoSnap = BlockSchematic.LoadFromFile(cell.UndoFile, ref err);
                 if (undoSnap == null) { sapi.Logger.Warning($"[vawe] Undo piece {cell.UndoFile} unreadable: {err}"); (job.Failed ??= new List<string>()).Add(Show(new BlockPos(cell.MinX, cell.MinY, cell.MinZ))); return; }
             }
-            if (job.Undo != null && !cell.NoSnapshot) Snapshot(job, cell, oldGuests, oldControllers, cell.Sparse && undoSnap != null ? new HashSet<uint>(undoSnap.Indices) : null);
+            List<(BlockPos pos, Block block)> beside = null;
+            if (job.Undo != null && !cell.NoSnapshot) beside = PartsBeside(cell, Snapshot(job, cell, oldGuests, oldControllers, cell.Sparse && undoSnap != null ? new HashSet<uint>(undoSnap.Indices) : null));
             if (oldGuests.Count > 0)
             {
                 if (job.Kind == JobKind.Undo) SidingGuests.Clear(sapi, oldGuests);
@@ -2222,6 +2223,7 @@ namespace Vawe
             ApplyBlockEntities(blockEntities);
             ApplyLooks();
             RunAfterPlaced();
+            NoteTakenAlong(job, beside);
             TidyMultiblocks(job, cell, oldControllers);
             if (atOnce && undoSnap?.DecorIndices?.Count > 0) (job.QuietDecors ??= new List<(BlockSchematic, BlockPos)>()).Add((undoSnap, new BlockPos(cell.MinX, cell.MinY, cell.MinZ)));
             else if (undoSnap?.DecorIndices?.Count > 0)
@@ -2515,7 +2517,7 @@ namespace Vawe
         }
 
         /// <summary>Record the current blocks of a cell (solid + fluid layer + block entities) into a small schematic file.</summary>
-        void Snapshot(Job job, Cell cell, List<SidingGuest> guests = null, List<(BlockPos, Block)> controllers = null, HashSet<uint> only = null)
+        BlockSchematic Snapshot(Job job, Cell cell, List<SidingGuest> guests = null, List<(BlockPos, Block)> controllers = null, HashSet<uint> only = null)
         {
             var snap = new BlockSchematic { SizeX = cell.MaxX - cell.MinX, SizeY = cell.MaxY - cell.MinY, SizeZ = cell.MaxZ - cell.MinZ, GameVersion = GameVersion.ShortGameVersion };
             snap.BlockCodes ??= new Dictionary<int, AssetLocation>();
@@ -2558,6 +2560,7 @@ namespace Vawe
             if (guests?.Count > 0) { var gj = JsonConvert.SerializeObject(guests); job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path + ".guests", gj))); }
             job.PendingWrites.Add(Task.Run(() => File.WriteAllText(path, snap.ToJson())));
             if (job.PendingWrites.Count > 64) job.PendingWrites.RemoveAll(t => t.IsCompleted);
+            return snap;
         }
 
         void FinishJob(Job job, bool cancelled)

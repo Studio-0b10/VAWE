@@ -72,7 +72,7 @@ namespace Vawe
                         if (Inside(cell, s)) continue; // the piece wrote this spot itself
                         var f = acc.GetBlock(s);
                         if (f is not BlockMultiblock) continue;
-                        if (job.Undo != null) (job.Undo.FillersBack ??= new List<string>()).Add($"{s.X},{s.Y},{s.Z},{f.Code}");
+                        if (job.Undo != null) (job.Undo.FillersBack ??= new List<string>()).Add($"{s.X},{s.InternalY},{s.Z},{f.Code}");
                         gone.Add(s);
                     }
                 }
@@ -82,6 +82,47 @@ namespace Vawe
                 CommitStill(ba);
             }
             catch (Exception e) { sapi.Logger.Warning("[vawe] multiblock fillers not tidied: " + e.Message); }
+        }
+
+        // Big furniture of some mods (an organ, a fireplace) is one block that knows its other parts and takes them away with it.
+        // Those parts may stand in the next piece, which has not been recorded yet: its undo snapshot would only find air there.
+        const int PartReach = 8;
+
+        /// <summary>The blocks just outside this piece that something in it might take along when it goes.</summary>
+        List<(BlockPos, Block)> PartsBeside(Cell c, BlockSchematic snap)
+        {
+            if (snap?.BlockEntities == null || snap.BlockEntities.Count == 0) return null;
+            var acc = sapi.World.BlockAccessor;
+            var seen = new HashSet<(int, int, int)>();
+            var found = new List<(BlockPos, Block)>();
+            foreach (uint idx in snap.BlockEntities.Keys)
+            {
+                int bx = c.MinX + (int)(idx & 0x3ff), by = c.MinY + (int)((idx >> 20) & 0x3ff), bz = c.MinZ + (int)((idx >> 10) & 0x3ff);
+                if (bx - c.MinX >= PartReach && c.MaxX - bx > PartReach && by - c.MinY >= PartReach && c.MaxY - by > PartReach && bz - c.MinZ >= PartReach && c.MaxZ - bz > PartReach) continue;
+                for (int x = bx - PartReach; x <= bx + PartReach; x++)
+                    for (int z = bz - PartReach; z <= bz + PartReach; z++)
+                    {
+                        bool across = x < c.MinX || x >= c.MaxX || z < c.MinZ || z >= c.MaxZ;
+                        for (int y = by - PartReach; y <= by + PartReach; y++)
+                        {
+                            if (!across && y >= c.MinY && y < c.MaxY) { y = c.MaxY - 1; continue; } // inside the piece: recorded already
+                            if (!seen.Add((x, y, z))) continue;
+                            var p = new BlockPos(0, 0, 0);
+                            p.SetAndCorrectDimension(x, y, z);
+                            var b = acc.GetBlock(p, BlockLayersAccess.Solid);
+                            if (b != null && b.BlockId != 0) found.Add((p, b));
+                        }
+                    }
+            }
+            return found;
+        }
+
+        /// <summary>After a piece went in: what disappeared beside it goes on the undo list.</summary>
+        void NoteTakenAlong(Job job, List<(BlockPos pos, Block block)> beside)
+        {
+            if (beside == null || job.Undo == null) return;
+            foreach (var (p, b) in beside)
+                if (sapi.World.BlockAccessor.GetBlock(p, BlockLayersAccess.Solid)?.BlockId == 0) (job.Undo.FillersBack ??= new List<string>()).Add($"{p.X},{p.InternalY},{p.Z},{b.Code}");
         }
 
         /// <summary>At the end of an undo: clear the fillers its paste caused, put back the ones its job cleared.</summary>
@@ -103,7 +144,8 @@ namespace Vawe
                     var t = line.Split(',', 4);
                     if (t.Length < 4) continue;
                     var b = sapi.World.GetBlock(new AssetLocation(t[3]));
-                    var p = new BlockPos(int.Parse(t[0]), int.Parse(t[1]), int.Parse(t[2]));
+                    var p = new BlockPos(0, 0, 0);
+                    p.SetAndCorrectDimension(int.Parse(t[0]), int.Parse(t[1]), int.Parse(t[2]));
                     if (b != null && acc.GetBlock(p).BlockId == 0) { ba.SetBlock(b.BlockId, p); back++; }
                 }
                 CommitStill(ba);

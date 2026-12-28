@@ -1,8 +1,9 @@
 # Changelog
 
-## 1.23.3
+## 1.23.4
 - `//undo` remembers more: the 15 newest big edits instead of 3. `UndoJobsKept` in `ModConfig/vawe.json` sets how many, and the new `UndoDiskMB` how much disk space they may take (2 GB).
 - Fixed: after undoing a big edit, some grass, torches, fences and benches were gone or had another shape, where two pieces of the work met. An undo puts back exactly what stood there.
+- Fixed: undoing a `//cut` could leave out parts of big furniture from other mods, such as an organ, where it crossed a chunk border.
 
 ## 1.23.2
 - **Minecraft builds from your own PC.** The wizard has a new tab, Import: pick a file or drag it onto the game window, and it goes to the server, ready to paste with its ghost first. By default only admins may send files; `UploadPrivilege`, `MaxUploadMB` and `MaxUploadsPerPlayer` in `ModConfig/vawe.json` decide.
