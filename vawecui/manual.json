@@ -644,6 +644,12 @@
       "example": "//brush none"
     },
     {
+      "group": "// commands",
+      "syntax": "//mcmode [on|off]",
+      "text": "My Creative Mode, on or off. In creative flight, forward stays level wherever you look, up and down go at full speed, and you reach 5 blocks. Only for you, and only with VAWE in your own Mods folder.",
+      "example": "//mcmode"
+    },
+    {
       "group": "Build by hand",
       "syntax": "/vawe ghost <file> [x y z] [rotation] [mirror:x|z]",
       "text": "Lay the build out as a ghost to build by hand. Its low north-west corner goes at x y z, or your WorldEdit start mark, or where you stand. One ghost per player; a new one replaces the old.",

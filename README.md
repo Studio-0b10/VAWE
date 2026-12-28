@@ -12,7 +12,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 
 **Rule one: big builds must never crash your server.**
 
-- Game: Vintage Story 1.22.x (built and tested on 1.22.7)
+- Game: Vintage Story 1.22.x (built on 1.22.7, tested on 1.22.7 and 1.22.8)
 - One download. Put it on the server and players install nothing. Works in single player.
 - Players who also put the same zip in their own `Mods` folder get on-screen menus, a manual and a wizard (optional).
 - No other mods required.
@@ -76,7 +76,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 **On-screen menus (VAWE CUI), built in and never required**
 - **Wizard and manual (Ctrl+Shift+M):** pick a build from a list with its size and block count, set spot, turn, liquids and speed, preview, confirm. Also shapes with a live outline, fills, batches, undo, the full searchable manual and the server's settings. Each wizard shows the command it sends. Classic mode hides it all.
 - **HUD:** job bar, blocks per second, time left, queue, selection size, speed, amber lighting bar. Top-left by default, movable.
-- **My Creative Mode (`//mcmode` or Ctrl+Shift+F):** flying in creative the way your fingers expect. Forward stays level wherever you look, Space and Shift go up and down at full speed.
+- **My Creative Mode (`//mcmode` or Ctrl+Shift+F):** flying in creative the way your fingers expect. Forward stays level wherever you look, Space and Shift go up and down at full speed, and you reach 5 blocks (the wand keeps its long reach).
 - **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
 - **In the world:** grid lines, chunk borders, true shape outlines, and see-through ghosts made of the real blocks: a held paste shows exactly where it will sit before you confirm, however big (the part near you first, then the rest).
 
@@ -222,6 +222,7 @@ Coordinates:
 | `//brush smooth [radius] [times] [mask]` | Smooths the ground. |
 | `//brush raise [radius]`, `//brush lower [radius]` | Lifts or sinks the ground by one block. |
 | `//brush size <radius>`, `//brush mask [mask]`, `//brush material <pattern>`, `//brush none` | Change the brush in your hand, or take it off. |
+| `//mcmode [on\|off]` | My Creative Mode, on or off. In creative flight, forward stays level wherever you look, up and down go at full speed, and you reach 5 blocks. Only for you, and only with VAWE in your own Mods folder. |
 
 Directions: `north`, `east`, `south`, `west`, `up`, `down` (or the first letter), `me` (the way you look, the default), `back`, `left`, `right`.
 
