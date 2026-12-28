@@ -1,12 +1,13 @@
 # Changelog
 
-## 1.23.1
+## 1.23.2
 - **Minecraft builds from your own PC.** The wizard has a new tab, Import: pick a file or drag it onto the game window, and it goes to the server, ready to paste with its ghost first. By default only admins may send files; `UploadPrivilege`, `MaxUploadMB` and `MaxUploadsPerPlayer` in `ModConfig/vawe.json` decide.
 - **A new converter,** the one from our app MC2VS. Doors, trapdoors, chests, beds, ladders and signs come in, turned the right way, signs with their text. It knows the blocks of the newest Minecraft versions and of many Minecraft mods, reads structure files (`.nbt`), and carves Chisels & Bits blocks.
 - **Warnings before you paste** a Minecraft build: lava close to wood, gold and other metal, torches that burn out, lots of farms and chests.
 - `ModConfig/vawe-minecraft.json` now holds only your own lines. An older file is tidied once, your changes stay, and a copy is kept as `vawe-minecraft-before-1.23.json`.
 - Minecraft files are in the wizard's build list too, and a build in a subfolder can be pasted by its bare name.
 - The report is now `VaweImport/<name>-report.txt`.
+- Fixed: a paste that was turned or mirrored left trees and ground standing inside the build when the file says there is air. It clears them now, like a straight paste.
 
 ## 1.22.2
 - The menu folds away when a preview shows, so the mouse is yours and you can walk around it. Keys do the rest: Ctrl+Shift+arrows move the preview, Page Up and Page Down lift and lower it, R turns it, Enter builds it, Backspace drops it. The panel on the screen lists them. A switch in the settings window keeps the menu open instead.

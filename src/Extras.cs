@@ -315,6 +315,51 @@ namespace Vawe
             return (x, y, z) => { var p = s.GetRotatedPos(EnumOrigin.BottomCenter, angle, x, y, z); return (p.X - sx, p.Y - sy, p.Z - sz); };
         }
 
+        /// <summary>
+        /// The places where the file says "air". The game forgets them when it turns or mirrors a schematic, and then
+        /// whatever stood there (trees, a hillside) stays inside the build. PutAirBack adds them again afterwards.
+        /// </summary>
+        public static List<uint> AirCells(IWorldAccessor world, BlockSchematic s)
+        {
+            var airIds = new HashSet<int>();
+            foreach (var kv in s.BlockCodes) if (world.GetBlock(kv.Value)?.BlockId == 0) airIds.Add(kv.Key);
+            var cells = new List<uint>();
+            if (airIds.Count > 0) for (int i = 0; i < s.Indices.Count; i++) if (airIds.Contains(s.BlockIds[i])) cells.Add(s.Indices[i]);
+            return cells;
+        }
+
+        /// <summary>The cells, each moved by <paramref name="move"/>.</summary>
+        public static List<uint> Moved(List<uint> cells, System.Func<int, int, int, (int x, int y, int z)> move)
+        {
+            uint m = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            var to = new List<uint>(cells.Count);
+            foreach (uint idx in cells)
+            {
+                var (x, y, z) = move((int)(idx & m), (int)((idx >> 20) & m), (int)((idx >> 10) & m));
+                if (x >= 0 && y >= 0 && z >= 0 && x <= m && y <= m && z <= m) to.Add((uint)((y << 20) | (z << 10) | x));
+            }
+            return to;
+        }
+
+        /// <summary>Adds air at these places to a schematic that was just turned or mirrored.</summary>
+        public static void PutAirBack(BlockSchematic s, List<uint> cells)
+        {
+            if (cells.Count == 0) return;
+            uint m = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
+            int id = 0;
+            while (s.BlockCodes.TryGetValue(id, out var code) && code.Path != "air") id++;
+            s.BlockCodes[id] = new AssetLocation("air");
+            foreach (uint idx in cells)
+            {
+                s.SizeX = Math.Max(s.SizeX, (int)(idx & m) + 1);
+                s.SizeY = Math.Max(s.SizeY, (int)((idx >> 20) & m) + 1);
+                s.SizeZ = Math.Max(s.SizeZ, (int)((idx >> 10) & m) + 1);
+            }
+            // in front, so water in the same place is still set after the air
+            s.Indices.InsertRange(0, cells);
+            s.BlockIds.InsertRange(0, Enumerable.Repeat(id, cells.Count));
+        }
+
         /// <summary>Largest x, y, z in the packed schematic (what Mirror flips around).</summary>
         public static (int x, int y, int z) MaxIndex(BlockSchematic s)
         {

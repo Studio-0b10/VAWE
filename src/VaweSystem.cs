@@ -927,8 +927,11 @@ namespace Vawe
             if (job.Mirror != null)
             {
                 var max = VaweExtras.MaxIndex(schem);
+                var air = VaweExtras.AirCells(sapi.World, schem);
                 VaweExtras.Mirror(sapi.World, schem, job.Mirror.Value);
                 var off = schem.PackedOffset;
+                VaweExtras.PutAirBack(schem, VaweExtras.Moved(air, (x, y, z) => (
+                    (job.Mirror == EnumAxis.X ? max.x - x : x) - off.X, (job.Mirror == EnumAxis.Y ? max.y - y : y) - off.Y, (job.Mirror == EnumAxis.Z ? max.z - z : z) - off.Z)));
                 if (guests != null)
                     foreach (var g in guests)
                     {
@@ -938,9 +941,12 @@ namespace Vawe
             }
             if (rot != 0)
             {
-                var map = guests != null ? VaweExtras.RotationMap(sapi.World, schem, rot) : null;
+                var air = VaweExtras.AirCells(sapi.World, schem);
+                var map = guests != null || air.Count > 0 ? VaweExtras.RotationMap(sapi.World, schem, rot) : null;
                 if (guests != null) foreach (var g in guests) (g.X, g.Y, g.Z) = map(g.X, g.Y, g.Z);
+                var airTo = VaweExtras.Moved(air, map); // before the turn: the map goes by the file's size, which the turn changes
                 schem.TransformWhilePacked(sapi.World, EnumOrigin.BottomCenter, rot, null);
+                VaweExtras.PutAirBack(schem, airTo);
             }
             if (guests != null) foreach (var g in guests) g.Code = SidingGuests.Transform(sapi.World, g.Code, job.Mirror, rot);
 
