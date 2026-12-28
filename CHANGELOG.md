@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.3
+- `//undo` remembers more: the 15 newest big edits instead of 3. `UndoJobsKept` in `ModConfig/vawe.json` sets how many, and the new `UndoDiskMB` how much disk space they may take (2 GB).
+- Fixed: after undoing a big edit, some grass, torches, fences and benches were gone or had another shape, where two pieces of the work met. An undo puts back exactly what stood there.
+
 ## 1.23.2
 - **Minecraft builds from your own PC.** The wizard has a new tab, Import: pick a file or drag it onto the game window, and it goes to the server, ready to paste with its ghost first. By default only admins may send files; `UploadPrivilege`, `MaxUploadMB` and `MaxUploadsPerPlayer` in `ModConfig/vawe.json` decide.
 - **A new converter,** the one from our app MC2VS. Doors, trapdoors, chests, beds, ladders and signs come in, turned the right way, signs with their text. It knows the blocks of the newest Minecraft versions and of many Minecraft mods, reads structure files (`.nbt`), and carves Chisels & Bits blocks.

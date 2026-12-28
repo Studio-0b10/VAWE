@@ -213,7 +213,7 @@ Coordinates:
 | `//tie [-q] [seconds]` | Tie the marked blocks to the lever, switch or other clickable block you look at: pull it and they vanish, pull it again and they are back. With seconds they come back by themselves. `-q` does it without sound or sparkle. |
 | `//untie` | Take the tie off the lever you look at. The blocks come back first. |
 | `//ties [show\|hide <number>]` | List your ties and where they are, or work one from here. |
-| `//undo [times]`, `//redo [times]` | Take back your last edits, or do them again. |
+| `//undo [times]`, `//redo [times]` | Take back your last edits, or do them again. It keeps 25 small edits for each player and the 15 newest big ones (20,000 blocks and up) on the server; `UndoJobsKept` in `ModConfig/vawe.json` raises that. |
 | `//cancel` | Stop your running and waiting edits. |
 | `//limit [blocks]` | Refuse any edit of yours bigger than this. `-1` takes it off. |
 | `//mask [mask]` | Every edit of yours only touches matching blocks. Alone it turns off. |
@@ -366,7 +366,7 @@ All in the game's data folder.
 | `ModConfig/vawe.json` | Settings |
 | `WorldEdit/uploads/<player>/` | Minecraft builds players sent from their own PC |
 | `ModConfig/vawe-minecraft.json` | Your own lines for what a Minecraft block becomes |
-| `VaweUndo/<world>/` | Undo snapshots, pruned to `UndoJobsKept` |
+| `VaweUndo/<world>/` | Undo snapshots, pruned to `UndoJobsKept` and `UndoDiskMB` |
 | `VaweQueue/<world>.json` | Unfinished jobs and waiting lighting (deleted when empty) |
 | `VaweQueue/<world>-liquids.bin` | Sand, gravel and liquids still waiting to go in last (deleted when empty) |
 | `VaweImport/<name>-report.txt` | What each Minecraft block became, and what to look out for |
@@ -397,7 +397,8 @@ All in the game's data folder.
 | `PrinterTileColumns` | 6 | Tile size (in chunk columns) for printing big builds |
 | `ProgressMessageSeconds` | 5 | How often progress is shown in chat |
 | `UndoEnabled` | true | Save undo data |
-| `UndoJobsKept` | 3 | How many undo steps are kept (a whole batch or script is one step). Undo data is on disk, not in memory |
+| `UndoJobsKept` | 15 | How many big edits (20,000 blocks and up) can be undone; a whole batch or script is one step. Want more? Raise this. Undo data is on disk, not in memory |
+| `UndoDiskMB` | 2048 | The most disk space the undo data of big edits takes, in MB. Over that, the oldest steps go; the newest three always stay. 0 = no limit |
 | `SmallUndoJobsKept` | 25 | Small edits (under `LightWhileBuildingBelow` blocks) have their own longer undo list: this many for each player |
 | `RedoEnabled` | true | Keep what an undo takes back, for `//redo` |
 | `SlashCommands` | true | The `//` commands. Takes a restart |

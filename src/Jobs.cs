@@ -143,6 +143,7 @@ namespace Vawe
         public int FlowMaxY;
         public string OwnerUid;         // whose edit it was (null = console, or a record from before 1.12)
         public bool IsRedo;             // recorded while undoing: puts the edit back
+        public long Bytes;              // what its folder takes on disk
         public long Blocks;             // size, to keep more steps of small edits than of huge ones
         public List<int[]> CarryFillers; // redo: the filler spots its edit had, for the undo record after a redo
         [Newtonsoft.Json.JsonIgnore] public string Dir;

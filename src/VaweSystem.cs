@@ -41,6 +41,7 @@ namespace Vawe
             sapi = api;
             try { cfg = api.LoadModConfig<VaweConfig>(ConfigFile); } catch (Exception e) { api.Logger.Error("[vawe] Bad config, using defaults: " + e.Message); }
             if (cfg == null) { cfg = new VaweConfig(); }
+            else if (cfg.UndoJobsKept == 3 && !SettingWritten("UndoDiskMB")) cfg.UndoJobsKept = new VaweConfig().UndoJobsKept; // the old default, never picked by anybody
             api.StoreModConfig(cfg, ConfigFile);
 
             BlockMask.World = api.World;
@@ -62,6 +63,12 @@ namespace Vawe
             if (cfg.KeepBeamSupportMap) api.Event.ChunkColumnLoaded += (col, chunks) => VaweExtras.OnColumnLoaded(sapi, col, chunks);
         }
 
+        /// <summary>Whether the settings file has this setting in it (a file from an older version lacks the newer ones).</summary>
+        bool SettingWritten(string name)
+        {
+            try { return File.ReadAllText(Path.Combine(GamePaths.ModConfig, ConfigFile)).Contains("\"" + name + "\""); } catch { return true; }
+        }
+
         void OnRunGame()
         {
             RepairFallingAfterCrash();
@@ -74,6 +81,7 @@ namespace Vawe
                 {
                     var rec = JsonConvert.DeserializeObject<UndoRecord>(File.ReadAllText(Path.Combine(dir, "manifest.json")));
                     rec.Dir = dir;
+                    if (rec.Bytes <= 0) rec.Bytes = FolderBytes(dir); // from a version that did not write its size down
                     (rec.IsRedo ? redoRecords : undoRecords).Add(rec);
                     nextJobId = Math.Max(nextJobId, rec.JobId + 1);
                 }
@@ -2151,8 +2159,11 @@ namespace Vawe
 
             // A small // edit goes in at once, sand and water too (no late pass). The game and the players then hear of it only
             // when all of it is in (SendQuiet), so water never looks for a way out of a half-built pool
-            bool atOnce = job.Slash && job.Total < cfg.LightWhileBuildingBelow;
-            var ba = sapi.World.GetBlockAccessorBulkUpdate(!atOnce, LightAsPlaced(job));
+            bool atOnce = (job.Slash || job.Kind == JobKind.Undo) && job.Total < cfg.LightWhileBuildingBelow;
+            // A big undo puts back what already stood there and held. The game is not asked about it at all: with the next piece
+            // still missing it would drop plants and torches at the edges, and fences and benches would turn into end pieces.
+            bool quiet = job.Kind == JobKind.Undo && !atOnce;
+            var ba = sapi.World.GetBlockAccessorBulkUpdate(!atOnce && !quiet, LightAsPlaced(job));
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
             changedNow = 0;
             looksToSet.Clear();
@@ -2202,7 +2213,11 @@ namespace Vawe
             job.Changed += changedNow;
 
             if (atOnce) NoteQuiet(job, ba.StagedBlocks.Keys);
+            var shown = quiet && LightAsPlaced(job) ? ba.StagedBlocks.Keys.ToList() : null;
             CommitStill(ba);
+            // Players see the piece as a whole chunk; when the game does the lighting itself, block by block, so their light follows
+            if (shown != null) foreach (var p in shown) sapi.World.BlockAccessor.MarkBlockDirty(p);
+            else if (quiet) sapi.WorldManager.BroadcastChunk(cell.CX, cell.MinY / CS, cell.CZ, true);
             CommitSeams();
             ApplyBlockEntities(blockEntities);
             ApplyLooks();
@@ -2593,6 +2608,7 @@ namespace Vawe
             {
                 try { Task.WaitAll(job.PendingWrites.ToArray(), 60000); } catch (Exception e) { sapi.Logger.Error("[vawe] Undo write failed: " + e); }
                 job.Undo.Complete = !cancelled;
+                job.Undo.Bytes = FolderBytes(job.Undo.Dir);
                 if (job.Undo.Cells.Count > 0)
                 {
                     WriteManifest(job.Undo);
@@ -2675,11 +2691,16 @@ namespace Vawe
         static long UndoUnit(UndoRecord r) => r.Script != 0 ? ((long)r.Script << 32) : r.Group != 0 ? r.Group : -(long)r.JobId - 1;
         static string UnitLabel(UndoRecord r) => r.Script != 0 ? r.ScriptLabel ?? "the script" : r.GroupLabel ?? "the batch";
 
-        /// <summary>Keep the last UndoJobsKept big undo units and SmallUndoJobsKept small ones per player; a whole batch or script counts as one. The data is on disk, not in memory.</summary>
+        /// <summary>Keep the last UndoJobsKept big undo units (fewer when they take more than UndoDiskMB) and SmallUndoJobsKept small ones per player; a whole batch or script counts as one. The data is on disk, not in memory.</summary>
         void PruneUndo()
         {
             Prune(undoRecords);
             Prune(redoRecords);
+        }
+
+        static long FolderBytes(string dir)
+        {
+            try { return new DirectoryInfo(dir).EnumerateFiles().Sum(f => f.Length); } catch { return 0; }
         }
 
         void WriteManifest(UndoRecord rec)

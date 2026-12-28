@@ -73,8 +73,11 @@ namespace Vawe
         /// <summary>Save what was replaced to disk, so "/vawe undo" can put it back.</summary>
         public bool UndoEnabled = true;
 
-        /// <summary>How many finished jobs can be undone (older undo data is deleted).</summary>
-        public int UndoJobsKept = 3;
+        /// <summary>How many big edits can be undone (older undo data is deleted). Before 1.23.3 this was 3.</summary>
+        public int UndoJobsKept = 15;
+
+        /// <summary>Undo data of big edits may take this much disk space, in MB: older steps go when it is more. The newest three always stay. 0 = no limit.</summary>
+        public int UndoDiskMB = 2048;
 
         /// <summary>Small edits (under LightWhileBuildingBelow blocks) have their own, longer list: this many steps for each player.</summary>
         public int SmallUndoJobsKept = 25;

@@ -840,8 +840,13 @@
     },
     {
       "name": "UndoJobsKept",
-      "default": "3",
-      "text": "How many undo steps are kept (a whole batch or script is one step). Undo data is on disk, not in memory"
+      "default": "15",
+      "text": "How many big edits (20,000 blocks and up) can be undone; a whole batch or script is one step. Undo data is on disk, not in memory"
+    },
+    {
+      "name": "UndoDiskMB",
+      "default": "2048",
+      "text": "The most disk space the undo data of big edits takes, in MB. Over that, the oldest steps go; the newest three always stay. 0 = no limit"
     },
     {
       "name": "SmallUndoJobsKept",

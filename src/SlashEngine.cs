@@ -299,6 +299,7 @@ namespace Vawe
         void Prune(List<UndoRecord> list)
         {
             int big = 0;
+            long bytes = 0, room = cfg.UndoDiskMB > 0 ? cfg.UndoDiskMB * 1024L * 1024L : long.MaxValue;
             var small = new Dictionary<string, int>();
             foreach (var unit in list.GroupBy(UndoUnit).OrderByDescending(g => g.Max(r => r.JobId)).ToList())
             {
@@ -309,7 +310,11 @@ namespace Vawe
                     small[who] = small.TryGetValue(who, out int n) ? n + 1 : 1;
                     keep = small[who] <= Math.Max(cfg.UndoJobsKept, cfg.SmallUndoJobsKept);
                 }
-                else keep = ++big <= Math.Max(0, cfg.UndoJobsKept);
+                else
+                {
+                    bytes += unit.Sum(r => r.Bytes);
+                    keep = ++big <= Math.Max(0, cfg.UndoJobsKept) && (bytes <= room || big <= 3); // the newest three stay, however big
+                }
                 if (keep) continue;
                 foreach (var old in unit) { list.Remove(old); TryDeleteDir(old.Dir); }
             }
