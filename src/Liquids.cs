@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
 
 namespace Vawe
 {
@@ -153,6 +154,7 @@ namespace Vawe
             var ba = sapi.World.GetBlockAccessorBulkUpdate(false, cfg.Relight);
             int baseX = cell.CX * CS, baseZ = cell.CZ * CS, baseY = Dims.Base(cell.MinY);
             int n = 0;
+            var working = new List<BlockPos>();
             // bottom up, so held sand lands on held sand below it
             foreach (var kv in d.OrderBy(kv => kv.Key >> 10).ToList())
             {
@@ -160,6 +162,7 @@ namespace Vawe
                 int id = gravityPhase ? h.Solid : h.Fluid;
                 if (id < 0) continue;
                 var pos = new BlockPos(baseX + (kv.Key & 31), baseY + (kv.Key >> 10), baseZ + ((kv.Key >> 5) & 31));
+                if (gravityPhase && sapi.World.Blocks[id].EntityClass != null) working.Add(pos);
                 if (gravityPhase) ba.SetBlock(id, pos); else ba.SetBlock(id, pos, BlockLayersAccess.Fluid);
                 blocksWritten++;
                 n++;
@@ -167,6 +170,9 @@ namespace Vawe
                 if (h.Solid < 0 && h.Fluid < 0) { d.Remove(kv.Key); heldCount--; } else d[kv.Key] = h;
             }
             CommitStill(ba); // no PostCommitCleanup: that would wake liquids up and let them flow
+            // Querns, barrels and anvils can fall too, so they are placed here. The game tells the players about their contents at once,
+            // but not about the block itself, and a quern without its block gives an error on their side: so tell them of the block first.
+            foreach (var p in working) sapi.World.BlockAccessor.MarkBlockDirty(p);
             if (d.Count == 0) heldBlocks.Remove(cell.ColumnKey);
             job.Done += n;
             heldDirty = true; heldSave.Touch(cell.ColumnKey);
@@ -213,12 +219,34 @@ namespace Vawe
         {
             fallingRestoreCb = 0;
             if (!fallingOff) return;
-            if (ticksSinceStillCommit < 5 || sapi.World.ElapsedMilliseconds - lastStillCommitMs < 2000)
+            // An undo that waits for chunks to load is half done: nothing may start to fall into the part that is already back
+            bool undoRuns = current != null && current.Kind == JobKind.Undo && current.Started && !paused;
+            if (undoRuns || ticksSinceStillCommit < 5 || sapi.World.ElapsedMilliseconds - lastStillCommitMs < 2000)
             {
                 fallingRestoreCb = sapi.Event.RegisterCallback(_ => MaybeRestoreFalling(), 500);
                 return;
             }
             RestoreFalling();
+        }
+
+        /// <summary>
+        /// Sand, gravel and other blocks caught in mid-fall. The game turns such a block into a flying one, which stands still while no
+        /// player is near. An undo takes the build away under it, so it would hang in the sky, or drop into what was just put back.
+        /// Goes by the spot it started from: only blocks this undo puts back anyway are removed.
+        /// </summary>
+        int RemoveFalling(System.Func<BlockPos, bool> startedHere)
+        {
+            var gone = sapi.World.LoadedEntities.Values.OfType<EntityBlockFalling>().Where(e => e.Alive && e.initialPos != null && startedHere(e.initialPos)).ToList();
+            foreach (var e in gone) e.Die(EnumDespawnReason.Removed);
+            return gone.Count;
+        }
+
+        /// <summary>True for a spot that a piece of an undo puts back. A piece that holds only some spots says so itself, once it is read.</summary>
+        static bool InPiece(Cell c, BlockPos p, BlockSchematic snap)
+        {
+            int y = p.InternalY;
+            if (p.X < c.MinX || p.X >= c.MaxX || y < c.MinY || y >= c.MaxY || p.Z < c.MinZ || p.Z >= c.MaxZ) return false;
+            return !c.Sparse || snap != null && snap.Indices.Contains((uint)((y - c.MinY) << 20 | (p.Z - c.MinZ) << 10 | (p.X - c.MinX)));
         }
 
         /// <summary>Switch falling back to the world's own setting now (shutdown, or the wait is over).</summary>

@@ -708,6 +708,10 @@
       "text": "//copy, //flip up, //paste. Stairs, slabs, doors, trapdoors and wall sheets turn over with the build. Things the game has no upside-down version of stay upright: roof slopes, beds, chests, signs and other furniture. A torch that stood on the floor drops off. //flip up again turns the clipboard back."
     },
     {
+      "title": "Move a ghost to where you stand",
+      "text": "A little: Ctrl+Shift+arrow keys move the ghost one block, Ctrl+Shift+Page Up and Page Down lift and lower it, Ctrl+Shift+R turns it.\n\nFurther away:\n1. Drop it: Ctrl+Shift+Backspace.\n2. Walk to the new spot and open the menu (Ctrl+Shift+M). It takes the spot you stand on by itself.\n3. Show the preview again.\n\nWith the ghost still up you can also walk, open the menu, press Use my spot and then Preview this instead.\n\nNumbers you typed yourself stay until you press Use my spot. The line under the numbers says which spot is used."
+    },
+    {
       "title": "Before you paste a big build",
       "text": "- Fire and lava: live fire, or lava beside wood, can burn a pasted build down. Lava lights things up to 3 blocks to the side and 3 above it. Mark the build and type //count fire and //count lava. //replace fire air puts the fires out, and /vawe paste <file> -nolava leaves the lava out.\n- Farms and barrels: they keep working after the paste, and thousands of them can slow a server. //count barrel and //count farmland tell you how many there are."
     },

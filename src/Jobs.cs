@@ -77,6 +77,7 @@ namespace Vawe
         public List<int> SkinCache;   // a held mod shape's outline for the CUI, worked out once
         public long VerifyFixed;     // undo: blocks the check pass found wrong and put back
         public bool Minecraft;        // read from a Minecraft file
+        public List<Cell> Wet;        // undo: pieces that had liquid in them, to let what ran out of them drain at the end
         public string McNote;         // Minecraft import summary
         public EnumAxis? Mirror;      // paste: mirror the file along this axis before turning it
         public Random Rand = new Random();

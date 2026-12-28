@@ -30,6 +30,8 @@ namespace Vawe.Cui
         bool showPieces;             // Paste tab: also list the pieces that belong to a batch list
         int spot = 2;                // 1 my WorldEdit start mark, 2 the x y z boxes (filled with where you stand)
         string tx = "", ty = "", tz = "";
+        bool fromPreview;            // they were moved there with the keys of a preview
+        bool ownSpot;                // the x y z boxes were typed: leave them. Otherwise they follow where you stand
         int rot, liquids, speed;
         bool preview = true;
         // shapes
@@ -60,7 +62,7 @@ namespace Vawe.Cui
         public WizardDialog(ICoreClientAPI capi, CuiSystem sys) : base(capi)
         {
             this.sys = sys;
-            Preview = new HeldPreview(capi, sys, p => { tx = p.X; ty = p.Y; tz = p.Z; spot = 2; if (p.CanTurn) rot = p.Turn; if (IsOpened()) Recompose(); }) { Fold = () => TryClose() };
+            Preview = new HeldPreview(capi, sys, p => { ownSpot = false; fromPreview = true; tx = p.X; ty = p.Y; tz = p.Z; spot = 2; if (p.CanTurn) rot = p.Turn; if (IsOpened()) Recompose(); }) { Fold = () => TryClose() };
             sys.StateChanged += () => { Preview.Update(); if (IsOpened()) Refresh(); };
             sys.PlanChanged += () => { if (!foldForGhost || sys.Plan == null) return; foldForGhost = false; if (sys.Cfg.FoldForPreview) TryClose(); };
         }
@@ -73,13 +75,18 @@ namespace Vawe.Cui
             if (sys.Builds == null) sys.Ask("builds");
             if (Tab == TSettings) sys.Ask("settings");
             if (Tab == TImport) sys.Sender.Look();
-            if (tx == "" || ty == "" || tz == "") StandHere();
+            if (tx == "" || ty == "" || tz == "") ownSpot = false;
+            FollowMe();
             Recompose();
         }
+
+        /// <summary>The menu opens, or another build is picked: take the spot you stand on now, unless you typed one or a preview is up.</summary>
+        void FollowMe() { if (!ownSpot && HeldMine() == null) StandHere(); }
 
         /// <summary>Fill the x y z boxes with where the player stands, in the numbers shown on screen (x and z from world spawn).</summary>
         void StandHere()
         {
+            ownSpot = fromPreview = false;
             var pos = capi.World?.Player?.Entity?.Pos;
             if (pos == null) { tx = "0"; ty = "3"; tz = "0"; return; }
             var sp = capi.World.DefaultSpawnPosition;
@@ -182,7 +189,7 @@ namespace Vawe.Cui
                     if (search.Length > 0 && lists > 0) x.Text($"{lists} batch list(s) match too: see the Batch tab.", 20, true);
                     if (hidden > 0) Switch(x, $"Also show the {hidden} pieces of batch lists", showPieces, v => { showPieces = v; page = 0; Recompose(); });
                 }
-                int rows = Math.Clamp((int)((FacetsPlace.Room(capi) - (batch ? 540 : 572)) / 27), 2, ListRows); // fewer lines where the screen is low
+                int rows = Math.Clamp((int)((FacetsPlace.Room(capi) - (batch ? 554 : 586)) / 27), 2, ListRows); // fewer lines where the screen is low
                 int pages = Math.Max(1, (all.Count + rows - 1) / rows);
                 page = Math.Clamp(page, 0, pages - 1);
                 foreach (var b in all.Skip(page * rows).Take(rows))
@@ -191,7 +198,7 @@ namespace Vawe.Cui
                     string info = (b.SizeX > 0 ? $"{b.SizeX} x {b.SizeY} x {b.SizeZ}" : BuildSender.Size(b.Bytes)) + (b.Blocks >= 0 ? $", {b.Blocks:N0} blocks" : "") + (b.Pieces > 0 ? $", {b.Pieces} pieces" : "")
                                   + (b.PartOf != null ? $", piece of {Path.GetFileNameWithoutExtension(b.PartOf)}" : "");
                     string row = x.Key("row");
-                    c.AddToggleButton(Short(name.StartsWith("uploads/") ? name.Substring(8) : name, 36), x.font, _ => { pick = name; capi.Event.EnqueueMainThreadTask(Recompose, "vawe-pick"); }, ElementBounds.Fixed(0, x.y, 300, 24), row);
+                    c.AddToggleButton(Short(name.StartsWith("uploads/") ? name.Substring(8) : name, 36), x.font, _ => { pick = name; FollowMe(); capi.Event.EnqueueMainThreadTask(Recompose, "vawe-pick"); }, ElementBounds.Fixed(0, x.y, 300, 24), row);
                     x.after.Add(() => SingleComposer.GetToggleButton(row)?.SetValue(name == pick));
                     c.AddStaticText(info, x.dim, ElementBounds.Fixed(310, x.y + 4, W - 310, 22));
                     x.y += 27;
@@ -506,14 +513,20 @@ namespace Vawe.Cui
         {
             x.c.AddStaticText("x y z (~5 = 5 from you)", x.font, ElementBounds.Fixed(0, x.y + 4, 188, 22));
             string k1 = x.Key("cx"), k2 = x.Key("cy"), k3 = x.Key("cz");
-            x.c.AddTextInput(ElementBounds.Fixed(190, x.y, 80, 26), v => { tx = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k1);
-            x.c.AddTextInput(ElementBounds.Fixed(280, x.y, 80, 26), v => { ty = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k2);
-            x.c.AddTextInput(ElementBounds.Fixed(370, x.y, 80, 26), v => { tz = v.Trim(); Cmd(); also?.Invoke(); }, CairoFont.TextInput(), k3);
-            x.c.AddSmallButton("Where I stand", () => { StandHere(); Recompose(); also?.Invoke(); return true; }, ElementBounds.Fixed(460, x.y, 130, 26));
+            x.c.AddTextInput(ElementBounds.Fixed(190, x.y, 80, 26), v => { if (v.Trim() != tx) { tx = v.Trim(); Typed(); } also?.Invoke(); }, CairoFont.TextInput(), k1);
+            x.c.AddTextInput(ElementBounds.Fixed(280, x.y, 80, 26), v => { if (v.Trim() != ty) { ty = v.Trim(); Typed(); } also?.Invoke(); }, CairoFont.TextInput(), k2);
+            x.c.AddTextInput(ElementBounds.Fixed(370, x.y, 80, 26), v => { if (v.Trim() != tz) { tz = v.Trim(); Typed(); } also?.Invoke(); }, CairoFont.TextInput(), k3);
+            x.c.AddSmallButton("Use my spot", () => { StandHere(); Recompose(); also?.Invoke(); return true; }, ElementBounds.Fixed(460, x.y, 130, 26));
             string a = tx, b = ty, d = tz;
             x.after.Add(() => { SingleComposer.GetTextInput(k1)?.SetValue(a, false); SingleComposer.GetTextInput(k2)?.SetValue(b, false); SingleComposer.GetTextInput(k3)?.SetValue(d, false); });
-            x.y += 40;
+            x.y += 30;
+            x.c.AddDynamicText(SpotText(), x.dim, ElementBounds.Fixed(190, x.y, W - 190, 20), "spotfrom");
+            x.y += 24;
         }
+
+        void Typed() { ownSpot = true; fromPreview = false; SingleComposer?.GetDynamicText("spotfrom")?.SetNewText(SpotText()); Cmd(); }
+
+        string SpotText() => fromPreview ? "Where you moved the preview." : ownSpot ? "Your own numbers. They stay until you press Use my spot." : "Where you stood when you opened this or picked the build.";
 
         Func<List<string>> footerCommands;
 

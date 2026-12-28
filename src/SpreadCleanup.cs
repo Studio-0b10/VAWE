@@ -87,6 +87,54 @@ namespace Vawe
             queue.Enqueue(job);
         }
 
+        /// <summary>
+        /// Water that got loose by itself (a sand wall that held it fell, somebody broke a block) runs out of the build. A big undo
+        /// doesn't tell the game about its changes, so what ran past the edge of the build would hang there without a source.
+        /// Remember the pieces that had liquid in them; when the whole undo is in, the game looks at what still runs along
+        /// their edges and lets it drain.
+        /// </summary>
+        void NoteWet(Job job, Cell c)
+        {
+            var acc = sapi.World.BlockAccessor;
+            var pos = new BlockPos(0, 0, 0);
+            for (int y = c.MinY; y < c.MaxY; y++)
+                for (int z = c.MinZ; z < c.MaxZ; z++)
+                    for (int x = c.MinX; x < c.MaxX; x++)
+                    {
+                        pos.SetAndCorrectDimension(x, y, z);
+                        if (acc.GetBlock(pos, BlockLayersAccess.Fluid).BlockId == 0) continue;
+                        (job.Wet ??= new List<Cell>()).Add(c);
+                        return;
+                    }
+        }
+
+        void DrainLeaks(Job job)
+        {
+            if (job.Wet == null) return;
+            var acc = sapi.World.BlockAccessor;
+            var loose = new HashSet<BlockPos>();
+            void Look(int x, int y, int z)
+            {
+                if (y < 0) return;
+                var pos = new BlockPos(0, 0, 0);
+                pos.SetAndCorrectDimension(x, y, z);
+                if (RunsLoose(acc.GetBlock(pos, BlockLayersAccess.Fluid))) loose.Add(pos);
+            }
+            foreach (var c in job.Wet)
+            {
+                for (int x = c.MinX; x < c.MaxX; x++) for (int z = c.MinZ; z < c.MaxZ; z++) Look(x, c.MinY - 1, z);
+                for (int y = c.MinY; y < c.MaxY; y++)
+                {
+                    for (int x = c.MinX; x < c.MaxX; x++) { Look(x, y, c.MinZ - 1); Look(x, y, c.MaxZ); }
+                    for (int z = c.MinZ; z < c.MaxZ; z++) { Look(c.MinX - 1, y, z); Look(c.MaxX, y, z); }
+                }
+            }
+            foreach (var p in loose) acc.GetBlock(p, BlockLayersAccess.Fluid).OnNeighbourBlockChange(sapi.World, p, p); // the same call the game makes for a changed block
+            job.Wet = null;
+        }
+
+        static bool RunsLoose(Block f) => f != null && f.BlockId != 0 && f.LiquidCode != null && f.Variant != null && f.Variant.TryGetValue("flow", out string flow) && flow != "still";
+
         void RemoveSpread(Job job, Cell cell)
         {
             var sc = job.Spread;

@@ -2166,6 +2166,12 @@ namespace Vawe
             // A big undo puts back what already stood there and held. The game is not asked about it at all: with the next piece
             // still missing it would drop plants and torches at the edges, and fences and benches would turn into end pieces.
             bool quiet = job.Kind == JobKind.Undo && !atOnce;
+            if (job.Kind == JobKind.Undo)
+            {
+                if (cell == job.Cells[0]) RemoveFalling(p => job.Cells.Any(c => InPiece(c, p, null)));
+                RemoveFalling(p => InPiece(cell, p, undoSnap));
+                if (quiet) NoteWet(job, cell);
+            }
             var ba = sapi.World.GetBlockAccessorBulkUpdate(!atOnce && !quiet, LightAsPlaced(job));
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
             changedNow = 0;
@@ -2600,6 +2606,8 @@ namespace Vawe
                 if (ids.Count > 0) Tell(job, $"Placed {ids.Count} creature(s)/armor stand(s) from the file.");
             }
 
+            DrainLeaks(job);
+            if (job.Kind == JobKind.Undo && job.Cells != null) RemoveFalling(p => job.Cells.Take(job.Next).Any(c => InPiece(c, p, null)));
             if (job.Kind == JobKind.Undo && !cancelled && job.Replays != null)
             {
                 try { QueueSpreadCleanup(job.ReplaysAll ?? new List<UndoRecord> { job.Replays }); } catch (Exception e) { sapi.Logger.Warning("[vawe] spread liquid cleanup not queued: " + e.Message); }

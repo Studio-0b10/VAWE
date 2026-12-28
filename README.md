@@ -527,6 +527,8 @@ VAWE CUI is the client part of VAWE, in the same zip since 1.10 (before that it 
 
 It adds a wizard and manual (Ctrl+Shift+M: paste a saved build picked from a list with its size and block count, batches, Minecraft builds from your own PC, shapes with a live outline, fills on your selection, undo, the full command manual with search, and the server's settings; each wizard shows the command it sends; Classic mode hides it), a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, a sharper wizard staff (and your own choice of wand look), and hotkeys. Every button and hotkey just sends a `/vawe` command (only the Import tab sends a file), so the server checks it like any other.
 
+**Moving a ghost:** Ctrl+Shift+arrow keys move it block by block (Page Up and Page Down for height, R turns it). To bring it to where you stand, drop it with Ctrl+Shift+Backspace, walk there, open the wizard and show the preview again: the wizard takes your own spot by itself, unless you typed numbers. The button **Use my spot** does the same while the ghost is up; then press Preview this instead.
+
 Full list of its features, hotkeys and settings: [vawecui/README.md](vawecui/README.md).
 
 ## Minecraft builds
