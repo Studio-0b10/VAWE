@@ -34,6 +34,7 @@ namespace Vawe
         int X, Z, H;
         byte[] absorb = Array.Empty<byte>(), day = Array.Empty<byte>(), glow = Array.Empty<byte>(), tint = Array.Empty<byte>();
         readonly Bucket[] buckets = new Bucket[MaxLight + 1];
+        bool[] air = Array.Empty<bool>(); // chunks without a single block, index (j * nz + k) * nx + i
         readonly List<Lamp> lamps = new List<Lamp>();
         readonly int[] seen = new int[63 * 63 * 63];
         int seenRound;
@@ -118,6 +119,8 @@ namespace Vawe
                         var chunk = chunks[i, k][j];
                         if (chunk.Disposed) continue;
                         bool diff = mine ? WriteTile(chunk, i, j, k, mixed) : j * CS < H && WriteBorder(chunk, i, j, k, (cx1 - ax) * CS, (cz1 - az) * CS, (cx2 - ax + 1) * CS, (cz2 - az + 1) * CS, whole);
+                        // A chunk of air that isn't in full daylight has to say so, or the walls next to it are drawn as if they stood in the sun
+                        if (j * CS < H && air[(j * nz + k) * nx + i] && (mine || diff) && !Sunny(chunk)) diff |= AirMark.Set(chunk);
                         if (!diff) continue;
                         // The game may have packed this chunk to send it while it was being written, and would then keep that half-written
                         // copy. Unpack says once more that there is something new in it.
@@ -152,6 +155,7 @@ namespace Vawe
             int size = X * Z * H;
             if (absorb.Length < size) { absorb = new byte[size]; day = new byte[size]; glow = new byte[size]; tint = new byte[size]; }
             else { Array.Clear(absorb, 0, size); Array.Clear(day, 0, size); Array.Clear(glow, 0, size); Array.Clear(tint, 0, size); }
+            air = new bool[nx * nz * (H / CS)];
             lamps.Clear();
             foreach (var b in buckets) b.Count = 0; // left over if a tile broke off
 
@@ -166,10 +170,12 @@ namespace Vawe
                         chunk.Unpack();
                         var data = chunk.Data;
                         HashSet<int> lit = null;
+                        bool blocksHere = false;
                         for (int n = 0; n < Volume; n++)
                         {
                             int solid = data.GetBlockId(n, BlockLayersAccess.SolidBlocks), fluid = data.GetBlockId(n, BlockLayersAccess.Fluid);
                             if ((solid | fluid) == 0) continue;
+                            blocksHere = true;
                             int x = n % CS, z = n / CS % CS, y = n / (CS * CS);
                             int at = ((j * CS + y) * Z + k * CS + z) * X + i * CS + x;
                             int takes = fluid == 0 ? 0 : blocks[fluid].LightAbsorption;
@@ -182,6 +188,7 @@ namespace Vawe
                             lamps.Add(new Lamp { At = at, Hue = hsv[0], Sat = hsv[1], Level = Math.Min(hsv[2], (byte)MaxLight) });
                             (lit ??= new HashSet<int>()).Add(n);
                         }
+                        air[(j * nz + k) * nx + i] = !blocksHere;
                         // The game keeps a list of each chunk's lamps and mixes their light from it when something changes near them.
                         // Blocks placed without lighting aren't on it yet.
                         if (lit != null ? chunk.LightPositions == null || !lit.SetEquals(chunk.LightPositions) : chunk.LightPositions is { Count: > 0 })
@@ -196,6 +203,14 @@ namespace Vawe
             var data = chunk.Data;
             for (int n = 0; n < Volume; n++) if (data.GetBlockId(n, BlockLayersAccess.MostSolid) != 0 || data.GetBlockId(n, BlockLayersAccess.Fluid) != 0) return true;
             return false;
+        }
+
+        /// <summary>Full daylight in every cell, and no lamplight.</summary>
+        bool Sunny(IWorldChunk chunk)
+        {
+            var light = chunk.Lighting;
+            for (int n = 0; n < Volume; n++) if (light.GetSunlight(n) != sun || light.GetBlocklight(n) != 0) return false;
+            return true;
         }
 
         /// <summary>A column that isn't loaded lets nothing through.</summary>

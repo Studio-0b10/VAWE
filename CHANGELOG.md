@@ -6,6 +6,8 @@
 - The wizard takes the spot you stand on each time you open it or pick another build, so a build no longer goes to where you stood before. Numbers you typed stay. The button is now called **Use my spot**, and a line says which spot is used.
 - **VAWE works out the light itself now.** Closed halls are dark and lamps glow. Before, lanterns and torches gave no light after an edit of more than 20,000 blocks, patches of old daylight stayed inside big buildings, and the ground below a high roof stayed bright. A build from an older version comes right with `/vawe relight`: mark it, then type it.
 - Fixed: after undoing a big build, single blocks could hang in the sky. That was sand or gravel caught in mid-fall. `//undo` takes it along now, nothing starts to fall while an undo waits, and water that ran out of the build drains.
+- Fixed: where lava and water ran over the edge of a build and met, they turned to rock, and `//undo` left that rock and some lava in the air. It takes both along now. Streams of the land beside the build run on.
+- Fixed: in a hall so big that 32 x 32 x 32 blocks of plain air fit inside, a piece of wall or floor could stand in full daylight. `/vawe relight` mends it in builds you already have.
 - Fixed: querns, barrels, anvils and flowerpots in a big paste were not on your screen until the lighting was done, and a quern gave an error in the log.
 - `//flip up` turns a build over around your feet, so it hangs below you. It now says how far to fly up before you `//paste`, and `//paste` says when part of the build fell outside the world.
 - Fixed: after undoing a big edit, some grass, torches, fences and benches were gone or had another shape, where two pieces of the work met. An undo puts back exactly what stood there.

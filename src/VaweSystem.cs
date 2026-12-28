@@ -2175,7 +2175,8 @@ namespace Vawe
             {
                 if (cell == job.Cells[0]) RemoveFalling(p => job.Cells.Any(c => InPiece(c, p, null)));
                 RemoveFalling(p => InPiece(cell, p, undoSnap));
-                if (quiet) NoteWet(job, cell);
+                NoteWet(job, cell);
+                cell.PutBackMs = sapi.World.ElapsedMilliseconds;
             }
             var ba = sapi.World.GetBlockAccessorBulkUpdate(!atOnce && !quiet, LightAsPlaced(job));
             var blockEntities = new List<(BlockPos pos, string data, BlockSchematic schem)>();
@@ -2612,6 +2613,7 @@ namespace Vawe
                 if (ids.Count > 0) Tell(job, $"Placed {ids.Count} creature(s)/armor stand(s) from the file.");
             }
 
+            if (job.Kind == JobKind.Undo) SweepHardened(job, job.Wet);
             DrainLeaks(job);
             if (job.Kind == JobKind.Undo && job.Cells != null) RemoveFalling(p => job.Cells.Take(job.Next).Any(c => InPiece(c, p, null)));
             if (job.Kind == JobKind.Undo && !cancelled && job.Replays != null)

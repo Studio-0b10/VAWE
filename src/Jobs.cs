@@ -21,6 +21,7 @@ namespace Vawe
         public Dictionary<int, (int solid, int fluid, Look look)> Spots;
         public bool NoSnapshot;   // the undo check putting a piece back again: already recorded
         public int Tries;         // pieces whose chunk was gone are tried again at the end of the job
+        public double PutBackMs;  // undo: when this piece was put back
         // Undo: snapshot file for this cell
         public string UndoFile;
         public bool Sparse; public int SparseCount; // undo: the snapshot holds only the spots its fill wrote (hollow shapes, masks): put back just those

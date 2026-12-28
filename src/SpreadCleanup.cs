@@ -120,20 +120,27 @@ namespace Vawe
                 pos.SetAndCorrectDimension(x, y, z);
                 if (RunsLoose(acc.GetBlock(pos, BlockLayersAccess.Fluid))) loose.Add(pos);
             }
-            foreach (var c in job.Wet)
-            {
-                for (int x = c.MinX; x < c.MaxX; x++) for (int z = c.MinZ; z < c.MaxZ; z++) Look(x, c.MinY - 1, z);
-                for (int y = c.MinY; y < c.MaxY; y++)
-                {
-                    for (int x = c.MinX; x < c.MaxX; x++) { Look(x, y, c.MinZ - 1); Look(x, y, c.MaxZ); }
-                    for (int z = c.MinZ; z < c.MaxZ; z++) { Look(c.MinX - 1, y, z); Look(c.MaxX, y, z); }
-                }
-            }
+            Edges(job.Wet, Look);
             foreach (var p in loose) acc.GetBlock(p, BlockLayersAccess.Fluid).OnNeighbourBlockChange(sapi.World, p, p); // the same call the game makes for a changed block
             job.Wet = null;
         }
 
-        static bool RunsLoose(Block f) => f != null && f.BlockId != 0 && f.LiquidCode != null && f.Variant != null && f.Variant.TryGetValue("flow", out string flow) && flow != "still";
+        /// <summary>The blocks right below and beside these pieces.</summary>
+        static void Edges(List<Cell> pieces, Action<int, int, int> look)
+        {
+            foreach (var c in pieces)
+            {
+                for (int x = c.MinX; x < c.MaxX; x++) for (int z = c.MinZ; z < c.MaxZ; z++) look(x, c.MinY - 1, z);
+                for (int y = c.MinY; y < c.MaxY; y++)
+                {
+                    for (int x = c.MinX; x < c.MaxX; x++) { look(x, y, c.MinZ - 1); look(x, y, c.MaxZ); }
+                    for (int z = c.MinZ; z < c.MaxZ; z++) { look(c.MinX - 1, y, z); look(c.MaxX, y, z); }
+                }
+            }
+        }
+
+        /// <summary>Liquid that comes from somewhere else. Level 7 is a spring, whichever way it flows.</summary>
+        static bool RunsLoose(Block f) => f != null && f.BlockId != 0 && f.LiquidCode != null && f.LiquidLevel < 7;
 
         void RemoveSpread(Job job, Cell cell)
         {

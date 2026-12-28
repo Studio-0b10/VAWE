@@ -71,6 +71,7 @@ namespace Vawe
                 sapi.Logger.Warning("[vawe] // commands could not hook the chat (" + e.Message + "). They work with a single / where that name is free.");
                 return false;
             }
+            WatchHardening();
             sapi.ChatCommands.Get("vawe")
                 .BeginSubCommand("yes").WithDescription("Go on with the built-in command VAWE asked about").HandleWith(a => AnswerBuiltIn(a, true)).EndSubCommand()
                 .BeginSubCommand("no").WithDescription("Drop the built-in command VAWE asked about").HandleWith(a => AnswerBuiltIn(a, false)).EndSubCommand();
