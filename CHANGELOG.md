@@ -6,6 +6,7 @@
 - The wizard takes the spot you stand on each time you open it or pick another build, so a build no longer goes to where you stood before. Numbers you typed stay. The button is now called **Use my spot**, and a line says which spot is used.
 - Fixed: after undoing a big build, single blocks could hang in the sky. That was sand or gravel caught in mid-fall. `//undo` takes it along now, nothing starts to fall while an undo waits, and water that ran out of the build drains.
 - Fixed: querns, barrels, anvils and flowerpots in a big paste were not on your screen until the lighting was done, and a quern gave an error in the log.
+- `//flip up` turns a build over around your feet, so it hangs below you. It now says how far to fly up before you `//paste`, and `//paste` says when part of the build fell outside the world.
 - Fixed: after undoing a big edit, some grass, torches, fences and benches were gone or had another shape, where two pieces of the work met. An undo puts back exactly what stood there.
 - Fixed: undoing a `//cut` could leave out parts of big furniture from other mods, such as an organ, where it crossed a chunk border.
 

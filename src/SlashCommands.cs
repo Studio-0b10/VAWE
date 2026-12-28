@@ -510,6 +510,17 @@ namespace Vawe
                 if (stay.Count > 0)
                     note = $" {stay.Sum(k => k.count):N0} of its blocks have no upside down piece and stay the right way up: {string.Join(", ", stay.Take(5).Select(k => $"{k.count:N0} {k.name}"))}{(stay.Count > 5 ? $" and {stay.Count - 5} more kinds" : "")}. //flip {w[0] ?? "up"} again takes the turn back.";
             }
+            if (d.Y != 0 && Feet(a) is BlockPos feet)
+            {
+                // Turned over around your feet, like every WorldEdit does it: what stood on the ground now hangs below you.
+                int below = -clip.View().Area().Min.Y;
+                if (below > 0)
+                {
+                    int top = feet.Y % BlockPos.DimensionBoundary + clip.View().Area().Max.Y + below, room = sapi.WorldManager.MapSizeY - 1;
+                    note += $" It now reaches {below:N0} blocks below your feet: fly up {below:N0} before you //paste, or it goes into the ground.";
+                    if (top > room) note += $" On this ground it would stick out {top - room:N0} blocks above the top of the world.";
+                }
+            }
             return Ok($"The clipboard is mirrored {(d.Y != 0 ? "upside down" : d.X != 0 ? "east to west" : "north to south")}." + note);
         }
 

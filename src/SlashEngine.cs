@@ -342,7 +342,8 @@ namespace Vawe
             string text = job.DoneText ?? Capital(job.Label);
             string tail = $" ({job.Changed:N0} block{(job.Changed == 1 ? "" : "s")} changed)";
             if (job.Total >= cfg.LightWhileBuildingBelow) tail += $" in {Duration((sapi.World.ElapsedMilliseconds - job.StartedMs) / 1000)}";
-            return text + tail + "." + (!LightAsPlaced(job) ? " The lighting follows in the background." : "");
+            string lost = job.CutOff > 0 ? $" {job.CutOff:N0} block{(job.CutOff == 1 ? "" : "s")} fell outside the world (too high, too low or past the edge) and were left out." : "";
+            return text + tail + "." + lost + (!LightAsPlaced(job) ? " The lighting follows in the background." : "");
         }
 
         static string Capital(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s[1..];

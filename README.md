@@ -250,7 +250,7 @@ One step makes it one wider, six steps six. Pasting replaces everything in its b
 
 ### Upside down
 
-`//copy`, `//flip up`, `//paste`. Turning a build upside down works for walls, stairs, slabs and doors. Furniture, roof slopes and many modded pieces have no upside-down version yet, so we don't recommend it for finished buildings for now. Those pieces stay upright: roof slopes, beds, chests, signs, and the windows and pillars of mods. `//flip up` tells you how many there are before you paste. A torch that stood on the floor drops off. `//flip up` again turns the clipboard back.
+`//copy`, `//flip up`, fly up, `//paste`. The build turns over around your feet, so it hangs below you; the chat says how many blocks to fly up. Turning a build upside down works for walls, stairs, slabs and doors. Furniture, roof slopes and many modded pieces have no upside-down version yet, so we don't recommend it for finished buildings for now. Those pieces stay upright: roof slopes, beds, chests, signs, and the windows and pillars of mods. `//flip up` tells you how many there are before you paste. A torch that stood on the floor drops off. `//flip up` again turns the clipboard back.
 
 ### Before you paste a big build
 

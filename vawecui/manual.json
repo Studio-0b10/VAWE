@@ -705,7 +705,7 @@
     },
     {
       "title": "Upside down",
-      "text": "//copy, //flip up, //paste. Stairs, slabs, doors, trapdoors and wall sheets turn over with the build. Things the game has no upside-down version of stay upright: roof slopes, beds, chests, signs and other furniture. A torch that stood on the floor drops off. //flip up again turns the clipboard back."
+      "text": "//copy, //flip up, fly up, //paste. The build turns over around your feet, so it hangs below you: the chat says how many blocks to fly up first. Stairs, slabs, doors, trapdoors and wall sheets turn over with the build. Things the game has no upside-down version of stay upright: roof slopes, beds, chests, signs and other furniture. A torch that stood on the floor drops off. //flip up again turns the clipboard back."
     },
     {
       "title": "Move a ghost to where you stand",
