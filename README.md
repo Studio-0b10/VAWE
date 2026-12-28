@@ -522,7 +522,7 @@ Full list of its features, hotkeys and settings: [vawecui/README.md](vawecui/REA
 
 ## Minecraft builds
 
-VAWE reads `.schem`, `.schematic` and `.litematic` files up to `MaxImportSize` blocks each way. It does not read Minecraft worlds: in Minecraft, mark the part you want and save it (WorldEdit: `//pos1`, `//pos2`, `//copy`, `//schem save <name>`; or a Litematica area), then put the file in the WorldEdit folder. Split anything bigger into parts and paste them with a batch list.
+VAWE reads `.schem`, `.schematic` and `.litematic` files up to `MaxImportSize` blocks each way. It does not read Minecraft worlds: in Minecraft, mark the part you want and save it (WorldEdit: `//pos1`, `//pos2`, `//copy`, `//schem save <name>`; or a Litematica area), then put the file in the WorldEdit folder. Split anything bigger into parts and paste them with a batch list. Doors, beds, signs, banners, lanterns, flowers and redstone parts are left out for now; the report lists them.
 
 Only import builds you have the right to use, and keep the original creator's credit. VAWE ships no Minecraft content.
 
@@ -530,6 +530,7 @@ Only import builds you have the right to use, and keep the original creator's cr
 
 Coming next:
 
+- Bring your Minecraft builds in from the menu: pick a file on your own PC, see the ghost, print your city. That's our converter MC2VS, baked right in, and it stays a separate free app too.
 - Warns you when lava sits beside wood, before your castle burns down. The same for live fire. You choose: leave it, take it out, or swap it for **Safe Fire** and **Safe Lava**, which glow like a lamp, give no heat and burn nothing.
 - Counts farms and barrels before a paste, with a plain look-alike for barrels that are only decoration.
 - Counts gold and other valuables before a paste: "Warning, you're about to beam in more gold than humanity ever mined." And to the server owner: "A note to the server owner: you're about to skew the economy."
