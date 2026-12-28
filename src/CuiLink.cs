@@ -41,9 +41,12 @@ namespace Vawe
                 .RegisterMessageType<CuiAsk>()
                 .RegisterMessageType<CuiNumbers>()
                 .RegisterMessageType<CuiBlockList>()
+                .RegisterMessageType<CuiUpload>()
+                .RegisterMessageType<CuiUploadReply>()
                 .SetMessageHandler<CuiHello>(OnCuiHello)
-                .SetMessageHandler<CuiRequest>(OnCuiRequest);
-            sapi.Event.PlayerDisconnect += pl => cuiClients.Remove(pl.PlayerUID);
+                .SetMessageHandler<CuiRequest>(OnCuiRequest)
+                .SetMessageHandler<CuiUpload>(OnCuiUpload);
+            sapi.Event.PlayerDisconnect += pl => { cuiClients.Remove(pl.PlayerUID); uploads.Remove(pl.PlayerUID); };
             if (cfg.CuiHint) sapi.Event.PlayerNowPlaying += pl => sapi.Event.RegisterCallback(_ => CuiHint(pl, 0), 30000);
             sapi.Event.RegisterGameTickListener(_ => CuiTick(), Math.Max(100, cfg.CuiUpdateMs));
         }
@@ -207,7 +210,8 @@ namespace Vawe
                 Paused = paused,
                 ServerVersion = Mod?.Info?.Version,
                 Lighting = LightingStage(),
-                Features = CuiProtocol.FeatureRequests | CuiProtocol.FeatureBatchPreview | CuiProtocol.FeatureGhostPlan,
+                Features = CuiProtocol.FeatureRequests | CuiProtocol.FeatureBatchPreview | CuiProtocol.FeatureGhostPlan | CuiProtocol.FeatureUpload,
+                UploadMaxBytes = UploadMaxBytes(pl),
             };
             foreach (var j in queue.Take(Math.Max(1, cfg.CuiQueueShown))) st.Queue.Add(ToCuiJob(j, uid, false));
 

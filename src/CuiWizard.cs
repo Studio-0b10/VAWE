@@ -20,7 +20,7 @@ namespace Vawe
     /// </summary>
     public partial class VaweSystem
     {
-        class BuildFacts { public long Bytes; public DateTime Written; public int SX, SY, SZ; public long Blocks = -1; }
+        class BuildFacts { public long Bytes; public DateTime Written; public int SX, SY, SZ; public long Blocks = -1; public bool Counted; }
         readonly ConcurrentDictionary<string, BuildFacts> buildFacts = new ConcurrentDictionary<string, BuildFacts>(StringComparer.OrdinalIgnoreCase);
         volatile bool countingBuilds;
 
@@ -80,10 +80,16 @@ namespace Vawe
         {
             var fi = new FileInfo(path);
             if (!fi.Exists) return null;
-            if (buildFacts.TryGetValue(path, out var f) && f.Bytes == fi.Length && f.Written == fi.LastWriteTimeUtc && (!count || f.Blocks >= 0)) return f;
+            if (buildFacts.TryGetValue(path, out var f) && f.Bytes == fi.Length && f.Written == fi.LastWriteTimeUtc && (!count || f.Counted)) return f;
             f = new BuildFacts { Bytes = fi.Length, Written = fi.LastWriteTimeUtc };
             ReadSchematicSize(path, out f.SX, out f.SY, out f.SZ);
-            if (count) f.Blocks = CountSchematicBlocks(path);
+            if (count)
+            {
+                f.Counted = true;
+                if (!Mc.McImport.IsMinecraftFile(path)) f.Blocks = CountSchematicBlocks(path);
+                else if (fi.Length <= 4 << 20) // a Minecraft file has to be unpacked whole for its size; big ones are shown without
+                    try { (f.SX, f.SY, f.SZ, f.Blocks) = Mc.McImport.Measure(path, cfg.MaxImportSize); } catch { }
+            }
             buildFacts[path] = f;
             return f;
         }
@@ -157,10 +163,18 @@ namespace Vawe
             {
                 BuildFacts f = count ? FactsOf(path, true) : (buildFacts.TryGetValue(path, out var known) ? known : FactsOf(path, false));
                 if (f == null) continue;
-                if (f.Blocks < 0) missing = true;
+                if (!f.Counted) missing = true;
                 string name = Path.GetFileNameWithoutExtension(path);
                 single[name] = f;
                 info.Builds.Add(new CuiBuild { Name = name, SizeX = f.SX, SizeY = f.SY, SizeZ = f.SZ, Blocks = f.Blocks, Bytes = f.Bytes });
+            }
+            // Minecraft builds: beside the others, and the ones players sent from their own PC
+            foreach (var path in Directory.EnumerateFiles(dir).Concat(Directory.Exists(UploadFolder()) ? Directory.EnumerateFiles(UploadFolder(), "*.*", SearchOption.AllDirectories) : new string[0]).Where(Mc.McImport.IsMinecraftFile))
+            {
+                BuildFacts f = count ? FactsOf(path, true) : (buildFacts.TryGetValue(path, out var known) ? known : FactsOf(path, false));
+                if (f == null) continue;
+                if (!f.Counted) missing = true;
+                info.Builds.Add(new CuiBuild { Name = Path.GetRelativePath(dir, path).Replace('\\', '/'), SizeX = f.SX, SizeY = f.SY, SizeZ = f.SZ, Blocks = f.Blocks, Bytes = f.Bytes });
             }
             // batch lists: the pieces' total and the box they cover together
             foreach (var path in Directory.EnumerateFiles(dir, "*.txt"))

@@ -7,18 +7,18 @@ using Vintagestory.API.Client;
 namespace Vawe.Cui
 {
     /// <summary>
-    /// The VAWE wizard and manual (Ctrl+Shift+M): tabs for Paste, Batch, Shapes, Fill, Undo, Manual and Settings.
+    /// The VAWE wizard and manual (Ctrl+Shift+M): tabs for Paste, Batch, Import, Shapes, Fill, Undo, Manual and Settings.
     /// Every wizard shows the exact /vawe command it builds, and only ever sends that command, as if typed.
     /// Classic mode (settings) hides it for players who want just the commands.
     /// </summary>
-    public class WizardDialog : GuiDialog
+    public partial class WizardDialog : GuiDialog
     {
         readonly CuiSystem sys;
         public int Tab;
         const int W = 600, RowH = 30, ListRows = 9;
 
-        static readonly string[] TabNames = { "Paste", "Batch", "Shapes", "Fill", "Undo", "Manual", "Settings" };
-        const int TPaste = 0, TBatch = 1, TShapes = 2, TFill = 3, TUndo = 4, TManual = 5, TSettings = 6;
+        static readonly string[] TabNames = { "Paste", "Batch", "Import", "Shapes", "Fill", "Undo", "Manual", "Settings" };
+        internal const int TPaste = 0, TBatch = 1, TImport = 2, TShapes = 3, TFill = 4, TUndo = 5, TManual = 6, TSettings = 7;
 
         // shared choices
         string search = "";
@@ -68,6 +68,7 @@ namespace Vawe.Cui
         {
             if (sys.Builds == null) sys.Ask("builds");
             if (Tab == TSettings) sys.Ask("settings");
+            if (Tab == TImport) sys.Sender.Look();
             if (tx == "" || ty == "" || tz == "") StandHere();
             Recompose();
         }
@@ -91,6 +92,7 @@ namespace Vawe.Cui
             if (lay != layout) { Recompose(); return; }
             SingleComposer?.GetDynamicText("cmd")?.SetNewText(CommandText());
             SingleComposer?.GetDynamicText("reply")?.SetNewText(ReplyText());
+            SingleComposer?.GetDynamicText("sending")?.SetNewText(sys.Sender.Progress());
         }
 
         // What, if changed, needs the dialog drawn again (the rest are text updates)
@@ -98,7 +100,7 @@ namespace Vawe.Cui
         {
             var st = sys.State;
             string b = sys.Builds == null ? "-" : sys.Builds.Count + (sys.BuildsPartial ? "p" : "") + sys.Builds.Sum(x => x.Blocks);
-            return $"{Tab}|{b}|{sys.ServerSettings?.Count}|{st?.Selection?.Volume}|{string.Join(",", st?.UndoJobIds ?? new List<int>())}|{HeldMine()?.Id}|{sys.CanAsk}|{st?.ExtraShapes?.Count}|{sys.LastReplyError}";
+            return $"{Tab}|{b}|{sys.ServerSettings?.Count}|{st?.Selection?.Volume}|{string.Join(",", st?.UndoJobIds ?? new List<int>())}|{HeldMine()?.Id}|{sys.CanAsk}|{st?.ExtraShapes?.Count}|{sys.LastReplyError}|{(Tab == TImport ? sys.Sender.Layout() : "")}";
         }
 
         CuiJob HeldMine() => sys.State?.Queue?.FirstOrDefault(j => j.Held && j.Mine);
@@ -117,7 +119,7 @@ namespace Vawe.Cui
                 .BeginChildElements(bg);
             double y = GuiStyle.TitleBarHeight + 4;
             var tabs = TabNames.Select((n, i) => new GuiTab { Name = n, DataInt = i }).ToArray();
-            c.AddHorizontalTabs(tabs, ElementBounds.Fixed(0, y, W, 26), i => { Tab = i; page = 0; search = ""; if (i == TSettings) sys.Ask("settings"); if ((i == TPaste || i == TBatch) && sys.Builds == null) sys.Ask("builds"); Recompose(); }, CairoFont.WhiteSmallText(), CairoFont.WhiteSmallText().WithColor(FacetsLook.Gold), "tabs");
+            c.AddHorizontalTabs(tabs, ElementBounds.Fixed(0, y, W, 26), i => { Tab = i; page = 0; search = ""; if (i == TSettings) sys.Ask("settings"); if (i == TImport) sys.Sender.Look(); if ((i == TPaste || i == TBatch) && sys.Builds == null) sys.Ask("builds"); Recompose(); }, CairoFont.WhiteSmallText(), CairoFont.WhiteSmallText().WithColor(FacetsLook.Gold), "tabs");
             y += 36;
 
             var ctx = new Ctx { c = c, font = font, dim = dim, y = y };
@@ -126,6 +128,7 @@ namespace Vawe.Cui
             {
                 case TPaste: PastePage(ctx, false); break;
                 case TBatch: PastePage(ctx, true); break;
+                case TImport: ImportPage(ctx); break;
                 case TShapes: ShapesPage(ctx); break;
                 case TFill: FillPage(ctx); break;
                 case TUndo: UndoPage(ctx); break;
@@ -181,10 +184,10 @@ namespace Vawe.Cui
                 foreach (var b in all.Skip(page * rows).Take(rows))
                 {
                     string name = b.Name;
-                    string info = $"{b.SizeX} x {b.SizeY} x {b.SizeZ}" + (b.Blocks >= 0 ? $", {b.Blocks:N0} blocks" : "") + (b.Pieces > 0 ? $", {b.Pieces} pieces" : "")
+                    string info = (b.SizeX > 0 ? $"{b.SizeX} x {b.SizeY} x {b.SizeZ}" : BuildSender.Size(b.Bytes)) + (b.Blocks >= 0 ? $", {b.Blocks:N0} blocks" : "") + (b.Pieces > 0 ? $", {b.Pieces} pieces" : "")
                                   + (b.PartOf != null ? $", piece of {Path.GetFileNameWithoutExtension(b.PartOf)}" : "");
                     string row = x.Key("row");
-                    c.AddToggleButton(Short(name, 36), x.font, _ => { pick = name; capi.Event.EnqueueMainThreadTask(Recompose, "vawe-pick"); }, ElementBounds.Fixed(0, x.y, 300, 24), row);
+                    c.AddToggleButton(Short(name.StartsWith("uploads/") ? name.Substring(8) : name, 36), x.font, _ => { pick = name; capi.Event.EnqueueMainThreadTask(Recompose, "vawe-pick"); }, ElementBounds.Fixed(0, x.y, 300, 24), row);
                     x.after.Add(() => SingleComposer.GetToggleButton(row)?.SetValue(name == pick));
                     c.AddStaticText(info, x.dim, ElementBounds.Fixed(310, x.y + 4, W - 310, 22));
                     x.y += 27;

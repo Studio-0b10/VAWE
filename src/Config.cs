@@ -18,6 +18,15 @@ namespace Vawe
         /// <summary>Largest Minecraft build VAWE imports, in blocks along each side. Whole Minecraft worlds (.mca region files) are never read.</summary>
         public int MaxImportSize = 1024;
 
+        /// <summary>Who may send a Minecraft build from their own PC to this server, from the Import page of the menu. Default controlserver = admins. "" = nobody.</summary>
+        public string UploadPrivilege = "controlserver";
+
+        /// <summary>Largest file a player may send, in MB.</summary>
+        public int MaxUploadMB = 20;
+
+        /// <summary>How many sent files the server keeps for each player (not admins); a new one takes the place of the oldest. 0 = no limit.</summary>
+        public int MaxUploadsPerPlayer = 20;
+
         /// <summary>How many milliseconds of each server tick VAWE may use. Higher = faster but laggier. "/vawe speed" changes this.</summary>
         public int MillisecondsPerTick = 8;
 

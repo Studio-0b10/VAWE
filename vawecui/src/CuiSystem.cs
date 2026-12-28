@@ -69,14 +69,18 @@ namespace Vawe.Cui
                 .RegisterMessageType<CuiAsk>()
                 .RegisterMessageType<CuiNumbers>()
                 .RegisterMessageType<CuiBlockList>()
+                .RegisterMessageType<CuiUpload>()
+                .RegisterMessageType<CuiUploadReply>()
                 .SetMessageHandler<CuiState>(OnState)
                 .SetMessageHandler<CuiGhost>(OnGhost)
                 .SetMessageHandler<CuiInfo>(OnInfo)
                 .SetMessageHandler<CuiPlan>(OnPlan)
                 .SetMessageHandler<CuiNumbers>(p => numberLabels?.Take(p))
                 .SetMessageHandler<CuiBlockList>(p => numberLabels?.SaveList(p))
+                .SetMessageHandler<CuiUploadReply>(r => Sender.OnReply(r))
                 .SetMessageHandler<CuiAsk>(a => new AskDialog(api, a).TryOpen());
 
+            Sender = new BuildSender(api, this);
             numberLabels = new BlockNumberLabels(api, this);
             flight = new LevelFlight(api, this);
             hud = new HudJob(api, this);
@@ -118,6 +122,9 @@ namespace Vawe.Cui
         }
 
         // ------------------------------------------------------------------ wizard: build list and settings (VAWE 1.8+)
+
+        public BuildSender Sender;             // Minecraft builds from this PC (the Import tab)
+        public void Send(CuiUpload part) { if (channel != null && channel.Connected) channel.SendPacket(part); }
 
         public ManualData Manual;
         public List<CuiBuild> Builds;          // null until asked for
@@ -259,6 +266,7 @@ namespace Vawe.Cui
             Ghosts?.Dispose();
             Wand?.Dispose();
             hud?.Dispose();
+            Sender?.Dispose();
             base.Dispose();
         }
 

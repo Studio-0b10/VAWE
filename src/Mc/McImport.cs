@@ -183,15 +183,29 @@ namespace Vawe.Mc
             return schem;
         }
 
-        /// <summary>Reads and converts, and writes the report. Throws a plain sentence when the file is no good.</summary>
-        static ConvertResult Run(ICoreServerAPI sapi, string path, ReadLimits limits, out ConvertOptions opt, out McFacts facts)
+        /// <summary>Reads, converts and reports, without keeping the result: for a file that was just sent.</summary>
+        public static McFacts Check(ICoreServerAPI sapi, string path, ReadLimits limits) { Run(sapi, path, limits, out _, out var facts); return facts; }
+
+        /// <summary>Size and number of blocks of a Minecraft file.</summary>
+        public static (int x, int y, int z, long blocks) Measure(string path, int maxSize)
         {
-            McBuild build;
-            try { build = McReader.Read(path, limits); }
+            var b = Read(path, FileLimits(maxSize));
+            var air = b.Palette.Select(McImportHelpers.IsAir).ToArray();
+            return (b.Width, b.Height, b.Length, b.Blocks.LongCount(v => v < air.Length && !air[v]));
+        }
+
+        static McBuild Read(string path, ReadLimits limits)
+        {
+            try { return McReader.Read(path, limits); }
             catch (EndOfStreamException) { throw new InvalidDataException("This file is damaged or was cut off."); }
             catch (Exception e) when (e is NullReferenceException or InvalidCastException or IndexOutOfRangeException or ArgumentException or OverflowException or KeyNotFoundException)
             { throw new InvalidDataException("This file is damaged, or it is not a Minecraft build."); }
+        }
 
+        /// <summary>Reads and converts, and writes the report. Throws a plain sentence when the file is no good.</summary>
+        static ConvertResult Run(ICoreServerAPI sapi, string path, ReadLimits limits, out ConvertOptions opt, out McFacts facts)
+        {
+            var build = Read(path, limits);
             var reg = LiveBlocks(sapi);
             opt = new ConvertOptions { Style = BuildStyle.Plain, TrimAir = false, Mapping = LoadConfig(sapi), Program = "VAWE", MappingName = "ModConfig/" + ConfigFile };
             var res = Converter.Convert(build, reg, opt);

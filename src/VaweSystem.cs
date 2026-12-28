@@ -855,17 +855,20 @@ namespace Vawe
             }
             string root = WorldEditFolder();
             string p = Path.Combine(root, file);
-            if (Mc.McImport.IsMinecraftFile(p) && File.Exists(p)) return p;
-            if (!p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            bool minecraft = Mc.McImport.IsMinecraftFile(p);
+            if (minecraft && File.Exists(p)) return p;
+            if (!minecraft && !p.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             {
                 if (!File.Exists(p + ".json"))
                     foreach (var ext in Mc.McImport.Extensions)
                         if (File.Exists(p + ext)) return p + ext;
                 p += ".json";
             }
-            if (File.Exists(p)) return p;
+            if (!minecraft && File.Exists(p)) return p;
             // allow a unique file name match in subfolders
             var hits = Directory.GetFiles(root, Path.GetFileName(p), SearchOption.AllDirectories);
+            if (hits.Length == 0) hits = Directory.GetFiles(root, "*.*", SearchOption.AllDirectories).Where(f => Mc.McImport.IsMinecraftFile(f)
+                && Path.GetFileName(f).Equals(minecraft ? Path.GetFileName(p) : Path.GetFileName(file) + Path.GetExtension(f), StringComparison.OrdinalIgnoreCase)).ToArray();
             if (hits.Length == 1) return hits[0];
             err = hits.Length > 1 ? $"More than one {Path.GetFileName(p)} found, include the folder name." : $"No schematic called {file} in the WorldEdit folder.{DidYouMean(file, false)} Try /vawe list";
             return null;

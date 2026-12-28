@@ -13,6 +13,9 @@ namespace Vawe.Cui
         // Features (CuiState.Features): what the server understands beyond version 1
         public const int FeatureRequests = 1;   // CuiRequest / CuiInfo (build list, settings): VAWE 1.8+
         public const int FeatureBatchPreview = 2;
+        public const int FeatureUpload = 8;     // CuiUpload / CuiUploadReply: VAWE 1.23+
+        public const int UploadPart = 24 * 1024;     // bytes in one CuiUpload (the server drops anyone in survival who sends far bigger packets)
+        public const int UploadAhead = 10;           // parts sent before the server has said it got the first
         public const int FeatureGhostPlan = 4;  // /vawe ghost (CuiPlan) and ghosts in parts: VAWE 1.9+
     }
 
@@ -118,6 +121,7 @@ namespace Vawe.Cui
         [ProtoMember(16)] public List<int> UndoJobIds = new List<int>(); // a job id in each undo step, same order (for /vawe undo #id)
         [ProtoMember(17)] public int Features;                          // CuiProtocol.Feature* flags this server understands
         [ProtoMember(18)] public List<string> ExtraShapes = new List<string>(); // shapes other mods added: "name|usage|help"
+        [ProtoMember(21)] public long UploadMaxBytes;                    // largest build file this player may send from their own PC (0 = none)
         [ProtoMember(20)] public CuiShape SelectionShape;               // the selection is round: its real outline (Selection is the box around it)
         [ProtoMember(19)] public bool GhostOnly;                         // this player may use ghosts only (not the building commands)
     }
@@ -237,6 +241,35 @@ namespace Vawe.Cui
     {
         [ProtoMember(1)] public string World;
         [ProtoMember(2)] public byte[] Data;     // zipped csv
+    }
+
+    /// <summary>Client to server: a part of a Minecraft build file from the player's own PC. The first has no Data and only asks.</summary>
+    [ProtoContract]
+    public class CuiUpload
+    {
+        [ProtoMember(1)] public int Id;
+        [ProtoMember(2)] public string Name;     // file name, no folder
+        [ProtoMember(3)] public long Total;      // bytes
+        [ProtoMember(4)] public long Offset;
+        [ProtoMember(5)] public byte[] Data;
+        [ProtoMember(6)] public bool Stop;       // the player changed their mind
+    }
+
+    /// <summary>Server to client: how far an upload is, and at the end what the build is.</summary>
+    [ProtoContract]
+    public class CuiUploadReply
+    {
+        [ProtoMember(1)] public int Id;
+        [ProtoMember(2)] public long Got;
+        [ProtoMember(3)] public string Error;    // not taken, and why
+        [ProtoMember(4)] public bool Checking;   // all of it is in, the server is reading it
+        [ProtoMember(5)] public string Name;     // done: the name to paste
+        [ProtoMember(6)] public int SizeX;
+        [ProtoMember(7)] public int SizeY;
+        [ProtoMember(8)] public int SizeZ;
+        [ProtoMember(9)] public long Blocks;
+        [ProtoMember(10)] public string Summary;
+        [ProtoMember(11)] public List<string> Warnings = new List<string>();
     }
 
     /// <summary>Server to client: the answer to a CuiRequest.</summary>

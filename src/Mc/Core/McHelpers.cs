@@ -51,7 +51,7 @@ namespace Buildport.Core
         public static string FromTag(NbtTag t)
         {
             string name = t.String ?? t["Name"]?.String ?? t["id"]?.String;
-            if (name == null) throw new InvalidDataException("This file names its blocks in a way MC2VS doesn't know. It may come from a newer Minecraft than this version of MC2VS can read.");
+            if (name == null) throw new InvalidDataException("This file names its blocks in a way that is not known here. It may come from a newer Minecraft than this version can read.");
             var props = (t["Properties"] ?? t["properties"])?.Compound;
             if (props == null || props.Count == 0) return name;
             return name + "[" + string.Join(",", props.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Key + "=" + Text(k.Value))) + "]";

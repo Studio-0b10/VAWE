@@ -7,6 +7,8 @@ namespace Vawe.Cui
         public bool ShowHud = true;
         /// <summary>Classic mode: no wizard or manual (Ctrl+Shift+M and the panel's Wizard button do nothing), just the commands.</summary>
         public bool ClassicMode = false;
+        /// <summary>Import tab: one more folder on this computer to look for Minecraft builds in ("" = only Minecraft's own folders, Downloads and the desktop).</summary>
+        public string ImportFolder = "";
         /// <summary>HUD: the running job's bar, %, blocks per second and time left.</summary>
         public bool HudJob = true;
         /// <summary>HUD: queue length, held preview, and blocks or lighting still to come.</summary>
