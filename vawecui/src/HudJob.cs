@@ -43,7 +43,15 @@ namespace Vawe.Cui
             var c = sys.Cfg; var st = sys.State;
             var l = new List<(string, string)>();
             bar = false; percent = 0;
-            if (st == null || !c.ShowHud) return l;
+            if (st == null) return l;
+            // with the menu folded away these keys are the way on, so they show even with the panel turned off
+            if (sys.Preview is { } preview && (c.HudQueue && c.ShowHud || preview.Up))
+            {
+                l.AddRange(preview.Lines());
+                var held = st.Queue.FirstOrDefault(j => j.Held && j.Mine);
+                if (held != null && held.ClipTop > 0) l.Add(("heldclip", $"  Red box: clips the world ceiling by {held.ClipTop} layers (the top gets cut off). Paste lower to keep it."));
+            }
+            if (!c.ShowHud) return l;
             var run = st.Running;
             bool lightingRuns = run != null && run.Kind == "Relight";
             if (c.HudJob && run != null)
@@ -69,9 +77,6 @@ namespace Vawe.Cui
                     : $"Lighting waits for the building ({st.RelightColumns:N0} columns): let it finish before more commands"));
             if (c.HudQueue)
             {
-                var held = st.Queue.FirstOrDefault(j => j.Held && j.Mine);
-                if (held != null) l.Add(("held", $"Preview #{held.Id} {held.Label} - Ctrl+Shift+Enter builds it, Ctrl+Shift+Backspace drops it"));
-                if (held != null && held.ClipTop > 0) l.Add(("heldclip", $"  Red box: clips the world ceiling by {held.ClipTop} layers (the top gets cut off). Paste lower to keep it."));
                 int waiting = st.Queue.Count(j => !j.Held);
                 var extra = new List<string>();
                 if (waiting > 0) extra.Add($"{waiting} queued");

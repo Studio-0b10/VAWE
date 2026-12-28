@@ -50,6 +50,7 @@ namespace Vawe
         public int Seq;             // bumps when something the overlay shows changed
         public int SentSeq = -1, ShellSentSeq = -1;
         public int ShellPart, ShellParts;
+        public Dictionary<uint, byte[]> Looks; // what the shell's blocks look like, where that is stored with them
         public List<int> Shell;     // entry indexes of the outer surface, nearest the owner first (for the CUI ghost)
         public (int x, int y, int z, int id)? Next;
         public double LastHighlightMs;
@@ -392,6 +393,7 @@ namespace Vawe
                 p.Count[GUnknown] = p.Rel.Length;
                 p.LiquidsSkipped = liquids; p.CutOff = cut;
                 p.Shell = ShellOf(p);
+                p.Looks = GhostLooks(schem, p.Shell.Select(i => (p.Rel[i], p.Ids[i])));
                 sapi.Event.EnqueueMainThreadTask(() =>
                 {
                     if (!ghostPlans.TryGetValue(spec.Owner, out var live) || live != p) return; // replaced meanwhile
@@ -666,7 +668,7 @@ namespace Vawe
             if (p.ShellSentSeq < 0 && p.Shell != null)
             {
                 p.ShellSentSeq = 0;
-                SendShell(pl, -1, p.Spec.X, p.Spec.Y, p.Spec.Z, p.Shell.Select(i => ((int)p.Rel[i], p.Ids[i])).ToList(), pl.Entity?.Pos);
+                SendShell(pl, -1, p.Spec.X, p.Spec.Y, p.Spec.Z, p.Shell.Select(i => ((int)p.Rel[i], p.Ids[i])).ToList(), pl.Entity?.Pos, p.Looks);
             }
         }
 
@@ -674,7 +676,7 @@ namespace Vawe
         /// A ghost's surface blocks to a VAWE CUI 1.3+ client, nearest the player first, in parts of CuiGhostPartBlocks
         /// (one part per CUI update), so the part you stand by shows first and a huge build never sends one giant packet.
         /// </summary>
-        void SendShell(IServerPlayer pl, int jobId, int ox, int oy, int oz, List<(int rel, int id)> blocks, EntityPos near)
+        void SendShell(IServerPlayer pl, int jobId, int ox, int oy, int oz, List<(int rel, int id)> blocks, EntityPos near, Dictionary<uint, byte[]> looks)
         {
             if (near != null)
             {
@@ -690,7 +692,16 @@ namespace Vawe
             for (int part = 0; part < parts; part++)
             {
                 var g = new CuiGhost { JobId = jobId, OriginX = ox, OriginY = oy, OriginZ = oz, SurfaceTotal = blocks.Count, Part = part, Parts = parts };
-                foreach (var (rel, id) in blocks.Skip(part * per).Take(per)) { g.Positions.Add(rel); g.BlockIds.Add(id); }
+                var known = new Dictionary<byte[], int>(); // equal looks are one array, see GhostLooks
+                for (int i = part * per; i < Math.Min(blocks.Count, (part + 1) * per); i++)
+                {
+                    if (looks != null && looks.TryGetValue((uint)blocks[i].rel, out var look))
+                    {
+                        if (!known.TryGetValue(look, out int n)) { known[look] = n = g.Looks.Count; g.Looks.Add(look); }
+                        g.LookAt.Add(g.Positions.Count); g.LookOf.Add(n);
+                    }
+                    g.Positions.Add(blocks[i].rel); g.BlockIds.Add(blocks[i].id);
+                }
                 q.Enqueue(g);
             }
         }

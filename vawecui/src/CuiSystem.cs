@@ -145,11 +145,13 @@ namespace Vawe.Cui
         {
             var have = g.JobId == -1 ? PlanShell : Ghost;
             bool more = have != null && g.Part > 0 && have.JobId == g.JobId && have.OriginX == g.OriginX && have.OriginY == g.OriginY && have.OriginZ == g.OriginZ;
+            g.ReadLooks();
             var newRel = g.Positions; var newIds = g.BlockIds;
             if (more)
             {
                 have.Positions.AddRange(g.Positions);
                 have.BlockIds.AddRange(g.BlockIds);
+                foreach (var kv in g.LookOfPosition) have.LookOfPosition[kv.Key] = kv.Value;
                 have.Part = g.Part;
                 g = have;
             }
@@ -158,14 +160,14 @@ namespace Vawe.Cui
                 PlanShell = g;
                 if (!more) PlanShellGen++;
                 // later parts add on, so a big ghost fills in around you without being rebuilt from scratch
-                if (more && Ghosts.Has("planshell")) Ghosts.Add("planshell", g.OriginX, g.OriginY, g.OriginZ, newRel, newIds);
+                if (more && Ghosts.Has("planshell")) Ghosts.Add("planshell", g.OriginX, g.OriginY, g.OriginZ, newRel, newIds, g.LookOfPosition);
                 else PlanChanged?.Invoke();
             }
             else
             {
                 Ghost = g;
                 if (!more) GhostGen++;
-                if (more && Ghosts.Has("preview")) Ghosts.Add("preview", g.OriginX, g.OriginY, g.OriginZ, newRel, newIds);
+                if (more && Ghosts.Has("preview")) Ghosts.Add("preview", g.OriginX, g.OriginY, g.OriginZ, newRel, newIds, g.LookOfPosition);
                 else StateChanged?.Invoke();
             }
         }
@@ -181,6 +183,20 @@ namespace Vawe.Cui
 
         public void SaveConfig() => Capi.StoreModConfig(Cfg, ConfigFile);
 
+        /// <summary>The preview the wizard asked for: its keys, and folding the menu away.</summary>
+        public HeldPreview Preview => wizard?.Preview;
+
+        /// <summary>One command per chat line, a moment apart so the server reads them in order.</summary>
+        public void CommandsInOrder(List<string> cmds)
+        {
+            for (int i = 0; i < cmds.Count; i++)
+            {
+                string s = cmds[i];
+                if (i == 0) Command(s);
+                else Capi.Event.RegisterCallback(_ => Command(s), 150 * i);
+            }
+        }
+
         /// <summary>Everything the add-on does on the server goes through here: a /vawe chat command, as if typed.</summary>
         public void Command(string args) { lastCommandMs = Capi.World.ElapsedMilliseconds; Capi.SendChatMessage("/vawe " + args); }
 
@@ -188,6 +204,7 @@ namespace Vawe.Cui
         /// <summary>The server's last answer to a command (shown in the wizard, so it is seen even with the chat hidden behind the dialog).</summary>
         public string LastReply;
         public bool LastReplyError;
+        public double LastReplyMs;
 
         void OnChat(int groupId, string message, EnumChatType type, string data)
         {
@@ -197,6 +214,7 @@ namespace Vawe.Cui
             if (!answer && !soon) return;
             LastReply = StripTags(message);
             LastReplyError = type == EnumChatType.CommandError;
+            LastReplyMs = Capi.World.ElapsedMilliseconds;
             StateChanged?.Invoke();
         }
 
@@ -215,18 +233,21 @@ namespace Vawe.Cui
                 inp.SetHotKeyHandler(code, _ => handler());
             }
             Key("vawecui-panel", "VAWE: open the VAWE panel", GlKeys.V, () => { if (State?.GhostOnly == true) { OpenGhostDialog(); return true; } if (panel.IsOpened()) panel.TryClose(); else panel.TryOpen(); return true; });
-            Key("vawecui-confirm", "VAWE: build the held preview (/vawe confirm)", GlKeys.Enter, () => { if (Active) Command("confirm"); return Active; });
-            Key("vawecui-cancel", "VAWE: cancel the running job or held preview (/vawe cancel)", GlKeys.BackSpace, () => { if (Active) Command("cancel"); return Active; });
+            Key("vawecui-confirm", "VAWE: build the held preview (/vawe confirm)", GlKeys.Enter, () => { if (Active && !Preview.End("confirm")) Command("confirm"); return Active; });
+            Key("vawecui-cancel", "VAWE: cancel the running job or held preview (/vawe cancel)", GlKeys.BackSpace, () => { if (Active && !Preview.End("cancel")) Command("cancel"); return Active; });
             Key("vawecui-pause", "VAWE: pause or resume (/vawe pause, /vawe resume)", GlKeys.P, () => { if (Active) Command(State.Paused ? "resume" : "pause"); return Active; });
             Key("vawecui-hud", "VAWE: show or hide the HUD", GlKeys.H, () => { Cfg.ShowHud = !Cfg.ShowHud; SaveConfig(); StateChanged?.Invoke(); return true; });
-            Key("vawecui-faster", "VAWE: faster (/vawe speed)", GlKeys.PageUp, () => ChangeSpeed(+1));
-            Key("vawecui-slower", "VAWE: slower (/vawe speed)", GlKeys.PageDown, () => ChangeSpeed(-1));
+            Key("vawecui-faster", "VAWE: faster (/vawe speed), or lift the preview", GlKeys.PageUp, () => Preview.Move(0, 0, 1) || ChangeSpeed(+1));
+            Key("vawecui-slower", "VAWE: slower (/vawe speed), or lower the preview", GlKeys.PageDown, () => Preview.Move(0, 0, -1) || ChangeSpeed(-1));
             Key("vawecui-settings", "VAWE: open VAWE CUI settings", GlKeys.O, () => { if (settings.IsOpened()) settings.TryClose(); else settings.TryOpen(); return true; });
             Key("vawecui-flight", "VAWE: My Creative Mode (level flight) on or off", GlKeys.F, () => { Capi.ShowChatMessage(flight.Switch()); return true; });
             Key("vawecui-wizard", "VAWE: open the wizard and manual", GlKeys.M, () => { if (Cfg.ClassicMode || State?.GhostOnly == true) return false; if (wizard.IsOpened()) wizard.TryClose(); else wizard.TryOpen(); return true; });
             Key("vawecui-ghost", "VAWE: open the ghost panel (build by hand)", GlKeys.G, () => { OpenGhostDialog(); return true; });
-            Key("vawecui-ghostup", "VAWE: ghost, next layer up", GlKeys.Up, () => { if (Plan == null) return false; Command("ghost next"); return true; });
-            Key("vawecui-ghostdown", "VAWE: ghost, next layer down", GlKeys.Down, () => { if (Plan == null) return false; Command("ghost prev"); return true; });
+            Key("vawecui-ghostup", "VAWE: move the preview away from you, or the ghost a layer up", GlKeys.Up, () => { if (Preview.Move(1, 0, 0)) return true; if (Plan == null) return false; Command("ghost next"); return true; });
+            Key("vawecui-ghostdown", "VAWE: move the preview towards you, or the ghost a layer down", GlKeys.Down, () => { if (Preview.Move(-1, 0, 0)) return true; if (Plan == null) return false; Command("ghost prev"); return true; });
+            Key("vawecui-left", "VAWE: move the preview to your left", GlKeys.Left, () => Preview.Move(0, -1, 0));
+            Key("vawecui-right", "VAWE: move the preview to your right", GlKeys.Right, () => Preview.Move(0, 1, 0));
+            Key("vawecui-turn", "VAWE: turn the preview", GlKeys.R, () => Preview.Turn());
         }
 
         bool ChangeSpeed(int dir)

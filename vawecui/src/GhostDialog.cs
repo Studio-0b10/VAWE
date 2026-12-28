@@ -17,6 +17,7 @@ namespace Vawe.Cui
         readonly CuiSystem sys;
         string layout = "";
         string pickName = "";
+        bool foldForGhost;
         double lastSlideMs = -1e9;
         int pendingLayer;
         long slideCallback;
@@ -25,7 +26,7 @@ namespace Vawe.Cui
         public GhostDialog(ICoreClientAPI capi, CuiSystem sys) : base(capi)
         {
             this.sys = sys;
-            sys.PlanChanged += () => { if (IsOpened()) Refresh(); };
+            sys.PlanChanged += () => { if (foldForGhost && sys.Plan != null) { foldForGhost = false; if (sys.Cfg.FoldForPreview) { TryClose(); return; } } if (IsOpened()) Refresh(); };
             sys.StateChanged += () => { if (IsOpened()) Refresh(); };
             capi.Event.RegisterGameTickListener(_ => { if (IsOpened()) Refresh(); }, 1000); // what is in your bags changes
         }
@@ -146,7 +147,7 @@ namespace Vawe.Cui
                 c.AddStaticText("No ghost yet. A ghost lays a build out where it goes, block by block, without placing anything, so you can build it by hand.", font, Row(0, W, 44)); y += 48;
                 c.AddStaticText("Build name (from the server's WorldEdit folder; /vawe list shows them):", dim, Row(0, W)); y += RowH - 4;
                 c.AddTextInput(Row(0, 300, 26), v => pickName = v.Trim(), font, "name");
-                c.AddSmallButton("Place it here", () => { if (pickName.Length > 0) sys.Command("ghost " + pickName); return true; }, Row(310, 140, 26)).AsMain();
+                c.AddSmallButton("Place it here", () => { if (pickName.Length > 0) { foldForGhost = true; sys.Command("ghost " + pickName); } return true; }, Row(310, 140, 26)).AsMain();
                 y += RowH + 6;
                 c.AddStaticText("It goes with its low north-west corner at your WorldEdit start mark, or where you stand. Or type /vawe ghost <name> x y z [rotation].", dim, Row(0, W, 40)); y += 44;
                 SingleComposer = c.EndChildElements().Compose();

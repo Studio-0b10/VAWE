@@ -11,7 +11,7 @@ namespace Vawe
 {
     /// <summary>
     /// WorldEdit CUI style boxes, drawn by the server with the game's own block highlights (players need no mod):
-    /// - /vawe preview on: your next paste, fill or shape waits at the head of the queue and shows its box until /vawe confirm (or /vawe cancel)
+    /// - /vawe preview on: your next paste, fill or shape waits aside, in nobody's way, and shows its box until /vawe confirm (or /vawe cancel)
     /// - while a job of yours runs, its whole box (blue) and the piece being printed (yellow) are lit up
     /// - /vawe size: width, height, length and block count of your WorldEdit selection
     /// </summary>
@@ -74,14 +74,50 @@ namespace Vawe
 
         // ---------------------------------------------------------------- preview before building
 
-        /// <summary>Called when a job reaches the head of the queue. True = hold it there until /vawe confirm.</summary>
+        /// <summary>
+        /// Jobs waiting for /vawe confirm, one preview per player (a batch waits with all its pieces). They are not in the queue,
+        /// so a preview somebody forgot never holds up anybody's jobs, undo or the lighting.
+        /// </summary>
+        readonly Dictionary<string, List<Job>> previews = new Dictionary<string, List<Job>>();
+
+        /// <summary>The preview this player has up, or null.</summary>
+        Job PreviewOf(string uid) => uid != null && previews.TryGetValue(uid, out var l) ? l[0] : null;
+
+        IEnumerable<Job> Previews => previews.Values.Select(l => l[0]);
+
+        /// <summary>Take the next jobs that want a preview out of the queue, as soon as they are read.</summary>
+        void SetPreviewsAside()
+        {
+            foreach (var job in queue.Where(j => !j.HoldChecked && j.Ready && j.Plan == null).ToList())
+            {
+                if (!HoldForPreview(job)) continue;
+                var mine = job.Group != 0 ? queue.Where(j => j.Group == job.Group).ToList() : new List<Job> { job };
+                foreach (var j in mine) RemoveFromQueue(j);
+                if (PreviewOf(job.OwnerUid) is Job old) { DropPreview(job.OwnerUid); Tell(job, $"It takes the place of preview #{old.Id} ({old.Label})."); }
+                previews[job.OwnerUid] = mine;
+            }
+        }
+
+        /// <summary>Forget a player's preview: nothing of it was built.</summary>
+        Job DropPreview(string uid)
+        {
+            var job = PreviewOf(uid);
+            if (job == null) return null;
+            var pieces = previews[uid];
+            previews.Remove(uid);
+            foreach (var j in pieces) { j.Schem = null; j.Cells = null; j.Map = null; j.Clip = null; }
+            ClearBox(sapi.World.PlayerByUid(uid), SlotPreview);
+            return job;
+        }
+
+        /// <summary>True = this job waits for /vawe confirm.</summary>
         bool HoldForPreview(Job job)
         {
             if (!job.HoldChecked)
             {
                 job.HoldChecked = true;
                 job.Held = cfg.PreviewEnabled && job.OwnerUid != null && previewPlayers.Contains(job.OwnerUid)
-                           && (job.Group == 0 || job.BatchBox != null) && job.ResumeAt == 0
+                           && (job.Group == 0 || job.BatchBox != null) && job.Script == 0 && job.ResumeAt == 0
                            && (job.Kind == JobKind.Paste || job.Kind == JobKind.Fill);
                 if (job.Held)
                 {
@@ -113,17 +149,28 @@ namespace Vawe
 
         TextCommandResult OnConfirm(TextCommandCallingArgs args)
         {
-            var job = queue.Count > 0 ? queue.Peek() : null;
-            if (job == null || !job.Held) return TextCommandResult.Success("Nothing is waiting for confirmation.");
+            var job = args.Caller.Player != null ? PreviewOf(args.Caller.Player.PlayerUID) : Previews.FirstOrDefault();
+            if (job == null) return TextCommandResult.Success("Nothing is waiting for confirmation.");
+            int ahead = JobsAhead();
             job.Held = false;
+            foreach (var j in previews[job.OwnerUid]) queue.Enqueue(j);
+            previews.Remove(job.OwnerUid);
             ClearBox(OwnerOf(job), SlotPreview);
-            return TextCommandResult.Success($"Building job #{job.Id} ({job.Label}).");
+            return TextCommandResult.Success(ahead > 0 ? $"Job #{job.Id} ({job.Label}) is built after {WaitsFor(ahead)}." : $"Building job #{job.Id} ({job.Label}).");
         }
 
-        /// <summary>/vawe cancel on a held job: take its preview box away.</summary>
-        void ClearHeldPreview()
+        /// <summary>Jobs that run before one queued now. The lighting and the liquids for everything built step aside, so they do not count.</summary>
+        int JobsAhead(int before = int.MaxValue)
         {
-            if (current == null && queue.Count > 0 && queue.Peek().Held) ClearBox(OwnerOf(queue.Peek()), SlotPreview);
+            bool counts(Job j) => j != null && j.Id < before && !(j.Kind == JobKind.Relight && j.Replay == null || j.Kind == JobKind.Liquids && j.Spread == null);
+            return queue.Count(counts) + (counts(current) ? 1 : 0);
+        }
+
+        string WaitsFor(int ahead)
+        {
+            var j = current ?? queue.FirstOrDefault();
+            string first = j == null ? "" : $"#{j.Id} {j.Label}" + (paused ? ", VAWE is paused: /vawe resume" : "");
+            return $"{ahead} job{(ahead == 1 ? "" : "s")} ahead of it ({first}{(ahead > 1 ? ", ..." : "")})";
         }
 
         // ---------------------------------------------------------------- running job area

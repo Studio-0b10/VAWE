@@ -115,7 +115,8 @@ namespace Vawe
         public string ScriptLabel;
         public List<UndoRecord> ReplaysAll;   // undo of a whole group
 
-        public bool Held, HoldChecked;   // /vawe preview: waiting at the head of the queue for /vawe confirm
+        public bool Held, HoldChecked;   // /vawe preview: waiting aside for /vawe confirm (VaweSystem.previews)
+        public long AskedMs;             // undo: when it was asked for
         public double StartedMs, LastMessageMs, LastSaveMs, WaitingSinceMs;
         public double LightWaitSinceMs;   // relight: since when the next column waits for the game's own lighting
         public string LightWaitNote;      // relight: what it waits for (progress lines and the HUD)

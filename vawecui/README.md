@@ -27,7 +27,8 @@ The on-screen side of [VAWE](../README.md) (Vintage Async WorldEdit): it shows w
 | Chunk borders | Lines every 32 blocks on your selection's faces |
 | Job box and printer trail | The running job's box (blue), the piece being printed (yellow), and a fading trail of the last pieces |
 | True shape outlines | A held sphere, cylinder or pyramid shows its real shell and rings, not just a box |
-| Paste ghost | A held paste shows see-through copies of its real blocks where it will sit, turned and mirrored like the job, before you build it. Any size: the server sends its whole surface in parts, nearest you first, and the part near you is drawn first (VAWE 1.9+; older servers send at most `CuiGhostMaxBlocks`) |
+| Preview keys | When a preview from the wizard shows, the menu folds away and the mouse is yours, so you can walk around it. Keys move it, turn it, build it or drop it (see Hotkeys), and the HUD lists them. Moving a preview shows its new spot in the wizard too. Turn the folding off with `FoldForPreview` |
+| Paste ghost | A held paste shows see-through copies of its real blocks where it will sit, turned and mirrored like the job, before you build it. Chiseled blocks, support beams and other mods' shaped blocks (roofs, pillars, windows) show the way they will really look, with VAWE 1.22.2+ on the server; a few, such as banners and things lying on the ground, show plain or not at all. Any size: the server sends its whole surface in parts, nearest you first, and the part near you is drawn first (VAWE 1.9+; older servers send at most `CuiGhostMaxBlocks`) |
 | Build-by-hand ghost | `/vawe ghost <file>` (or Place as ghost in the wizard) lays a build out to build yourself. The layer you are on shows bright, the rest of the build faintly; placed blocks disappear from the ghost, wrong ones turn red, ones turned the wrong way orange, and the next block to place is yellow. VAWE 1.9+ |
 | Ghost panel (Ctrl+Shift+G) | Progress bar, wrong and unchecked counts, layer slider with Up, Down, Auto and All, the next block and how far it is, and the materials still to place with what is in your bags (counted live) and how many more to get |
 | Ghost memory budget | Ghost models are made a few per frame, nearest first, up to `GhostMemoryMB`; walk on and far parts make room for near ones. No fixed block cap |
@@ -50,13 +51,15 @@ All are Ctrl+Shift plus a key, and can be changed in the game's Controls setting
 | Ctrl+Shift+Enter | Build the held preview (`/vawe confirm`) |
 | Ctrl+Shift+Backspace | Cancel the running job, or drop the held preview (`/vawe cancel`) |
 | Ctrl+Shift+P | Pause or resume (`/vawe pause`, `/vawe resume`) |
-| Ctrl+Shift+Page Up / Page Down | Faster or slower, by `SpeedStep` ms (`/vawe speed`) |
+| Ctrl+Shift+arrows | While a preview from the wizard is up: move it away from you, towards you, left or right, one block a press |
+| Ctrl+Shift+Page Up / Page Down | While a preview from the wizard is up: move it up or down. Otherwise faster or slower, by `SpeedStep` ms (`/vawe speed`) |
+| Ctrl+Shift+R | Turn the preview a quarter |
 | Ctrl+Shift+H | Show or hide the HUD |
 | Ctrl+Shift+O | Open the settings |
 | Ctrl+Shift+M | Open the wizard and manual |
 | Ctrl+Shift+G | Open the ghost panel (build by hand) |
 | Ctrl+Shift+F | My Creative Mode on or off (`//mcmode`) |
-| Ctrl+Shift+Up / Down | Ghost: one layer up or down (`/vawe ghost next`, `prev`) |
+| Ctrl+Shift+Up / Down | With no preview up, build-by-hand ghost: one layer up or down (`/vawe ghost next`, `prev`) |
 
 ## Settings
 
@@ -74,6 +77,7 @@ The settings window (Ctrl+Shift+O, or Settings in the panel) has the ones people
 | `HudLightingWarning` | true | HUD: "Lighting in progress: more VAWE commands now are not recommended" while the lighting stage runs or waits |
 | `MyCreativeMode` | false | My Creative Mode: level flight, up and down at full speed, a reach of 5 blocks |
 | `BlockNumbers` | true | In Creative, show each block's number (to type in commands) on its tooltip and when you look at it |
+| `FoldForPreview` | true | The menu folds away when a preview from the wizard shows |
 | `HudPosition` | "topleft" | Screen corner for the HUD: `topleft`, `topright` (where the minimap is), `bottomleft`, `bottomright` |
 | `HudOffsetX`, `HudOffsetY` | 0 | Move the HUD from its corner (pixels; + is right and down) |
 | `SelectionBox` | true | Lines on the selection's edges |
@@ -102,7 +106,7 @@ The settings window (Ctrl+Shift+O, or Settings in the panel) has the ones people
 
 ## How it works
 
-On joining, the add-on says hello on the `vawecui` network channel. A server with VAWE 1.7.0+ then sends it, only when something changed and at most twice a second: the running job, the queue, speed and load, undo steps, your selection, and your held shape or paste. It sends a held paste's ghost once: to CUI 1.3+ the whole outer surface in parts (`CuiGhostPartBlocks` each, nearest you first), to older add-ons at most `CuiGhostMaxBlocks`. A build-by-hand ghost (VAWE 1.9+) also sends its progress, the blocks of the layer you are on with their state, and the materials, when they change. Players who may only use ghosts (`GhostPrivilege`, not `worldedit`) get just their ghost. Vanilla clients and players who never said hello get nothing.
+On joining, the add-on says hello on the `vawecui` network channel. A server with VAWE 1.7.0+ then sends it, only when something changed and at most twice a second: the running job, the queue, speed and load, undo steps, your selection, and your held shape or paste. It sends a held paste's ghost once: to CUI 1.3+ the whole outer surface in parts (`CuiGhostPartBlocks` each, nearest you first, with the real look of chiseled and other shaped blocks, up to `CuiGhostLooksKB`), to older add-ons at most `CuiGhostMaxBlocks`. A build-by-hand ghost (VAWE 1.9+) also sends its progress, the blocks of the layer you are on with their state, and the materials, when they change. Players who may only use ghosts (`GhostPrivilege`, not `worldedit`) get just their ghost. Vanilla clients and players who never said hello get nothing.
 
 ## Building
 

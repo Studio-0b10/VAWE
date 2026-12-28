@@ -209,8 +209,10 @@ namespace Vawe
             foreach (var kv in src.ItemCodes) to.ItemCodes[kv.Key] = kv.Value;
             foreach (var kv in src.BlockCodes) to.BlockCodes[kv.Key] = kv.Value; // block contents name blocks by these numbers
             var min = area.Min;
+            var uprights = v.FlipY ? Mirrors.Uprights(world, src) : null;
             uint Move(uint idx)
             {
+                if (uprights != null && uprights.TryGetValue(idx, out uint other)) idx = other;
                 var p = Region.TurnPoint((int)(idx & 0x3ff) + clip.OffX, (int)((idx >> 20) & 0x3ff) + clip.OffY, (int)((idx >> 10) & 0x3ff) + clip.OffZ, v.FlipX, v.FlipY, v.Rot);
                 return (uint)((p.y - min.Y) << 20 | (p.z - min.Z) << 10 | (p.x - min.X));
             }

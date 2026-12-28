@@ -195,8 +195,10 @@ namespace Vawe
             uint m = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
             int maxX = 0, maxY = 0, maxZ = 0;
             foreach (uint idx in s.Indices) { maxX = Math.Max(maxX, (int)(idx & m)); maxY = Math.Max(maxY, (int)((idx >> 20) & m)); maxZ = Math.Max(maxZ, (int)((idx >> 10) & m)); }
+            var uprights = axis == EnumAxis.Y ? Mirrors.Uprights(world, s) : null;
             BlockPos Flip(uint idx)
             {
+                if (uprights != null && uprights.TryGetValue(idx, out uint other)) idx = other;
                 int x = (int)(idx & m), y = (int)((idx >> 20) & m), z = (int)((idx >> 10) & m);
                 if (axis == EnumAxis.X) x = maxX - x; else if (axis == EnumAxis.Y) y = maxY - y; else z = maxZ - z;
                 return new BlockPos(x, y, z);

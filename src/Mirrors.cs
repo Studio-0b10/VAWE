@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
+using Vintagestory.API.Util;
 using Vintagestory.GameContent;
 
 namespace Vawe
@@ -19,6 +20,9 @@ namespace Vawe
     public static class Mirrors
     {
         static readonly ConcurrentDictionary<(IWorldAccessor, int, EnumAxis), Block> known = new ConcurrentDictionary<(IWorldAccessor, int, EnumAxis), Block>();
+
+        /// <summary>Codes of blocks that have no upside down piece (KeepUpright in vawe.json).</summary>
+        public static string[] KeepUpright = Array.Empty<string>();
 
         public static void Forget() => known.Clear();
 
@@ -163,6 +167,54 @@ namespace Vawe
                 foreach (var c in new[] { "X", "Y", "Z" }) tree.RemoveAttribute(key + c);
                 if (v != null) tree.SetVec3i(key, move(v));
             }
+        }
+
+        // ------------------------------------------------------------------ upside down
+
+        /// <summary>A piece of a window, pillar or other thing that only exists the right way up.</summary>
+        static bool StaysUpright(Block b) => b?.Code != null && b.BlockId != 0 && (b.Attributes?["vaweUpright"].AsBool() == true || KeepUpright?.Any(k => WildcardUtil.Match(new AssetLocation(k), b.Code)) == true);
+
+        /// <summary>
+        /// For an upside down turn: pieces of one window or pillar change places with each other first, so the turn puts them back
+        /// in the order they stood in. Gives the spot to turn instead, for the spots where it is another one.
+        /// </summary>
+        public static Dictionary<uint, uint> Uprights(IWorldAccessor world, BlockSchematic s)
+        {
+            var kinds = new Dictionary<int, string>();
+            foreach (var kv in s.BlockCodes) if (world.GetBlock(kv.Value) is Block b && !b.ForFluidsLayer && StaysUpright(b)) kinds[kv.Key] = b.Code.Domain + ":" + b.FirstCodePart();
+            var swap = new Dictionary<uint, uint>();
+            if (kinds.Count == 0) return swap;
+            var at = new Dictionary<uint, string>();
+            for (int i = 0; i < s.Indices.Count; i++) if (kinds.TryGetValue(s.BlockIds[i], out var kind)) at[s.Indices[i]] = kind;
+            const uint up = 1 << 20;
+            foreach (var kv in at)
+            {
+                if ((kv.Key >> 20 & 0x3ff) != 0 && at.TryGetValue(kv.Key - up, out var under) && under == kv.Value) continue; // not the lowest one
+                uint top = kv.Key;
+                while ((top >> 20 & 0x3ff) != 0x3ff && at.TryGetValue(top + up, out var over) && over == kv.Value) top += up;
+                for (uint low = kv.Key, high = top; low < high; low += up, high -= up) { swap[low] = high; swap[high] = low; }
+            }
+            return swap;
+        }
+
+        /// <summary>What stays the right way up when a build is turned upside down: how many blocks, by name, most first.</summary>
+        public static List<(string name, int count)> NotTurnedOver(IWorldAccessor world, BlockSchematic s)
+        {
+            var names = new Dictionary<int, string>();
+            foreach (var kv in s.BlockCodes)
+            {
+                var b = world.GetBlock(kv.Value);
+                if (b == null || b.BlockId == 0 || b.ForFluidsLayer || b is BlockMultiblock || b.BlockMaterial is EnumBlockMaterial.Plant or EnumBlockMaterial.Leaves or EnumBlockMaterial.Snow) continue;
+                if (!StaysUpright(b))
+                {
+                    string boxes = b.CollisionBoxes?.Length > 0 ? Boxes(b, null) : null;
+                    if (boxes == null || boxes == Boxes(b, EnumAxis.Y) || Of(world, b, EnumAxis.Y) != b) continue;
+                }
+                string name;
+                try { name = new ItemStack(b).GetName(); } catch { name = b.Code.Path; } // some names need a block in the world
+                names[kv.Key] = Regex.Replace(name, @"\s*[(\[].*$", "");
+            }
+            return s.BlockIds.Where(names.ContainsKey).GroupBy(id => names[id]).Select(g => (g.Key, g.Count())).OrderByDescending(g => g.Item2).ToList();
         }
 
         // ------------------------------------------------------------------ blocks bigger than one space

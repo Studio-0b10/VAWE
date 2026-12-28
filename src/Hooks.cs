@@ -23,7 +23,7 @@ namespace Vawe
 
             h.Ask("status", "what runs, what waits, the speed, the limits for players and how much can be undone", _ => new JObject
             {
-                ["running"] = JobJson(current), ["paused"] = paused, ["queued"] = new JArray(queue.Select(JobJson)),
+                ["running"] = JobJson(current), ["paused"] = paused, ["queued"] = new JArray(queue.Concat(Previews).Select(JobJson)),
                 ["msPerTick"] = cfg.MillisecondsPerTick, ["speed"] = SpeedName(cfg.MillisecondsPerTick), ["serverBusy"] = loadFactor < 0.99,
                 ["heldBlocks"] = heldCount, ["liquidsWaiting"] = flowCount, ["columnsToLight"] = pendingRelight.Count,
                 ["undoSteps"] = undoRecords.Select(UndoUnit).Distinct().Count(), ["slashCommands"] = cfg.SlashCommands,
@@ -38,7 +38,7 @@ namespace Vawe
                     ["selection"] = r == null ? null : new JObject { ["shape"] = sel.Name, ["min"] = PlaceOf(r.Min), ["max"] = PlaceOf(r.Max), ["blocks"] = r.Volume() },
                     ["clipboard"] = clip == null ? null : new JObject { ["name"] = clip.Name, ["ready"] = clip.Complete, ["error"] = clip.Error, ["blocks"] = clip.Complete ? clip.S.Indices.Count : null, ["turned"] = clip.Rot },
                     ["mask"] = mask?.Text,
-                    ["jobs"] = new JArray((current == null ? queue : queue.Prepend(current)).Where(j => j.OwnerUid == p.PlayerUID).Select(JobJson)),
+                    ["jobs"] = new JArray((current == null ? queue : queue.Prepend(current)).Concat(Previews).Where(j => j.OwnerUid == p.PlayerUID).Select(JobJson)),
                     ["undo"] = Steps(undoRecords, p.PlayerUID, 10), ["redo"] = Steps(redoRecords, p.PlayerUID, 10),
                 };
             });

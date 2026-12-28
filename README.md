@@ -58,7 +58,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Disk undo for every job,** including whole batches and scripts as one step. Pick an older step with `/vawe undo #job`.
 
 **See before you build**
-- **Preview:** `/vawe preview on` shows a paste, fill, shape or whole batch as a box and waits for `/vawe confirm`.
+- **Preview:** `/vawe preview on` shows a paste, fill, shape or whole batch as a box and waits for `/vawe confirm`. Everything else carries on meanwhile: other jobs, undo, lighting and other players.
 - **Job highlight:** the running job's area and current piece are outlined in the world.
 - **Size and counts:** `/vawe size`, `count`, `distr` and `list`.
 - **Settings live:** `/vawe reload` applies `vawe.json` changes without a restart.
@@ -78,7 +78,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **HUD:** job bar, blocks per second, time left, queue, selection size, speed, amber lighting bar. Top-left by default, movable.
 - **My Creative Mode (`//mcmode` or Ctrl+Shift+F):** flying in creative the way your fingers expect. Forward stays level wherever you look, Space and Shift go up and down at full speed, and you reach 5 blocks (the wand keeps its long reach).
 - **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
-- **In the world:** grid lines, chunk borders, true shape outlines, and see-through ghosts made of the real blocks: a held paste shows exactly where it will sit before you confirm, however big (the part near you first, then the rest).
+- **In the world:** grid lines, chunk borders, true shape outlines, and see-through ghosts made of the real blocks: a held paste shows exactly where it will sit before you confirm, however big (the part near you first, then the rest). Chiseled blocks and other mods' shaped blocks show the way they will really look. The menu folds away when the preview shows, so you can walk around it, and keys move it, turn it, build it or drop it.
 
 Real numbers, measured with 1.15.1 on game 1.22.7. The server had 4 processor cores (2.1 GHz), no other content mods, and two test connections online. The build was a solid 200 x 50 x 201 box of mixed stone, 2,010,000 blocks:
 
@@ -147,7 +147,7 @@ Two sets of commands, one engine and one undo: the [`//` commands](#-commands) y
 | `/vawe gmask <mask>\|off` | A mask for all your edits (fills, shapes, pastes) until you turn it off. |
 | `/vawe relight [area]` | Recalculate light in an area. |
 | `/vawe relight pending` | Start the lighting for everything built so far, now. |
-| `/vawe preview [on\|off]` | Your next paste, fill or shape shows its box (green) and waits. `/vawe confirm` builds it, `/vawe cancel` drops it. A batch shows the box of all its pieces and waits as one; `/vawe cancel` drops the whole batch. Scripts are not held. |
+| `/vawe preview [on\|off]` | Your next paste, fill or shape shows its box (green) and waits. `/vawe confirm` builds it, `/vawe cancel` drops it. It never holds anything up: other jobs, undo and lighting carry on. You have one preview at a time; a new one takes its place. A batch shows the box of all its pieces and waits as one. Scripts are not held. |
 | `/vawe confirm` | Build the job shown by the preview. |
 | `/vawe size [area]` | Width, height, length and block count of your selection. |
 | `/vawe help [command]` | Short help in game; with a command, its syntax, what it does and an example (e.g. `/vawe help pasteat`). |
@@ -186,7 +186,7 @@ Coordinates:
 | `//cut [-e] [-m <mask>] [pattern]` | Copy, then clear (or leave the pattern behind). |
 | `//paste [-aeons] [-m <mask>]` | Paste the same way round you as it was copied. Everything in the target box is replaced, air included. `-a` leaves out air, `-o` puts it back where it came from, `-s` selects it, `-n` only selects, `-e` with creatures. |
 | `//rotate <degrees>` | Turn the clipboard 90, 180 or 270 clockwise. |
-| `//flip [direction]` | Mirror the clipboard the way you look. `//flip up`, or `//flip` while you look straight up or down, turns it upside down. |
+| `//flip [direction]` | Mirror the clipboard the way you look. `//flip up`, or `//flip` while you look straight up or down, turns it upside down. It then says how many blocks have no upside down piece and stay the right way up, such as roof slopes, beds, and the windows and pillars of mods. |
 | `//clearclipboard` | Empty the clipboard. |
 | `//schem save [-f] <name>`, `//schem load <name>`, `//schem list [filter]` | Clipboard to a file in the `WorldEdit` folder and back. Loads Minecraft files too. `-f` writes over an existing file. |
 | `//set <pattern>` | Fill the selection. |
@@ -399,6 +399,7 @@ All in the game's data folder.
 | `SmallUndoJobsKept` | 25 | Small edits (under `LightWhileBuildingBelow` blocks) have their own longer undo list: this many for each player |
 | `RedoEnabled` | true | Keep what an undo takes back, for `//redo` |
 | `SlashCommands` | true | The `//` commands. Takes a restart |
+| `KeepUpright` | windows, pillars, roofs and battlements of DonJon's Masonry | Blocks with no upside down piece, by code (`*` for any text). When a build is turned upside down, such pieces standing on each other, a window or a pillar, stay whole and the right way up. A block of a mod can also say so itself: `"attributes": { "vaweUpright": true }` |
 | `TieMaxBlocks` | 20000 | Most blocks one lever may make vanish (`//tie`) |
 | `TiePrivilege` | `vawetie` | Players with this privilege may tie blocks to a lever without `worldedit`, on their own claimed land only |
 | `TieLimitBlocks` | 64 | Most blocks in one tie for such players |
@@ -447,6 +448,7 @@ All in the game's data folder.
 | `CuiQueueShown` | 12 | Queued jobs listed in the VAWE CUI panel |
 | `CuiGhostMaxBlocks` | 30000 | Old VAWE CUI (before 1.3) only: most surface blocks sent for the ghost of a held paste. CUI 1.3+ gets the whole surface |
 | `CuiGhostPartBlocks` | 40000 | VAWE CUI 1.3+: ghost blocks per packet. A ghost's whole surface goes in parts, nearest the player first |
+| `CuiGhostLooksKB` | 4096 | Most data sent for the real look of chiseled and other shaped blocks in one ghost (KB). Blocks past it show their plain look |
 | `CuiGhostPartsPerUpdate` | 1 | VAWE CUI 1.3+: ghost packets per player per update |
 | `GhostPrivilege` | "chat" | Who may use `/vawe ghost`, `/vawe materials`, `/vawe list` and `/vawe help` (they place nothing). `chat` = everyone |
 | `GhostMaxBlocks` | 4000000 | Largest build a ghost may hold. About 13 bytes a block on the server while its owner is online |
@@ -476,7 +478,7 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Player limits:** players (not admins) get `MaxJobBlocks` per job and `MaxQueuedJobsPerPlayer` jobs at a time; `/vawe help` shows the numbers. A too-big paste is refused once its file is read, with its size and the limit.
 - **Minecraft worlds:** VAWE imports builds (`.schem`, `.schematic`, `.litematic`), never whole worlds (`.mca` region files, `level.dat`). Save the part you want in Minecraft with WorldEdit or Litematica first.
 - **After a restart:** `//copy`, `//cut`, `//move`, `//stack`, terrain tools and clipboards do not carry on (a half-done one can still be undone); a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
-- **`//flip`** picks the block that is the real mirror image. Where the game has none, the block stays as it is: roof slopes and ridges, beds, chests, signs and chairs upside down, and an open fence gate.
+- **`//flip`** picks the block that is the real mirror image. Where there is none, the block stays as it is: roof slopes and ridges, beds, chests, signs and chairs upside down, and an open fence gate. The same goes for windows, pillars and roof slopes of mods such as DonJon's Masonry: a window or pillar stays whole and the right way up in its place (`KeepUpright` in the settings). `//flip up` tells you how many blocks that are.
 - **`//rotate`** turns around the upright axis only. **`//regen`** makes every chunk again on the side first, about 1.5 seconds each. Creatures copied with `-e` stay where they were, also with `//cut`. `//redo` does not bring back creatures and armor stands that a paste had placed.
 - **Living things and moving water:** undo puts every block back. An armor stand or animal whose floor went away has fallen, and water or lava that was still flowing may settle in another way.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.

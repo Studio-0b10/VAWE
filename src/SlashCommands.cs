@@ -136,9 +136,9 @@ namespace Vawe
         {
             var mine = queue.Where(j => j.Id >= firstJob).ToList();
             if (mine.Count == 0) return Ok();
-            int ahead = queue.Count - mine.Count + (current != null ? 1 : 0);
+            int ahead = JobsAhead(firstJob);
             long total = mine.Max(j => j.Total);
-            if (ahead > 0) return Ok($"Waiting for {ahead} job(s) ahead of it. //cancel drops yours.");
+            if (ahead > 0) return Ok($"Waiting for {WaitsFor(ahead)}. //cancel drops yours.");
             return total >= cfg.LightWhileBuildingBelow * 5 ? Ok($"Working on {total:N0} blocks. //cancel stops it.") : Ok();
         }
 
@@ -500,7 +500,14 @@ namespace Vawe
             var d = Direction(a, w[0], out string e);
             if (d == null) return No(e);
             clip.Flip(d.X != 0 ? EnumAxis.X : d.Y != 0 ? EnumAxis.Y : EnumAxis.Z);
-            return Ok($"The clipboard is mirrored {(d.Y != 0 ? "upside down" : d.X != 0 ? "east to west" : "north to south")}.");
+            string note = "";
+            if (d.Y != 0 && clip.FlipY)
+            {
+                var stay = Mirrors.NotTurnedOver(sapi.World, clip.S);
+                if (stay.Count > 0)
+                    note = $" {stay.Sum(k => k.count):N0} of its blocks have no upside down piece and stay the right way up: {string.Join(", ", stay.Take(5).Select(k => $"{k.count:N0} {k.name}"))}{(stay.Count > 5 ? $" and {stay.Count - 5} more kinds" : "")}. //flip {w[0] ?? "up"} again takes the turn back.";
+            }
+            return Ok($"The clipboard is mirrored {(d.Y != 0 ? "upside down" : d.X != 0 ? "east to west" : "north to south")}." + note);
         }
 
         TextCommandResult OnSchem(TextCommandCallingArgs a, SlashArgs w)
@@ -658,13 +665,16 @@ namespace Vawe
             if (w.Count > 0 && (!Int(w[0], out n) || n < 1)) return null;
             if (redo && !cfg.RedoEnabled) return No("Redo is turned off on this server (RedoEnabled in vawe.json).");
             string uid = a.Caller.Player?.PlayerUID;
+            if (!redo && UndoWaits(uid) is string wait) return Ok(wait);
+            string also = !redo && DropPreview(uid) is Job p ? $"Dropped preview #{p.Id} too." : null;
             var units = (redo ? redoRecords : undoRecords).Where(r => r.OwnerUid == uid).Select(UndoUnit).Distinct().Count();
             // an edit that still runs or waits counts too: its undo takes its turn after it
             units += (current != null && Undoable(current, uid, redo) ? 1 : 0) + queue.Where(j => Undoable(j, uid, redo)).Select(j => j.Group != 0 ? j.Group : j.Id).Distinct().Count();
             n = Math.Min(n, Math.Max(1, units));
             int first = nextJobId;
-            for (int i = 0; i < n; i++) QueuePlan(a, redo ? "redo" : "undo", j => PlanUndo(j, redo), JobKind.Undo);
-            return Queued(first);
+            for (int i = 0; i < n; i++) QueuePlan(a, redo ? "redo" : "undo", j => PlanUndo(j, redo), JobKind.Undo).AskedMs = sapi.World.ElapsedMilliseconds;
+            var r = Queued(first);
+            return also == null ? r : Ok((also + " " + r.StatusMessage).Trim());
         }
 
         static bool Undoable(Job j, string uid, bool redo) => j.OwnerUid == uid && (redo ? j.Kind == JobKind.Undo && !j.Redo : j.Kind is JobKind.Paste or JobKind.Fill || j.Kind == JobKind.Undo && j.Redo);
@@ -672,13 +682,13 @@ namespace Vawe
         TextCommandResult OnSlashCancel(TextCommandCallingArgs a)
         {
             string uid = a.Caller.Player?.PlayerUID;
-            ClearHeldPreview();
+            var held = DropPreview(uid);
             var mine = queue.Where(j => j.OwnerUid == uid && !(j.Kind is JobKind.Relight or JobKind.Liquids)).ToList();
             foreach (var j in mine) RemoveFromQueue(j);
             bool running = current != null && current.OwnerUid == uid && !(current.Kind is JobKind.Relight or JobKind.Liquids);
             string label = current?.Label; bool undo = running && current.Undo != null;
             if (running) FinishJob(current, cancelled: true);
-            if (!running && mine.Count == 0) return Ok("You have nothing running.");
+            if (!running && mine.Count == 0) return Ok(held != null ? $"Dropped preview #{held.Id} ({held.Label})." : "You have nothing running.");
             return Ok((running ? $"Stopped {label}." + (undo ? " //undo puts back what it changed." : "") : "") + (mine.Count > 0 ? $" {mine.Count} waiting edit(s) dropped." : ""));
         }
     }

@@ -244,8 +244,17 @@ namespace Vawe
         /// <summary>VAWE CUI 1.3+: ghost blocks per packet (big ghosts go in parts, nearest the player first).</summary>
         public int CuiGhostPartBlocks = 40000;
 
+        /// <summary>Most kilobytes one see-through ghost may add for blocks whose look is stored with them (carved stone, roof shingles, window glass). The same look counts once. Past it the rest show plain. 0 = never send them.</summary>
+        public int CuiGhostLooksKB = 4096;
+
         /// <summary>VAWE CUI 1.3+: ghost packets per player per CUI update.</summary>
         public int CuiGhostPartsPerUpdate = 1;
+
+        /// <summary>
+        /// Blocks with no upside down piece, by code (* for any text). Turned upside down, such pieces standing on each other, a
+        /// window or a pillar, stay whole and the right way up. A block of a mod can also say so itself: attributes: { "vaweUpright": true }.
+        /// </summary>
+        public string[] KeepUpright = { "djmb:gothic*", "djmb:pillar*", "djmb:steep*", "djmb:woodsteep*", "djmb:roof45*", "djmb:slope*", "djmb:battlement*", "djmb:machicolation*" };
 
         /// <summary>//tie: the most blocks one lever can make vanish, for players who may edit the world.</summary>
         public int TieMaxBlocks = 20000;
