@@ -15,6 +15,8 @@ namespace Vawe.Cui
     {
         readonly CuiSystem sys;
         public int Tab;
+        public readonly HeldPreview Preview;
+        bool foldForGhost;
         const int W = 600, RowH = 30, ListRows = 9;
 
         static readonly string[] TabNames = { "Paste", "Batch", "Import", "Shapes", "Fill", "Undo", "Manual", "Settings" };
@@ -58,7 +60,9 @@ namespace Vawe.Cui
         public WizardDialog(ICoreClientAPI capi, CuiSystem sys) : base(capi)
         {
             this.sys = sys;
-            sys.StateChanged += () => { if (IsOpened()) Refresh(); };
+            Preview = new HeldPreview(capi, sys, p => { tx = p.X; ty = p.Y; tz = p.Z; spot = 2; if (p.CanTurn) rot = p.Turn; if (IsOpened()) Recompose(); }) { Fold = () => TryClose() };
+            sys.StateChanged += () => { Preview.Update(); if (IsOpened()) Refresh(); };
+            sys.PlanChanged += () => { if (!foldForGhost || sys.Plan == null) return; foldForGhost = false; if (sys.Cfg.FoldForPreview) TryClose(); };
         }
 
         public override string ToggleKeyCombinationCode => null; // the vawecui-wizard hotkey opens it
@@ -260,7 +264,7 @@ namespace Vawe.Cui
             Coords(x, LiveOutline);
             x.Text("Show outline draws the shape's true outline in the world and waits. Change the numbers and it follows. Build it when it looks right.", 40, true);
             var held = HeldMine();
-            x.c.AddSmallButton(held != null ? "Outline showing" : "Show outline", () => { SendAll(ShapeCommands(true)); return true; }, ElementBounds.Fixed(0, x.y, 140, 26));
+            x.c.AddSmallButton(held != null ? "Outline showing" : "Show outline", () => { SendPreview(ShapeCommands(true), ShapePlace()); return true; }, ElementBounds.Fixed(0, x.y, 140, 26));
             if (held != null)
             {
                 x.c.AddSmallButton("Build it", () => { sys.Command("confirm"); return true; }, ElementBounds.Fixed(150, x.y, 100, 26)).AsMain();
@@ -301,6 +305,7 @@ namespace Vawe.Cui
                 var h = HeldMine();
                 if (h == null) return;
                 sys.Command("cancel " + h.Id);
+                Preview.Expect(ShapePlace(), false); // you are typing in the menu, so it stays
                 SendAll(ShapeCommands(true));
             }, 700);
         }
@@ -519,24 +524,26 @@ namespace Vawe.Cui
             x.c.AddStaticText("Command:", x.dim, ElementBounds.Fixed(0, x.y, W, 18)); x.y += 18;
             x.c.AddDynamicText(CommandText(), CairoFont.WhiteSmallText().WithColor(FacetsLook.Mint), ElementBounds.Fixed(0, x.y, W, 44), "cmd");
             x.y += 48;
+            // with a preview up the main button builds that one; the job set here can take its place, never line up behind it
+            var held = Tab != TShapes ? HeldMine() : null;
+            if (held != null)
+            {
+                x.c.AddSmallButton("Build it", () => { if (!Preview.End("confirm")) sys.Command("confirm"); return true; }, ElementBounds.Fixed(0, x.y, 160, 28)).AsMain();
+                x.c.AddSmallButton("Drop it", () => { if (!Preview.End("cancel")) sys.Command("cancel " + held.Id); return true; }, ElementBounds.Fixed(commands != null ? 320 : 170, x.y, 100, 28));
+                if (commands != null) x.c.AddSmallButton("Preview this instead", () => { Send(commands()); return true; }, ElementBounds.Fixed(430, x.y, 170, 28));
+            }
+            else if (commands != null) { x.c.AddSmallButton(button, () => { Send(commands()); return true; }, ElementBounds.Fixed(0, x.y, 160, 28)); if (Tab != TShapes) x.c.AsMain(); }
             if (commands != null)
             {
-                x.c.AddSmallButton(button, () => { SendAll(commands()); return true; }, ElementBounds.Fixed(0, x.y, 160, 28)); if (Tab != TShapes) x.c.AsMain();
-                if (ghost != null) { x.c.AddSmallButton("Place as ghost", () => { var g = ghost(); if (g != null) sys.Command(g); return true; }, ElementBounds.Fixed(0, x.y + 32, 160, 28)); x.c.AddStaticText("See-through, to build by hand (its panel: Ctrl+Shift+G)", x.dim, ElementBounds.Fixed(170, x.y + 38, W - 170, 22)); }
+                if (ghost != null) { x.c.AddSmallButton("Place as ghost", () => { var g = ghost(); if (g != null) { foldForGhost = true; sys.Command(g); } return true; }, ElementBounds.Fixed(0, x.y + 32, 160, 28)); x.c.AddStaticText("See-through, to build by hand (its panel: Ctrl+Shift+G)", x.dim, ElementBounds.Fixed(170, x.y + 38, W - 170, 22)); }
                 x.c.AddSmallButton("Copy command", () => { Copy(string.Join("\n", commands().Select(s => "/vawe " + s))); return true; }, ElementBounds.Fixed(170, x.y, 140, 28));
             }
-            var held = HeldMine();
-            if (held != null && Tab != TShapes)
-            {
-                x.c.AddSmallButton("Build it", () => { sys.Command("confirm"); return true; }, ElementBounds.Fixed(320, x.y, 100, 28));
-                x.c.AddSmallButton("Drop it", () => { sys.Command("cancel " + held.Id); return true; }, ElementBounds.Fixed(430, x.y, 100, 28));
-            }
             x.y += ghost != null && commands != null ? 68 : 36;
-            x.c.AddDynamicText(ReplyText(), CairoFont.WhiteSmallText().WithColor(sys.LastReplyError ? new double[] { 1, 0.55, 0.45, 1 } : FacetsLook.Dim), ElementBounds.Fixed(0, x.y, W, 40), "reply");
-            x.y += 44;
+            x.c.AddDynamicText(ReplyText(), CairoFont.WhiteSmallText().WithColor(sys.LastReplyError ? new double[] { 1, 0.55, 0.45, 1 } : FacetsLook.Dim), ElementBounds.Fixed(0, x.y, W, 60), "reply");
+            x.y += 64;
         }
 
-        string ReplyText() => sys.LastReply == null ? "Server says: (nothing yet)" : "Server says: " + Short(sys.LastReply.Replace("\n", " "), 190);
+        string ReplyText() => sys.LastReply == null ? "Server says: (nothing yet)" : "Server says: " + Short(sys.LastReply.Replace("\n", " "), 260);
 
         string CommandText()
         {
@@ -547,17 +554,35 @@ namespace Vawe.Cui
 
         void Cmd() => SingleComposer?.GetDynamicText("cmd")?.SetNewText(CommandText());
 
-        void SendAll(List<string> cmds)
+        void SendAll(List<string> cmds) => sys.CommandsInOrder(cmds);
+
+        /// <summary>The footer's button: with a preview, or straight away.</summary>
+        void Send(List<string> cmds)
         {
-            // one command per chat line, a moment apart so the server reads them in order
-            int i = 0;
-            foreach (var cmd in cmds)
-            {
-                string s = cmd;
-                if (i == 0) sys.Command(s);
-                else capi.Event.RegisterCallback(_ => sys.Command(s), 150 * i);
-                i++;
-            }
+            if (cmds.Contains("preview on")) SendPreview(cmds, Tab == TPaste || Tab == TBatch ? PastePlace(Tab == TBatch) : null);
+            else SendAll(cmds);
+        }
+
+        /// <summary>Send commands that end in a preview: the menu folds away when it shows, and its keys work. where = null when it can't be moved.</summary>
+        void SendPreview(List<string> cmds, HeldPreview.Place where)
+        {
+            Preview.Expect(where, true);
+            SendAll(cmds);
+        }
+
+        HeldPreview.Place PastePlace(bool batch)
+        {
+            string flags = LiquidFlags[liquids].Length > 0 ? " " + LiquidFlags[liquids] : "";
+            var p = new HeldPreview.Place { Head = (batch ? "batch " : "pasteat ") + pick, Tail = flags, CanTurn = !batch, LowCorner = !batch, Turn = batch ? 0 : rot };
+            if (spot == 2) { p.X = tx; p.Y = ty; p.Z = tz; }
+            return p;
+        }
+
+        HeldPreview.Place ShapePlace()
+        {
+            string spotText = $" {tx} {ty} {tz}", cmd = ShapeCommands(true).LastOrDefault() ?? "";
+            int at = cmd.LastIndexOf(spotText, StringComparison.Ordinal);
+            return at < 0 ? null : new HeldPreview.Place { Head = cmd.Substring(0, at), Tail = cmd.Substring(at + spotText.Length), X = tx, Y = ty, Z = tz };
         }
 
         static string Short(string s, int n) => s.Length <= n ? s : s.Substring(0, n - 1) + "…";

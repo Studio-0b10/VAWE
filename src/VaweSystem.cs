@@ -45,6 +45,7 @@ namespace Vawe
 
             BlockMask.World = api.World;
             Look.Use(cfg.LookAttributes);
+            Mirrors.KeepUpright = cfg.KeepUpright;
             RegisterCommands();
             StartSlashCommands();
             OpenShapeApi();
@@ -53,6 +54,7 @@ namespace Vawe
             StartCuiLink();
             StartTies();
             StartHooks();
+            api.Event.PlayerDisconnect += pl => DropPreview(pl.PlayerUID);
             api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, OnRunGame);
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => { lightGuard?.Release(); CloseUnfinished(); RestoreFalling(); try { SaveQueueState(); } catch (Exception e) { sapi.Logger.Warning("[vawe] could not save the job list: " + e.Message); } });
             // (no RestoreFalling on world save any more: see Liquids.cs)
@@ -1079,7 +1081,7 @@ namespace Vawe
 
         void OnPrepared(Job job)
         {
-            if (!queue.Contains(job) && current != job) return; // cancelled meanwhile
+            if (!queue.Contains(job) && current != job && !previews.Values.Any(l => l.Contains(job))) return; // cancelled meanwhile
             if (job.LoadError != null)
             {
                 Tell(job, $"Job #{job.Id} failed to read the schematic: {job.LoadError}");
@@ -1478,12 +1480,21 @@ namespace Vawe
                 if (busy(current) || queue.Any(busy)) return TextCommandResult.Error($"Job #{wid} is already being undone.");
                 return TextCommandResult.Success(QueueUndo(wr, args.Caller.Player?.PlayerUID, words.Contains("batch")));
             }
+            if (UndoWaits(args.Caller.Player?.PlayerUID) is string wait) return TextCommandResult.Success(wait);
+            string also = args.Caller.Player != null && DropPreview(args.Caller.Player.PlayerUID) is Job p ? $"Dropped preview #{p.Id} too. " : "";
             // the lighting stage steps aside for new work (it carries on afterwards), so it does not block an undo
             bool lightingOnly(Job j) => j.Kind == JobKind.Relight && j.Replay == null;
             if ((current != null && !lightingOnly(current)) || queue.Any(j => !lightingOnly(j))) return TextCommandResult.Error("A job is still running or queued. Wait for it, or /vawe cancel all first (or /vawe cancel batch to stop a batch and take it back).");
             var rec = undoRecords.LastOrDefault();
             if (rec == null) return TextCommandResult.Error(cfg.UndoEnabled ? "Nothing to undo." : "Nothing to undo (undo is turned off in the config).");
-            return TextCommandResult.Success(QueueUndo(rec, args.Caller.Player?.PlayerUID));
+            return TextCommandResult.Success(also + QueueUndo(rec, args.Caller.Player?.PlayerUID));
+        }
+
+        /// <summary>Pressed again while an undo already waits in line: say what it waits for, instead of taking back one more step later.</summary>
+        string UndoWaits(string uid)
+        {
+            var waiting = queue.FirstOrDefault(j => j.Kind == JobKind.Undo && !j.Redo && j.OwnerUid == uid && sapi.World.ElapsedMilliseconds - j.AskedMs > 1500);
+            return waiting == null ? null : $"Your undo is already waiting for {WaitsFor(Math.Max(1, JobsAhead(waiting.Id)))}. //cancel drops it.";
         }
 
         /// <summary>Queue an undo of this record, or of its whole batch/script if it belongs to one.</summary>
@@ -1504,7 +1515,7 @@ namespace Vawe
                 Replays = rec,
                 ReplaysAll = recs,
                 Replay = "undo #" + rec.JobId + (batchOnly ? " batch" : ""), // so a restart carries on with it
-                Ready = true,
+                Ready = true, AskedMs = sapi.World.ElapsedMilliseconds,
             };
             int pieces = UndoCells(job, recs);
             queue.Enqueue(job);
@@ -1539,12 +1550,16 @@ namespace Vawe
             if (word.Equals("batch", StringComparison.OrdinalIgnoreCase)) return CancelBatch(args);
             if (int.TryParse(word.TrimStart('#'), out int id)) return CancelById(id);
             bool all =word.Equals("all", StringComparison.OrdinalIgnoreCase);
-            ClearHeldPreview();
             int dropped = 0;
-            if (all) { dropped = queue.Count; queue.Clear(); }
+            if (all)
+            {
+                dropped = queue.Count + previews.Count; queue.Clear();
+                foreach (var uid in previews.Keys.ToList()) DropPreview(uid);
+            }
+            else if (PreviewOf(args.Caller.Player?.PlayerUID) is Job held)
+                return TextCommandResult.Success(DroppedPreview(held) + (current != null && current.OwnerUid == held.OwnerUid ? $" Job #{current.Id} ({current.Label}) goes on; /vawe cancel again stops it." : ""));
             if (current == null && dropped == 0)
             {
-                if (queue.Count > 0 && queue.Peek().Held && queue.Peek().BatchBox != null) return CancelById(queue.Peek().Id);
                 if (queue.Count > 0) { var j = queue.Dequeue(); return TextCommandResult.Success($"Removed queued job #{j.Id} ({j.Label})."); }
                 return TextCommandResult.Success("Nothing is running.");
             }
@@ -1566,9 +1581,7 @@ namespace Vawe
         {
             if (current != null && current.Id == id) return TextCommandResult.Success($"Job #{id} is already running.");
             var q = queue.FirstOrDefault(x => x.Id == id);
-            if (q == null) return TextCommandResult.Error($"No queued job #{id}. /vawe status lists them.");
-            var front = queue.Count > 0 ? queue.Peek() : null;
-            if (front != null && front.Held && front != q) ClearBox(OwnerOf(front), SlotPreview);
+            if (q == null) return TextCommandResult.Error(Previews.Any(x => x.Id == id) ? $"Job #{id} is a preview: /vawe confirm builds it." : $"No queued job #{id}. /vawe status lists them.");
             var rest = queue.Where(x => x != q).ToList();
             queue.Clear();
             queue.Enqueue(q);
@@ -1586,25 +1599,24 @@ namespace Vawe
                 FinishJob(j, cancelled: true);
                 return TextCommandResult.Success($"Cancelled job #{j.Id} ({j.Label}) at {Percent(j)}%." + (j.Undo != null ? " /vawe undo puts back what was changed." : ""));
             }
+            if (Previews.FirstOrDefault(x => x.Id == id) is Job held) return TextCommandResult.Success(DroppedPreview(held));
             var q = queue.FirstOrDefault(x => x.Id == id);
             if (q == null) return TextCommandResult.Error($"No running or queued job #{id}. /vawe status lists them.");
-            if (queue.Peek() == q && q.Held) ClearBox(OwnerOf(q), SlotPreview);
-            if (q.Held && q.BatchBox != null && q.Group != 0)
-            {
-                // a batch waiting at its preview: nothing is built yet, so drop all of it
-                int g = q.Group;
-                var rest = queue.Where(x => x.Group == g).ToList();
-                foreach (var x in rest) RemoveFromQueue(x);
-                return TextCommandResult.Success($"Dropped {q.GroupLabel ?? "the batch"} ({rest.Count} pieces). Nothing was built.");
-            }
             RemoveFromQueue(q);
             return TextCommandResult.Success($"Removed queued job #{q.Id} ({q.Label})." + (q.Group != 0 ? " The rest of its batch carries on." : ""));
+        }
+
+        string DroppedPreview(Job held)
+        {
+            DropPreview(held.OwnerUid);
+            return held.BatchBox != null ? $"Dropped {held.GroupLabel ?? "the batch"} ({held.BatchPieces} pieces). Nothing was built." : $"Dropped preview #{held.Id} ({held.Label}). Nothing was built.";
         }
 
         /// <summary>/vawe cancel batch: stop the running batch or script, drop the rest of it, and take back everything it built.</summary>
         TextCommandResult CancelBatch(TextCommandCallingArgs args)
         {
             // the innermost one: the running batch (even inside a script), else the script, else the last batch or script built
+            if (PreviewOf(args.Caller.Player?.PlayerUID) is Job held && held.BatchBox != null) return TextCommandResult.Success(DroppedPreview(held));
             int g = 0, sc = 0; string label;
             Job head = current ?? queue.FirstOrDefault(j => j.Group != 0 || j.Script != 0);
             if (head != null && (head.Group != 0 || head.Script != 0)) { g = head.Group; sc = g == 0 ? head.Script : 0; label = g != 0 ? head.GroupLabel ?? "the batch" : head.ScriptLabel ?? "the script"; }
@@ -1634,13 +1646,15 @@ namespace Vawe
 
         string StatusText()
         {
-            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Select(UndoUnit).Distinct().Count()} undo step(s) kept (a batch or script is one step)." + (heldCount > 0 ? $" {heldCount:N0} blocks (sand, gravel, liquids) wait to go in last." : "") + FlowStatus();
+            string waits = string.Concat(Previews.Select(j => $"\nPreview: #{j.Id} {j.Label}{(OwnerOf(j) is IServerPlayer o ? " of " + o.PlayerName : "")} waits for /vawe confirm or /vawe cancel; nothing waits for it."));
+            if (current == null && queue.Count == 0) return $"VAWE is idle. Speed {SpeedName(cfg.MillisecondsPerTick)} ({cfg.MillisecondsPerTick} ms/tick). {undoRecords.Select(UndoUnit).Distinct().Count()} undo step(s) kept (a batch or script is one step)." + (heldCount > 0 ? $" {heldCount:N0} blocks (sand, gravel, liquids) wait to go in last." : "") + FlowStatus() + waits;
             string s = "";
             if (current != null) s = ProgressLine(current) + (paused ? " (paused)" : "");
             if (heldCount > 0) s += $"\n{heldCount:N0} blocks wait to go in last: sand and gravel, then liquids, after the building and before the lighting.";
             if (flowCount > 0) s += "\n" + FlowStatus().Trim();
             if (queue.Count > 0) s += $"\nQueued: " + string.Join(", ", queue.Select(j => $"#{j.Id} {j.Label}" + (j.Ready ? "" : j.PrepareStart != null ? " (read when its turn is near)" : " (reading)")));
             if (loadFactor < 0.99) s += $"\nServer is busy: running at {(int)(loadFactor * 100)}% of the set speed.";
+            s += waits;
             return s.Trim();
         }
 
@@ -1649,6 +1663,8 @@ namespace Vawe
             var rest = queue.Where(j => j != job).ToList();
             queue.Clear();
             foreach (var j in rest) queue.Enqueue(j);
+            foreach (var kv in previews.Where(kv => kv.Value.Contains(job)).ToList())
+                if (kv.Value[0] == job) DropPreview(kv.Key); else kv.Value.Remove(job);
         }
 
         // ------------------------------------------------------------------ WorldEdit marks (optional, by reflection)
@@ -1770,13 +1786,14 @@ namespace Vawe
             if (current == null && queue.Count == 0 && heldCount == 0 && (pendingRelight.Count == 0 || !cfg.RelightAfterPaste) && flowCount > 0 && sapi.World.ElapsedMilliseconds >= relightDueMs)
                 MaybeStartFlow();
 
+            SetPreviewsAside();
             PumpPrepare(); // read the next paste's file while this one builds
             if (current == null)
             {
                 if (queue.Count == 0) return;
                 if (queue.Peek().Plan != null) { if (!paused) RunPlan(queue.Peek(), playersOn); return; }
                 if (!queue.Peek().Ready) return;
-                if (HoldForPreview(queue.Peek())) return;
+                if (!queue.Peek().HoldChecked) return; // it may want a preview: looked at next tick
                 current = queue.Dequeue();
                 StartJob(current);
                 ShowJobArea(current);
@@ -2604,6 +2621,8 @@ namespace Vawe
                 relightOwner = job.OwnerUid;
             }
 
+            // the same thing asked for twice: a preview of what stands there now has nothing left to show
+            if (!cancelled && job.Replay != null && job.Kind != JobKind.Undo && PreviewOf(job.OwnerUid) is Job twin && twin.BatchBox == null && twin.Replay == job.Replay) DropPreview(job.OwnerUid);
             ReportFailed(job);
             HearJob(cancelled ? "cancelled" : "finished", job);
             job.Schem = null; job.Cells = null; job.Map = null; job.Clip = null; // let the memory go

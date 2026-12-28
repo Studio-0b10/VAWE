@@ -102,7 +102,7 @@ namespace Vawe.Cui
                 ghostShown = gk;
                 sys.Ghosts.Remove("preview"); Clear(SlotGhost);
                 if (ghostOn && tint) ShowGhost(g);
-                else if (ghostOn) sys.Ghosts.Set("preview", g.OriginX, g.OriginY, g.OriginZ, g.Positions, g.BlockIds, GhostRenderer.Alpha(cfg.GhostAlpha));
+                else if (ghostOn) sys.Ghosts.Set("preview", g.OriginX, g.OriginY, g.OriginZ, g.Positions, g.BlockIds, GhostRenderer.Alpha(cfg.GhostAlpha), looks: g.LookOfPosition);
             }
 
             // true shape outline

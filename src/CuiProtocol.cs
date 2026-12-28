@@ -140,6 +140,20 @@ namespace Vawe.Cui
         [ProtoMember(7)] public int SurfaceTotal;                        // surface blocks before the cap
         [ProtoMember(8)] public int Part;                                // VAWE 1.9+: big ghosts come in parts, nearest the player first
         [ProtoMember(9)] public int Parts = 1;
+        /// <summary>VAWE 1.22.2+: blocks whose look is stored with them (carved stone, a roof's shingles, a window's glass):
+        /// entry LookAt[i] of this part looks as Looks[LookOf[i]] says, a block entity's tree without its place.</summary>
+        [ProtoMember(10)] public List<int> LookAt = new List<int>();
+        [ProtoMember(11)] public List<int> LookOf = new List<int>();
+        [ProtoMember(12)] public List<byte[]> Looks = new List<byte[]>();
+
+        /// <summary>Client: the stored looks by position, over all parts so far.</summary>
+        [ProtoIgnore] public Dictionary<int, byte[]> LookOfPosition = new Dictionary<int, byte[]>();
+        public void ReadLooks()
+        {
+            for (int i = 0; i < LookAt.Count && i < LookOf.Count; i++)
+                if (LookAt[i] < Positions.Count && LookOf[i] < Looks.Count) LookOfPosition[Positions[LookAt[i]]] = Looks[LookOf[i]];
+            LookAt.Clear(); LookOf.Clear(); Looks.Clear();
+        }
     }
 
 

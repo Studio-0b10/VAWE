@@ -9,6 +9,8 @@ namespace Vawe.Cui
         public bool ClassicMode = false;
         /// <summary>Import tab: one more folder on this computer to look for Minecraft builds in ("" = only Minecraft's own folders, Downloads and the desktop).</summary>
         public string ImportFolder = "";
+        /// <summary>The wizard and the ghost panel fold away when the preview or ghost they asked for shows up, so you can look and walk around it.</summary>
+        public bool FoldForPreview = true;
         /// <summary>HUD: the running job's bar, %, blocks per second and time left.</summary>
         public bool HudJob = true;
         /// <summary>HUD: queue length, held preview, and blocks or lighting still to come.</summary>

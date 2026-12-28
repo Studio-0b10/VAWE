@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using ProtoBuf;
 using Vintagestory.API.Common;
+using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using Vawe.Cui;
 
@@ -131,15 +133,27 @@ namespace Vawe
             catch (Exception e) { if (cfg.DebugLog) sapi.Logger.Warning("[vawe] CUI state failed: " + e.Message); return; }
 
             // The ghost of a held paste goes once per job, before the state that names it: whole, in parts, to CUI 1.3+
-            var held = !cl.GhostOnly && queue.Count > 0 && queue.Peek().Held && queue.Peek().OwnerUid == pl.PlayerUID ? queue.Peek() : null;
+            var held = cl.GhostOnly ? null : PreviewOf(pl.PlayerUID);
             if (held != null && held.Kind == JobKind.Paste && held.Schem != null && cl.GhostSentFor != held.Id)
             {
-                try
+                // finding the outside of a big build takes a moment: off the main thread. Nothing changes a held job's blocks
+                var (schem, map, origin) = (held.Schem, held.Map, held.Origin);
+                bool parts = cl.Version >= 2; int cap = cfg.CuiGhostMaxBlocks;
+                Task.Run(() =>
                 {
-                    if (cl.Version >= 2) { var g = BuildGhost(held, int.MaxValue); SendShell(pl, held.Id, g.OriginX, g.OriginY, g.OriginZ, g.Positions.Zip(g.BlockIds, (a, b) => (a, b)).ToList(), pl.Entity?.Pos); }
-                    else cuiChannel.SendPacket(BuildGhost(held, cfg.CuiGhostMaxBlocks), pl);
-                }
-                catch (Exception e) { sapi.Logger.Warning("[vawe] CUI ghost failed: " + e.Message); }
+                    try
+                    {
+                        var g = BuildGhost(held.Id, schem, map, origin, parts ? int.MaxValue : cap);
+                        var looks = parts ? GhostLooks(schem, g.Positions.Zip(g.BlockIds, (a, b) => ((uint)a, b))) : null;
+                        sapi.Event.EnqueueMainThreadTask(() =>
+                        {
+                            if (PreviewOf(pl.PlayerUID) != held || pl.ConnectionState != EnumClientState.Playing) return; // gone meanwhile
+                            if (parts) SendShell(pl, held.Id, g.OriginX, g.OriginY, g.OriginZ, g.Positions.Zip(g.BlockIds, (a, b) => (a, b)).ToList(), pl.Entity?.Pos, looks);
+                            else cuiChannel.SendPacket(g, pl);
+                        }, "vawe-ghost");
+                    }
+                    catch (Exception e) { sapi.Logger.Warning("[vawe] CUI ghost failed: " + e.Message); }
+                });
                 cl.GhostSentFor = held.Id;
             }
             if (cl.Version >= 2) PumpShells(pl);
@@ -213,6 +227,7 @@ namespace Vawe
                 Features = CuiProtocol.FeatureRequests | CuiProtocol.FeatureBatchPreview | CuiProtocol.FeatureGhostPlan | CuiProtocol.FeatureUpload,
                 UploadMaxBytes = UploadMaxBytes(pl),
             };
+            if (PreviewOf(uid) is Job mine) st.Queue.Add(ToCuiJob(mine, uid, false)); // your own preview first: the menu finds it there
             foreach (var j in queue.Take(Math.Max(1, cfg.CuiQueueShown))) st.Queue.Add(ToCuiJob(j, uid, false));
 
             // Undo steps, newest first: a batch or script is one step
@@ -230,7 +245,7 @@ namespace Vawe
                 if (sel.Kind != RegionKind.Box) st.SelectionShape = ToCuiShape(sel.ToShape(0));
             }
 
-            var held = queue.Count > 0 && queue.Peek().Held && queue.Peek().OwnerUid == uid ? queue.Peek() : null;
+            var held = PreviewOf(uid);
             var s = held?.Shape;
             if (s != null)
             {
@@ -243,14 +258,13 @@ namespace Vawe
         }
 
         /// <summary>The outer surface of a held paste (blocks with an empty neighbour), at most cap of them (old CUI clients: CuiGhostMaxBlocks).</summary>
-        CuiGhost BuildGhost(Job job, int cap)
+        static CuiGhost BuildGhost(int jobId, BlockSchematic schem, Dictionary<int, Block> map, BlockPos origin, int cap)
         {
-            var schem = job.Schem;
             uint mask = BlockSchematic.PosBitMask != 0 ? BlockSchematic.PosBitMask : 0x3ff;
             var solid = new Dictionary<uint, int>();
             for (int i = 0; i < schem.Indices.Count; i++)
             {
-                if (!job.Map.TryGetValue(schem.BlockIds[i], out var b) || b == null || b.BlockId == 0 || b.ForFluidsLayer) continue;
+                if (!map.TryGetValue(schem.BlockIds[i], out var b) || b == null || b.BlockId == 0 || b.ForFluidsLayer) continue;
                 solid[schem.Indices[i]] = b.BlockId;
             }
             uint Pack(int x, int y, int z) => (uint)x | ((uint)z << 10) | ((uint)y << 20);
@@ -264,7 +278,7 @@ namespace Vawe
                     || !solid.ContainsKey(Pack(x, y, z - 1)) || !solid.ContainsKey(Pack(x, y, z + 1));
                 if (open) surface.Add((kv.Key, kv.Value));
             }
-            var g = new CuiGhost { JobId = job.Id, OriginX = job.Origin.X, OriginY = job.Origin.Y, OriginZ = job.Origin.Z, SurfaceTotal = surface.Count };
+            var g = new CuiGhost { JobId = jobId, OriginX = origin.X, OriginY = origin.Y, OriginZ = origin.Z, SurfaceTotal = surface.Count };
             cap = Math.Max(0, cap);
             // Over the cap: thin out evenly, so the whole outline still shows
             IEnumerable<(uint idx, int id)> pick = surface;

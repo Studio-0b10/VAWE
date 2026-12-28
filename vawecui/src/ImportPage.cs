@@ -79,16 +79,19 @@ namespace Vawe.Cui
                 x.y += h;
             }
             x.y += 8;
-            x.c.AddSmallButton("Place it", () =>
-            {
-                pickPaste = d.Name; preview = true; search = ""; page = 0; Tab = TPaste;
-                StandHere();
-                Recompose();
-                return true;
-            }, ElementBounds.Fixed(0, x.y, 160, 28)).AsMain();
-            x.c.AddSmallButton("Send another", () => { sys.Sender.Choose(null); Recompose(); return true; }, ElementBounds.Fixed(170, x.y, 140, 28));
+            x.c.AddSmallButton("See its ghost", () => { ToPaste(d); SendPreview(PasteCommands(false), PastePlace(false)); return true; }, ElementBounds.Fixed(0, x.y, 160, 28)).AsMain();
+            x.c.AddSmallButton("More choices", () => { ToPaste(d); return true; }, ElementBounds.Fixed(170, x.y, 140, 28));
+            x.c.AddSmallButton("Send another", () => { sys.Sender.Choose(null); Recompose(); return true; }, ElementBounds.Fixed(320, x.y, 140, 28));
             x.y += 36;
-            x.Text("Place it takes you to the Paste tab with this build picked and the preview on: you see its ghost before a block is placed.", 40, true);
+            x.Text("The ghost shows where you stand, and no block is placed until you build it. More choices opens the Paste tab with this build picked: another spot, turn it, water and lava, speed.", 40, true);
+        }
+
+        /// <summary>The Paste tab with this build picked, where the player stands, preview on.</summary>
+        void ToPaste(CuiUploadReply d)
+        {
+            pickPaste = d.Name; preview = true; spot = 2; rot = 0; search = ""; page = 0; Tab = TPaste;
+            StandHere();
+            Recompose();
         }
     }
 }

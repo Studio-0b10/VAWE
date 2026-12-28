@@ -26,6 +26,7 @@ namespace Vawe.Cui
                 LookSetting.Switch("How to select, while you hold the wand", () => cfg.HudWandHint, v => cfg.HudWandHint = v),
                 LookSetting.Switch("Warning while lighting is worked out", () => cfg.HudLightingWarning, v => cfg.HudLightingWarning = v),
                 LookSetting.Switch("Progress of a ghost you build by hand", () => cfg.HudPlan, v => cfg.HudPlan = v),
+                LookSetting.Switch("Menu folds away when a preview shows", () => cfg.FoldForPreview, v => cfg.FoldForPreview = v),
                 LookSetting.Head("Creative"),
                 LookSetting.Switch("My Creative Mode: flight and reach", () => cfg.MyCreativeMode, v => cfg.MyCreativeMode = v),
                 LookSetting.Head("Other"),

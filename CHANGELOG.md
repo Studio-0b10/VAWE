@@ -8,6 +8,15 @@
 - Minecraft files are in the wizard's build list too, and a build in a subfolder can be pasted by its bare name.
 - The report is now `VaweImport/<name>-report.txt`.
 
+## 1.22.2
+- The menu folds away when a preview shows, so the mouse is yours and you can walk around it. Keys do the rest: Ctrl+Shift+arrows move the preview, Page Up and Page Down lift and lower it, R turns it, Enter builds it, Backspace drops it. The panel on the screen lists them. A switch in the settings window keeps the menu open instead.
+- The ghost shows what you will really get: chiseled blocks, support beams and other mods' shaped blocks, such as roofs, pillars and windows, have their real shape and colours. The dark band at the bottom of a ghost is gone.
+- A preview never holds anything up any more. Other jobs, undo, lighting and other players carry on, and you have one preview at a time: a new one takes the old one's place.
+- Undo with a preview up drops the preview and runs at once. Pressing undo again while one is still waiting does not line up a second one; it tells you what it waits for.
+- With a preview up, the main button of the wizard builds it. "Preview this instead" shows what you have set now.
+- `//flip up` says how many blocks have no upside down piece and which kinds they are. A window or pillar made of such pieces stays whole and the right way up in its place, instead of being cut into slices in the wrong order.
+- Fixed: the server's answer under the wizard was cut off after two lines.
+
 ## 1.22.1
 - My Creative Mode, MC mode for short: creative the way your fingers expect. Forward stays level wherever you look, and Space and Shift go up and down at full speed. You reach 5 blocks, so you never break something far away by accident; the wand and the game's own WorldEdit tools still reach far. Type `//mcmode`, press Ctrl+Shift+F, or use the switch in the settings window. It is off until you turn it on, and turning it off gives you your old reach back.
 - Fixed: things lying on the ground were saved with a build, and every paste made copies of them. They stay out now, also when you paste an older file.

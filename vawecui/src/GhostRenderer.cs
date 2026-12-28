@@ -23,6 +23,7 @@ namespace Vawe.Cui
             public int X, Y, Z;                       // world position of the section's corner
             public List<int> Packed = new List<int>(); // x | y << 4 | z << 8 inside the section
             public List<int> Ids = new List<int>();
+            public Dictionary<int, byte[]> Looks;      // packed place: the look stored with the block there
             public MultiTextureMeshRef Mesh;
             public long Bytes;
             public bool Dirty = true;
@@ -68,16 +69,16 @@ namespace Vawe.Cui
         // ------------------------------------------------------------------ what to show
 
         /// <summary>Replace a set: blocks at origin + (x | z &lt;&lt; 10 | y &lt;&lt; 20).</summary>
-        public void Set(string key, int ox, int oy, int oz, IList<int> rel, IList<int> ids, float alpha, Vec4f tint = null, bool hidePlaced = false)
+        public void Set(string key, int ox, int oy, int oz, IList<int> rel, IList<int> ids, float alpha, Vec4f tint = null, bool hidePlaced = false, IReadOnlyDictionary<int, byte[]> looks = null)
         {
             Remove(key);
             var s = new GhostSet { Key = key, Alpha = alpha, Tint = tint ?? new Vec4f(1, 1, 1, 1), HidePlaced = hidePlaced };
             sets[key] = s;
-            Add(key, ox, oy, oz, rel, ids);
+            Add(key, ox, oy, oz, rel, ids, looks);
         }
 
         /// <summary>More blocks for a set (a ghost that comes in parts).</summary>
-        public void Add(string key, int ox, int oy, int oz, IList<int> rel, IList<int> ids)
+        public void Add(string key, int ox, int oy, int oz, IList<int> rel, IList<int> ids, IReadOnlyDictionary<int, byte[]> looks = null)
         {
             if (!sets.TryGetValue(key, out var s)) return;
             for (int i = 0; i < rel.Count && i < ids.Count; i++)
@@ -86,7 +87,9 @@ namespace Vawe.Cui
                 int x = ox + (r & 0x3ff), y = oy + ((r >> 20) & 0x3ff), z = oz + ((r >> 10) & 0x3ff);
                 long k = Key(x >> 4, y >> 4, z >> 4);
                 if (!s.Sections.TryGetValue(k, out var sec)) s.Sections[k] = sec = new Section { X = x & ~15, Y = y & ~15, Z = z & ~15 };
-                sec.Packed.Add((x & 15) | ((y & 15) << 4) | ((z & 15) << 8));
+                int at = (x & 15) | ((y & 15) << 4) | ((z & 15) << 8);
+                sec.Packed.Add(at);
+                if (looks != null && looks.TryGetValue(r, out var look)) (sec.Looks ??= new Dictionary<int, byte[]>())[at] = look;
                 sec.Ids.Add(ids[i]);
                 sec.Dirty = true;
                 s.Count++;
@@ -104,6 +107,7 @@ namespace Vawe.Cui
 
         void Free(Section sec)
         {
+            if (sec == building) building = null;
             if (sec.Mesh != null) { sec.Mesh.Dispose(); sec.Mesh = null; }
             bytesUsed -= sec.Bytes; sec.Bytes = 0; sec.Dirty = true;
         }
@@ -133,7 +137,7 @@ namespace Vawe.Cui
                 {
                     float a = p.LayerAll ? Alpha(cfg.GhostAlpha) : Alpha(cfg.GhostAlpha) * 0.3f;
                     if (Tinted) TintBlocks(SlotTintShell, shell.OriginX, shell.OriginY, shell.OriginZ, shell.Positions, shell.BlockIds, a);
-                    else Set("planshell", shell.OriginX, shell.OriginY, shell.OriginZ, shell.Positions, shell.BlockIds, a, null, true);
+                    else Set("planshell", shell.OriginX, shell.OriginY, shell.OriginZ, shell.Positions, shell.BlockIds, a, null, true, shell.LookOfPosition);
                 }
             }
             // the layer being built
@@ -153,7 +157,7 @@ namespace Vawe.Cui
                     }
                     float a = Math.Min(1f, Alpha(cfg.GhostAlpha) * 1.6f);
                     if (Tinted) TintBlocks(SlotTintPlan, p.OriginX, p.OriginY, p.OriginZ, rel, ids, a);
-                    else Set("planlayer", p.OriginX, p.OriginY, p.OriginZ, rel, ids, a, new Vec4f(0.85f, 0.95f, 1.2f, 1), true);
+                    else Set("planlayer", p.OriginX, p.OriginY, p.OriginZ, rel, ids, a, new Vec4f(0.85f, 0.95f, 1.2f, 1), true, shell?.LookOfPosition);
                 }
             }
             // wrong blocks and the next one, as coloured boxes
@@ -231,7 +235,7 @@ namespace Vawe.Cui
                 foreach (var sec in s.Sections.Values)
                 {
                     double d = Dist(sec, me);
-                    if (sec.Mesh != null || sec.Empty) { if (!sec.Dirty) { shown++; continue; } }
+                    if ((sec.Mesh != null || sec.Empty) && !sec.Dirty) { shown++; continue; }
                     if (d > range * range) continue;
                     todo.Add((d, s, sec));
                 }
@@ -239,7 +243,7 @@ namespace Vawe.Cui
             SectionsWaiting = todo.Count;
             OverBudget = false;
             if (todo.Count == 0) return;
-            todo.Sort((a, b) => a.d.CompareTo(b.d));
+            todo.Sort((a, b) => a.sec == building ? -1 : b.sec == building ? 1 : a.d.CompareTo(b.d)); // finish what was begun last frame first
             double now = capi.World.ElapsedMilliseconds;
             // make room: drop built sections further than the nearest waiting one, furthest first
             if (bytesUsed > budget * 0.9 && now - lastEvictMs > 1000)
@@ -254,7 +258,7 @@ namespace Vawe.Cui
             {
                 if (sw.ElapsedMilliseconds >= Math.Max(1, sys.Cfg.GhostBuildMsPerFrame)) break;
                 if (bytesUsed >= budget && sec.Mesh == null) { OverBudget = true; break; }
-                Build(s, sec);
+                if (!Build(s, sec, sw)) break;
             }
         }
 
@@ -265,38 +269,42 @@ namespace Vawe.Cui
             return dx * dx + dy * dy + dz * dz;
         }
 
-        void Build(GhostSet s, Section sec)
+        // the section being built; blocks that draw themselves take long enough to spread one section over several frames
+        Section building;
+        MeshData mesh;
+        int next;
+
+        /// <summary>False = this frame's time is up, carry on in the next one.</summary>
+        bool Build(GhostSet s, Section sec, Stopwatch sw)
         {
-            Free(sec);
-            sec.Dirty = false; sec.Empty = true;
-            MeshData all = null;
+            if (sec != building || sec.Dirty)
+            {
+                Free(sec);
+                building = sec; mesh = null; next = 0;
+                sec.Dirty = false; sec.Empty = false;
+            }
             var ba = capi.World.BlockAccessor;
             var pos = new BlockPos(0, 0, 0);
-            var center = new Vec3f(0.5f, 0.5f, 0.5f);
-            for (int i = 0; i < sec.Packed.Count; i++)
+            for (; next < sec.Packed.Count; next++)
             {
-                int pk = sec.Packed[i], lx = pk & 15, ly = (pk >> 4) & 15, lz = (pk >> 8) & 15;
-                int id = sec.Ids[i];
+                if ((next & 3) == 3 && sw.ElapsedMilliseconds >= Math.Max(1, sys.Cfg.GhostBuildMsPerFrame)) return false;
+                int pk = sec.Packed[next], lx = pk & 15, ly = (pk >> 4) & 15, lz = (pk >> 8) & 15;
+                int id = sec.Ids[next];
+                pos.Set(sec.X + lx, sec.Y + ly, sec.Z + lz);
                 if (s.HidePlaced)
-                {
-                    pos.Set(sec.X + lx, sec.Y + ly, sec.Z + lz);
                     try { if (ba.GetBlockId(pos) == id) continue; } catch { }
-                }
                 var block = capi.World.GetBlock(id);
                 if (block == null || block.BlockId == 0) continue;
-                MeshData m;
-                try { m = capi.TesselatorManager.GetDefaultBlockMesh(block); } catch { m = null; }
-                if (m == null || m.VerticesCount == 0) continue;
-                try
-                {
-                    m = m.Clone();
-                    m.Scale(center, 0.996f, 0.996f, 0.996f); // a hair smaller, so it never flickers against a block in the same spot
-                    m.Translate(lx, ly, lz);
-                    if (all == null) all = m; else all.AddMeshData(m);
-                }
-                catch { }
+                mesh ??= new MeshData(4096, 6144, false, true, true, true);
+                byte[] look = null;
+                sec.Looks?.TryGetValue(pk, out look);
+                foreach (var m in GhostMeshes.Of(capi, block, pos, look))
+                    try { GhostMeshes.Append(mesh, m, lx, ly, lz); } catch { }
             }
-            if (all == null || all.VerticesCount == 0) return;
+            var all = mesh;
+            building = null; mesh = null;
+            sec.Empty = true;
+            if (all == null || all.VerticesCount == 0) return true;
             try
             {
                 sec.Mesh = capi.Render.UploadMultiTextureMesh(all);
@@ -305,6 +313,18 @@ namespace Vawe.Cui
                 sec.Empty = false;
             }
             catch (Exception e) { capi.Logger.Warning("[vawecui] ghost mesh upload failed: " + e.Message); }
+            return true;
+        }
+
+        /// <summary>
+        /// Light for a section: from the open air over its middle. Taken inside the section it would come from inside the ground
+        /// or a wall it goes into, and the ghost would be black there.
+        /// </summary>
+        (int x, int y, int z) LightSpot(Section sec)
+        {
+            int x = sec.X + 8, y = sec.Y + 8, z = sec.Z + 8;
+            if (sec.Y < BlockPos.DimensionBoundary) y = Math.Min(Math.Max(y, capi.World.BlockAccessor.GetRainMapHeightAt(x, z) + 1), capi.World.BlockAccessor.MapSizeY - 1);
+            return (x, y, z);
         }
 
         // ------------------------------------------------------------------ drawing
@@ -328,7 +348,8 @@ namespace Vawe.Cui
                     {
                         if (sec.Mesh == null) continue;
                         if (Dist(sec, cam) > range * range) continue;
-                        var prog = rpi.PreparedStandardShader(sec.X + 8, sec.Y + 8, sec.Z + 8);
+                        var (lx, ly, lz) = LightSpot(sec);
+                        var prog = rpi.PreparedStandardShader(lx, ly, lz);
                         prog.ModelMatrix = model.Identity().Translate((float)(sec.X - cam.X), (float)(sec.Y - cam.Y), (float)(sec.Z - cam.Z)).Values;
                         prog.ViewMatrix = rpi.CameraMatrixOriginf;
                         prog.ProjectionMatrix = rpi.CurrentProjectionMatrix;
