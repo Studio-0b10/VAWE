@@ -999,6 +999,21 @@
       "text": "Largest Minecraft build imported, in blocks along each side"
     },
     {
+      "name": "UploadPrivilege",
+      "default": "controlserver",
+      "text": "Who may send a Minecraft build from their own PC (they need RequiredPrivilege too). The default is admins only; worldedit = every builder, empty = nobody"
+    },
+    {
+      "name": "MaxUploadMB",
+      "default": "20",
+      "text": "Largest file a player may send, in MB"
+    },
+    {
+      "name": "MaxUploadsPerPlayer",
+      "default": "20",
+      "text": "Sent files kept for each player who is not an admin; a new one takes the place of the oldest. 0 = no limit"
+    },
+    {
       "name": "PreviewEnabled",
       "default": "true",
       "text": "Allow /vawe preview"

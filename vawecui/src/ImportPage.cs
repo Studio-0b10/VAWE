@@ -15,14 +15,14 @@ namespace Vawe.Cui
             var s = sys.Sender;
             if (sys.State != null && s.Max <= 0)
             {
-                x.Text("This server does not take builds from your PC. Its owner decides who may send them: UploadPrivilege in ModConfig/vawe.json, admins only unless it was changed.", 40);
-                x.Text("Minecraft builds in the server's own WorldEdit folder are on the Paste tab, for every builder.", 22, true);
+                x.Text("You may not send builds from your PC to this server. Its owner decides who may (UploadPrivilege in ModConfig/vawe.json).", 40);
+                x.Text("Minecraft builds in the server's own WorldEdit folder are on the Paste tab.", 22, true);
                 return;
             }
             if (s.Done != null) { Arrived(x, s.Done); return; }
 
             x.Text("Pick a Minecraft build from your PC, or drag the file onto the game window.");
-            x.Text(".schem, .schematic, .litematic and .nbt. Newest first, from Minecraft's own folders, Downloads and the desktop.", 20, true);
+            x.Text("Newest first, from your Minecraft folders, Downloads and desktop.", 20, true);
             SearchBox(x, "Find a file");
             var all = (s.Files ?? new List<BuildSender.Found>()).Where(f => search.Length == 0 || f.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             // a file that was dropped or typed may lie anywhere: show it on top

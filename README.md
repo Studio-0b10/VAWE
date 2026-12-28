@@ -35,7 +35,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Shapes:** sphere, cylinder and pyramid, solid or hollow. Spheres can be cut to a dome or bowl.
 - **Masks:** limit any edit to `surface`, `exposed`, "on top of X", "under X" and more. `/vawe gmask` sets one for all your edits.
 - **Scripts:** `/vawe run` plays a text file of commands, so a whole build recipe is one file.
-- **Minecraft import:** `.schem`, `.schematic` and `.litematic`, with a report of what each block became.
+- **Minecraft builds:** `.schem`, `.schematic`, `.litematic` and `.nbt`. Pick a file on your own PC in the menu, see its ghost, print your city. Doors, chests and signs work, and a report says what each block became. See [Minecraft builds](#minecraft-builds).
 
 **Speed and safety**
 - **Background printing:** a few chunk pieces per tick, bottom layer first, in tiles with chunks loaded ahead. It slows down by itself when the server is busy.
@@ -362,13 +362,15 @@ All in the game's data folder.
 
 | Path | Use |
 |---|---|
-| `WorldEdit/` | Builds (`.json`, `.schem`, `.schematic`, `.litematic`), batch lists and `run` scripts (`.txt`) |
+| `WorldEdit/` | Builds (`.json`, `.schem`, `.schematic`, `.litematic`, `.nbt`), batch lists and `run` scripts (`.txt`) |
 | `ModConfig/vawe.json` | Settings |
-| `ModConfig/vawe-minecraft.json` | Minecraft block mapping overrides (written on first import) |
+| `WorldEdit/uploads/<player>/` | Minecraft builds players sent from their own PC |
+| `ModConfig/vawe-minecraft.json` | Your own lines for what a Minecraft block becomes |
 | `VaweUndo/<world>/` | Undo snapshots, pruned to `UndoJobsKept` |
 | `VaweQueue/<world>.json` | Unfinished jobs and waiting lighting (deleted when empty) |
 | `VaweQueue/<world>-liquids.bin` | Sand, gravel and liquids still waiting to go in last (deleted when empty) |
-| `VaweImport/<name>-mapping.txt` | What each Minecraft block became |
+| `VaweImport/<name>-report.txt` | What each Minecraft block became, and what to look out for |
+| `VaweImport/built-in-list.json` | The built-in block list, to look things up |
 
 ## Settings (`ModConfig/vawe.json`)
 
@@ -427,6 +429,9 @@ All in the game's data folder.
 | `MaxQueuedJobsPerPlayer` | 5 | Most jobs one such player may have waiting or running (a batch or script counts as one). 0 = no limit |
 | `LimitsBypassPrivilege` | `controlserver` | Players with this privilege, and the console, have neither limit |
 | `MaxImportSize` | 1024 | Largest Minecraft build imported, in blocks along each side |
+| `UploadPrivilege` | `controlserver` | Who may send a Minecraft build from their own PC (they need `RequiredPrivilege` too). The default is admins only; `worldedit` = every builder, empty = nobody |
+| `MaxUploadMB` | 20 | Largest file a player may send, in MB |
+| `MaxUploadsPerPlayer` | 20 | Sent files kept for each player who is not an admin; a new one takes the place of the oldest. 0 = no limit |
 | `PreviewEnabled` | true | Allow `/vawe preview` |
 | `HighlightRunningJob` | true | Light up a running job's box (blue) and the piece being printed (yellow) for the player who started it. No client mod needed. Players with VAWE CUI get its own boxes instead |
 | `DebugLog` | false | Extra log lines for bug reports |
@@ -474,7 +479,7 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in. See [Before you paste a big build](#before-you-paste-a-big-build).
 - **Sizes:** Minecraft builds over `MaxImportSize` (1024) blocks in any direction are refused; shapes can be at most 4 times the world height.
 - **Player limits:** players (not admins) get `MaxJobBlocks` per job and `MaxQueuedJobsPerPlayer` jobs at a time; `/vawe help` shows the numbers. A too-big paste is refused once its file is read, with its size and the limit.
-- **Minecraft worlds:** VAWE imports builds (`.schem`, `.schematic`, `.litematic`), never whole worlds (`.mca` region files, `level.dat`). Save the part you want in Minecraft with WorldEdit or Litematica first.
+- **Minecraft worlds:** VAWE imports builds (`.schem`, `.schematic`, `.litematic`, `.nbt`), never whole worlds (`.mca` region files, `level.dat`). Save the part you want in Minecraft with WorldEdit or Litematica first.
 - **After a restart:** `//copy`, `//cut`, `//move`, `//stack`, terrain tools and clipboards do not carry on (a half-done one can still be undone); a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
 - **`//flip`** picks the block that is the real mirror image. Where the game has none, the block stays as it is: roof slopes and ridges, beds, chests, signs and chairs upside down, and an open fence gate.
 - **`//rotate`** turns around the upright axis only. **`//regen`** makes every chunk again on the side first, about 1.5 seconds each. Creatures copied with `-e` stay where they were, also with `//cut`. `//redo` does not bring back creatures and armor stands that a paste had placed.
@@ -517,13 +522,25 @@ Ties are saved by VAWE, so a name still works after a restart.
 
 VAWE CUI is the client part of VAWE, in the same zip since 1.10 (before that it was a separate download, `vawecui_x.y.z.zip`; remove that one). It wakes up when you have the VAWE zip in your own `Mods` folder, in exactly the server's version, and you have the VAWE privilege. In single player it is always there. Nobody needs it to join or to use VAWE; without it you get the server's own boxes and chat messages. On servers without VAWE it stays asleep.
 
-It adds a wizard and manual (Ctrl+Shift+M: paste a saved build picked from a list with its size and block count, batches, shapes with a live outline, fills on your selection, undo, the full command manual with search, and the server's settings; each wizard shows the command it sends; Classic mode hides it), a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, a sharper wizard staff (and your own choice of wand look), and hotkeys. Every button and hotkey just sends a `/vawe` command, so the server checks it like any other.
+It adds a wizard and manual (Ctrl+Shift+M: paste a saved build picked from a list with its size and block count, batches, Minecraft builds from your own PC, shapes with a live outline, fills on your selection, undo, the full command manual with search, and the server's settings; each wizard shows the command it sends; Classic mode hides it), a HUD (job bar, blocks per second, time left, queue, selection size, speed), a panel (Ctrl+Shift+V) with pause, cancel, confirm, a speed slider, the queue and the undo history, grid lines and chunk borders on your selection, true outlines of held shapes, a see-through ghost of held pastes, a sharper wizard staff (and your own choice of wand look), and hotkeys. Every button and hotkey just sends a `/vawe` command (only the Import tab sends a file), so the server checks it like any other.
 
 Full list of its features, hotkeys and settings: [vawecui/README.md](vawecui/README.md).
 
 ## Minecraft builds
 
-VAWE reads `.schem`, `.schematic` and `.litematic` files up to `MaxImportSize` blocks each way. It does not read Minecraft worlds: in Minecraft, mark the part you want and save it (WorldEdit: `//pos1`, `//pos2`, `//copy`, `//schem save <name>`; or a Litematica area), then put the file in the WorldEdit folder. Split anything bigger into parts and paste them with a batch list. Doors, beds, signs, banners, lanterns, flowers and redstone parts are left out for now; the report lists them.
+VAWE reads `.schem`, `.schematic`, `.litematic` and `.nbt` files up to `MaxImportSize` blocks each way, from old Minecraft versions up to the newest. The converter is the one from MC2VS, our separate app for whole Minecraft worlds and big batches.
+
+**From your own PC:** open the wizard (Ctrl+Shift+M), tab **Import**, and pick the file, or drag it onto the game window. VAWE lists the builds in Minecraft's own folders, Downloads and the desktop; nothing is sent until you press Send. The server reads it, tells you its size and what to look out for, and Place it takes you to the Paste tab with the preview on. You need VAWE in your own `Mods` folder, and the server has to let you: by default only admins may send files (`UploadPrivilege`). Sent files are kept in `WorldEdit/uploads/<player>/`.
+
+**On the server:** put the file in the `WorldEdit` folder and paste it by name, like any other build.
+
+**What you get:** doors open and close and pair up, chests, trapdoors, ladders, beds and signs sit on the right side, and signs keep the text on their front. Buttons, levers, pressure plates and most redstone are left out. `VaweImport/<name>-report.txt` lists what each block became, and what was left out.
+
+**Read the notes before you paste.** VAWE warns when lava lies close enough to wood to burn the build down, and counts gold and other metal (also hidden inside walls), torches that burn out, and big numbers of farms and chests. Nothing in the build is changed.
+
+**To change what a block becomes,** put your own line under "Blocks" in `ModConfig/vawe-minecraft.json`, for example `"minecraft:red_wool": "plaster-red-plain"`, and paste again. Your lines win over the built-in list, which is in `VaweImport/built-in-list.json` to look things up.
+
+VAWE does not read whole Minecraft worlds. In Minecraft, mark the part you want and save it (WorldEdit: `//pos1`, `//pos2`, `//copy`, `//schem save <name>`; or a Litematica area). Split anything bigger into parts and paste them with a batch list.
 
 Only import builds you have the right to use, and keep the original creator's credit. VAWE ships no Minecraft content.
 
@@ -531,10 +548,9 @@ Only import builds you have the right to use, and keep the original creator's cr
 
 Coming next:
 
-- Bring your Minecraft builds in from the menu: pick a file on your own PC, see the ghost, print your city. That's our converter MC2VS, baked right in, and it stays a separate free app too.
-- Warns you when lava sits beside wood, before your castle burns down. The same for live fire. You choose: leave it, take it out, or swap it for **Safe Fire** and **Safe Lava**, which glow like a lamp, give no heat and burn nothing.
+- When lava sits beside wood you already get a warning for Minecraft builds. Next: for every build, and for live fire, and you choose: leave it, take it out, or swap it for **Safe Fire** and **Safe Lava**, which glow like a lamp, give no heat and burn nothing.
 - Counts farms and barrels before a paste, with a plain look-alike for barrels that are only decoration.
-- Counts gold and other valuables before a paste: "Warning, you're about to beam in more gold than humanity ever mined." And to the server owner: "A note to the server owner: you're about to skew the economy."
+- Counts gold and other valuables in every build before a paste, not only Minecraft ones: "Warning, you're about to beam in more gold than humanity ever mined." And to the server owner: "A note to the server owner: you're about to skew the economy."
 - Blend edges: a pasted piece of land slopes into the ground around it.
 
 Ideas, not promises:

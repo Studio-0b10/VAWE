@@ -31,7 +31,7 @@ The on-screen side of [VAWE](../README.md) (Vintage Async WorldEdit): it shows w
 | Build-by-hand ghost | `/vawe ghost <file>` (or Place as ghost in the wizard) lays a build out to build yourself. The layer you are on shows bright, the rest of the build faintly; placed blocks disappear from the ghost, wrong ones turn red, ones turned the wrong way orange, and the next block to place is yellow. VAWE 1.9+ |
 | Ghost panel (Ctrl+Shift+G) | Progress bar, wrong and unchecked counts, layer slider with Up, Down, Auto and All, the next block and how far it is, and the materials still to place with what is in your bags (counted live) and how many more to get |
 | Ghost memory budget | Ghost models are made a few per frame, nearest first, up to `GhostMemoryMB`; walk on and far parts make room for near ones. No fixed block cap |
-| Wizard (Ctrl+Shift+M) | Tabs for Paste (pick a saved build from the server's list, with its size and block count; where, turn, water and lava, speed, preview; pieces of a batch list stay on the Batch tab), Batch (piece lists, previewed as one box), Shapes (live outline that follows your numbers), Fill (fill, replace, walls, hollow box or clear on your selection) and Undo. The x y z boxes are always on screen, filled with where you stand when you open it (Where I stand refills them). Each tab keeps its own pick, shows the exact `/vawe` command it sends (with a Copy button) and the server's answer under it (Server says), so a typo or "nothing to confirm" is never missed. The build list and batch preview need VAWE 1.8 on the server |
+| Wizard (Ctrl+Shift+M) | Tabs for Paste (pick a saved build from the server's list, with its size and block count; where, turn, water and lava, speed, preview; pieces of a batch list stay on the Batch tab), Batch (piece lists, previewed as one box), Import (a Minecraft build from your own PC: pick it or drag it onto the game window, send it, then place it from the Paste tab), Shapes (live outline that follows your numbers), Fill (fill, replace, walls, hollow box or clear on your selection) and Undo. The x y z boxes are always on screen, filled with where you stand when you open it (Where I stand refills them). Each tab keeps its own pick, shows the exact `/vawe` command it sends (with a Copy button) and the server's answer under it (Server says), so a typo or "nothing to confirm" is never missed. The build list and batch preview need VAWE 1.8 on the server |
 | Manual | Every command with a one-line explanation and an example, the guides (block mixes, masks, batch lists), search, and Copy (or Try it, for commands that change nothing). Made from VAWE's README when the mod is built, so they always match |
 | Server settings | The server's `vawe.json` values with what each one does (VAWE 1.8+) |
 | Classic mode | Hides the wizard and manual for players who want just the commands |
@@ -65,6 +65,7 @@ The settings window (Ctrl+Shift+O, or Settings in the panel) has the ones people
 | Setting | Default | Meaning |
 |---|---|---|
 | `ShowHud` | true | Show the HUD at all |
+| `ImportFolder` | empty | One more folder on your PC the Import tab looks in |
 | `ClassicMode` | false | Hide the wizard and manual (commands only) |
 | `HudJob` | true | HUD: job bar, blocks per second, time left |
 | `HudQueue` | true | HUD: queue, held preview, blocks still to come |

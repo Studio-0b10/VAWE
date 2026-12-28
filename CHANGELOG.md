@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.23.0
+- **Minecraft builds from your own PC.** The wizard has a new tab, Import: pick a file or drag it onto the game window, and it goes to the server, ready to paste with its ghost first. By default only admins may send files; `UploadPrivilege`, `MaxUploadMB` and `MaxUploadsPerPlayer` in `ModConfig/vawe.json` decide.
+- **A new converter,** the one from our app MC2VS. Doors, trapdoors, chests, beds, ladders and signs come in, turned the right way, signs with their text. It knows the blocks of the newest Minecraft versions and of many Minecraft mods, reads structure files (`.nbt`), and carves Chisels & Bits blocks.
+- **Warnings before you paste** a Minecraft build: lava close to wood, gold and other metal, torches that burn out, lots of farms and chests.
+- `ModConfig/vawe-minecraft.json` now holds only your own lines. An older file is tidied once, your changes stay, and a copy is kept as `vawe-minecraft-before-1.23.json`.
+- Minecraft files are in the wizard's build list too, and a build in a subfolder can be pasted by its bare name.
+- The report is now `VaweImport/<name>-report.txt`.
+
 ## 1.22.1
 - My Creative Mode, MC mode for short: creative the way your fingers expect. Forward stays level wherever you look, and Space and Shift go up and down at full speed. You reach 5 blocks, so you never break something far away by accident; the wand and the game's own WorldEdit tools still reach far. Type `//mcmode`, press Ctrl+Shift+F, or use the switch in the settings window. It is off until you turn it on, and turning it off gives you your old reach back.
 - Fixed: things lying on the ground were saved with a build, and every paste made copies of them. They stay out now, also when you paste an older file.

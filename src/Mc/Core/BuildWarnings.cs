@@ -28,7 +28,7 @@ namespace Buildport.Core
 
             long fires = mapping.Where(m => m.state.StartsWith("minecraft:fire") || m.state.StartsWith("minecraft:soul_fire")).Sum(m => m.count);
             long camp = mapping.Where(m => m.state.StartsWith("minecraft:campfire") || m.state.StartsWith("minecraft:soul_campfire")).Sum(m => m.count);
-            if (fires + camp > 0) notes.Add($"Fire: {Count(fires, "burning block was", "burning blocks were")} left out and {Count(camp, "campfire is", "campfires are")} unlit, so nothing catches fire. Light them by hand where you want them.");
+            if (fires + camp > 0) notes.Add("Fire: " + (fires > 0 ? $"{Count(fires, "burning block was", "burning blocks were")} left out" : "") + (fires > 0 && camp > 0 ? " and " : "") + (camp > 0 ? $"{Count(camp, "campfire is", "campfires are")} unlit" : "") + ", so nothing catches fire. Light them by hand where you want them.");
             long torches = Sum(c => c.StartsWith("torch-") && c.Contains("-lit-"));
             if (torches > 0) notes.Add($"Torches: {Count(torches, "standing torch burns", "standing torches burn")} out after two days, like every torch in the game. Torches on walls became torch holders and stay lit.");
 
