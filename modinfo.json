@@ -4,7 +4,7 @@
   "name": "VAWE - Vintage Async WorldEdit",
   "authors": [ "Studio 0b10", "Jason", "Claude (Anthropic AI)" ],
   "description": "Made with AI (Claude by Anthropic) at Studio 0b10. The WorldEdit Genie. Paste entire kingdoms in seconds. Paste huge WorldEdit schematics and clear, fill or replace huge areas (with % block mixes and masks) without freezing or crashing the server. Works a few chunk pieces per tick, bottom layer first, slows down when the server is busy. Shapes, walls, masks, block lists, scripts and Minecraft schematic import. Queue, pause, cancel and undo, and it carries on after a restart. Lighting is fixed once all the building is done. One download: put it on the server and players need nothing installed. Players who also put it in their own Mods folder get the on-screen menus, manual, wizard and build ghosts.",
-  "version": "1.22.0",
+  "version": "1.22.1",
   "side": "Universal",
   "requiredOnClient": false,
   "requiredOnServer": false,

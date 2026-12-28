@@ -1,8 +1,9 @@
 # Changelog
 
-## 1.22.0
-- My Creative Mode, MC mode for short: flying the way your fingers expect. Forward stays level wherever you look, and Space and Shift go up and down at full speed. Type `//mcmode`, press Ctrl+Shift+F, or use the switch in the settings window. It is off until you turn it on.
+## 1.22.1
+- My Creative Mode, MC mode for short: creative the way your fingers expect. Forward stays level wherever you look, and Space and Shift go up and down at full speed. You reach 5 blocks, so you never break something far away by accident; the wand and the game's own WorldEdit tools still reach far. Type `//mcmode`, press Ctrl+Shift+F, or use the switch in the settings window. It is off until you turn it on, and turning it off gives you your old reach back.
 - Fixed: things lying on the ground were saved with a build, and every paste made copies of them. They stay out now, also when you paste an older file.
+- Tested on game 1.22.8 too.
 
 ## 1.21.0
 - First public release.
