@@ -72,6 +72,7 @@ namespace Vawe
                 return false;
             }
             WatchHardening();
+            WatchLooseDrops();
             sapi.ChatCommands.Get("vawe")
                 .BeginSubCommand("yes").WithDescription("Go on with the built-in command VAWE asked about").HandleWith(a => AnswerBuiltIn(a, true)).EndSubCommand()
                 .BeginSubCommand("no").WithDescription("Drop the built-in command VAWE asked about").HandleWith(a => AnswerBuiltIn(a, false)).EndSubCommand();

@@ -2145,6 +2145,7 @@ namespace Vawe
                 job.Done += cell.Volume;
                 return;
             }
+            NoteFresh(job, cell);
             if (job.Kind == JobKind.Liquids) { if (cell.Slice == 3) RemoveSpread(job, cell); else if (cell.Slice == 2) PlaceFlowing(job, cell); else PlaceHeld(job, cell); return; }
             // VS Siding panels sharing a block live outside the blocks: record them for undo, and take away the ones this
             // piece overwrites before writing (otherwise VS Siding would drop them as items or turn them into walls)
