@@ -23,13 +23,14 @@ namespace Vawe.Cui
 
             x.Text("Pick a Minecraft build from your PC, or drag the file onto the game window.");
             x.Text("Newest first, from your Minecraft folders, Downloads and desktop.", 20, true);
+            x.Text("Do read the license terms: your own builds, or ones you may use. Credit the maker.", 20, true);
             SearchBox(x, "Find a file");
             var all = (s.Files ?? new List<BuildSender.Found>()).Where(f => search.Length == 0 || f.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             // a file that was dropped or typed may lie anywhere: show it on top
             if (s.Pick != null && !all.Any(f => f.Path == s.Pick.Path)) all.Insert(0, s.Pick);
             if (s.Files == null || s.Looking) x.Text("Looking...", 22, true);
             else if (all.Count == 0) x.Text(search.Length > 0 ? "No build with that in its name." : "No builds found. Type the folder they are in below.", 22, true);
-            int rows = Math.Clamp((int)((FacetsPlace.Room(capi) - 400) / 27), 2, ListRows);
+            int rows = Math.Clamp((int)((FacetsPlace.Room(capi) - 424) / 27), 2, ListRows);
             int pages = Math.Max(1, (all.Count + rows - 1) / rows);
             page = Math.Clamp(page, 0, pages - 1);
             foreach (var f in all.Skip(page * rows).Take(rows))

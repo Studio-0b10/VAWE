@@ -545,7 +545,7 @@ VAWE reads `.schem`, `.schematic`, `.litematic` and `.nbt` files up to `MaxImpor
 
 VAWE does not read whole Minecraft worlds. In Minecraft, mark the part you want and save it (WorldEdit: `//pos1`, `//pos2`, `//copy`, `//schem save <name>`; or a Litematica area). Split anything bigger into parts and paste them with a batch list.
 
-Only import builds you have the right to use, and keep the original creator's credit. VAWE ships no Minecraft content.
+We didn't invent this tool for IP infringement. It's here to bring your builds into your world, or builds that you at least have a license for. **Do read the license terms.** Somebody spent months on that castle, so don't you dare paste it on your server without checking that you may, and give them credit. Not sure? It never hurts to send the creator a message. VAWE doesn't check any of this for you: what you import, share or put on a server is your responsibility. VAWE itself ships no Minecraft content.
 
 ## Roadmap
 
