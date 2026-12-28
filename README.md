@@ -28,7 +28,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Vanishing walls:** mark blocks with the wand, sneak and right click a lever, and that lever makes them vanish and brings them back.
 
 **Building**
-- **Paste, pasteat, batch:** paste builds at your mark, at exact coordinates, or many pieces from one list. Turn them, mirror them, or put them upside down.
+- **Paste, pasteat, batch:** paste builds at your mark, at exact coordinates, or many pieces from one list. Turn them or mirror them.
 - **Small fixes too:** a wall one block higher, half a building three steps to the side. See [Small fixes](#small-fixes).
 - **The whole build comes along:** support beams, decor, chest and sign contents, armor stands, creatures, boats and VS Siding panels.
 - **Fill, clear, replace, walls, outline,** with % block mixes like `70%rock-granite,30%cobblestone-granite`.
@@ -250,7 +250,7 @@ One step makes it one wider, six steps six. Pasting replaces everything in its b
 
 ### Upside down
 
-`//copy`, `//flip up`, `//paste`. Stairs, slabs, doors, trapdoors and wall sheets turn over with the build. Things the game has no upside-down version of stay upright: roof slopes, beds, chests, signs and other furniture. A torch that stood on the floor drops off. `//flip up` again turns the clipboard back.
+`//copy`, `//flip up`, `//paste`. Turning a build upside down works for walls, stairs, slabs and doors. Furniture, roof slopes and many modded pieces have no upside-down version yet, so we don't recommend it for finished buildings for now. Those pieces stay upright: roof slopes, beds, chests, signs, and the windows and pillars of mods. `//flip up` tells you how many there are before you paste. A torch that stood on the floor drops off. `//flip up` again turns the clipboard back.
 
 ### Before you paste a big build
 
