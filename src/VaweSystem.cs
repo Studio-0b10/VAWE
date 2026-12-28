@@ -1369,9 +1369,8 @@ namespace Vawe
         }
 
         /// <summary>
-        /// Groups the chunk columns to relight into 3x3 tiles. The game's FullRelight always relights one chunk around
-        /// the box it is given, so relighting each column alone did the same 3x3 area nine times over. One call per tile,
-        /// centred on the tile's middle column, covers all of it.
+        /// Groups the chunk columns to relight into 3x3 tiles. LightPass works out one column all round each piece as well,
+        /// so nine columns in one go cost far less than nine times one.
         /// </summary>
         static List<Cell> LightTiles(List<Cell> columns)
         {
@@ -1393,13 +1392,15 @@ namespace Vawe
             return tiles.Values.ToList();
         }
 
-        /// <summary>The box handed to FullRelight for a lighting piece: the tile's middle column (the game adds one chunk all round).</summary>
-        static (BlockPos min, BlockPos max) LightBox(Cell c) => c.Members == null
-            ? (new BlockPos(c.MinX, c.MinY, c.MinZ), new BlockPos(c.MaxX - 1, c.MaxY - 1, c.MaxZ - 1))
-            : (new BlockPos(c.CX * CS, c.MinY, c.CZ * CS), new BlockPos(c.CX * CS + CS - 1, c.MaxY - 1, c.CZ * CS + CS - 1));
+        /// <summary>The chunk columns of a lighting piece.</summary>
+        static (int cx1, int cz1, int cx2, int cz2, int dim) LightColumnsOf(Cell c)
+        {
+            int around = c.Members == null ? 0 : 1;
+            return (Math.Max(0, c.CX - around), Math.Max(0, c.CZ - around), c.CX + around, c.CZ + around, Dims.Of(c.MinY));
+        }
 
-        /// <summary>Send the relit chunks of a lighting piece to the players (once each).</summary>
-        void BroadcastLit(Cell c)
+        /// <summary>Send the relit chunks of a lighting piece to the players (once each), and whatever else its light reached.</summary>
+        void BroadcastLit(Cell c, List<Vec3i> changed)
         {
             int mapY = sapi.WorldManager.MapSizeY;
             int lo = Dims.Base(c.MinY) / CS;
@@ -1410,6 +1411,10 @@ namespace Vawe
                 for (int cz = Math.Max(0, z1); cz <= z2; cz++)
                     for (int cy = cy1; cy <= cy2; cy++)
                         try { sapi.WorldManager.BroadcastChunk(cx, cy, cz, true); } catch { }
+            if (changed == null) return;
+            foreach (var p in changed)
+                if (p.X < x1 || p.X > x2 || p.Z < z1 || p.Z > z2 || p.Y < cy1 || p.Y > cy2)
+                    try { sapi.WorldManager.BroadcastChunk(p.X, p.Y, p.Z, true); } catch { }
         }
 
         /// <summary>Added to the answer of any building command given while the lighting stage runs.</summary>
@@ -1745,7 +1750,7 @@ namespace Vawe
             if (lightWorker != null)
             {
                 if (lightWorker.Busy) return;
-                if (lightWorker.TakeResult(out string lerr, out double lms)) FinishLightTile(lerr, lms);
+                if (lightWorker.TakeResult(out string lerr, out double lms, out var lit)) FinishLightTile(lerr, lms, lit);
             }
             // A pause asked of the game's lighting thread never outlives the lighting job that asked for it
             if (lightGuard != null && (current == null || current.Kind != JobKind.Relight || paused)) lightGuard.Release();
@@ -1881,8 +1886,7 @@ namespace Vawe
                     if (UseLightWorker())
                     {
                         // Hand the tile to the background thread; the next tick that finds it done sends and counts it
-                        var (lmin, lmax) = LightBox(cell);
-                        if (lightWorker.Start(lmin, lmax)) { lightTileJob = job; lightTileCell = cell; }
+                        if (lightWorker.Start(LightColumnsOf(cell))) { lightTileJob = job; lightTileCell = cell; }
                         else lightGuard.Release();
                         break;
                     }
@@ -2073,6 +2077,7 @@ namespace Vawe
         double blockAllowance, lastAllowanceMs, lastRelightMs;
         LightGuard lightGuard;
         LightWorker lightWorker;
+        LightPass lightPass;
         bool lightWorkerTried;
         Job lightTileJob;
         Cell lightTileCell;
@@ -2086,7 +2091,7 @@ namespace Vawe
             if (!lightWorkerTried)
             {
                 lightWorkerTried = true;
-                var w = new LightWorker(sapi);
+                var w = new LightWorker(sapi, lightPass ??= new LightPass(sapi));
                 if (w.Available) lightWorker = w;
                 else sapi.Logger.Warning("[vawe] background lighting not available (" + w.Problem + "); lighting runs on the main thread instead.");
             }
@@ -2094,7 +2099,7 @@ namespace Vawe
         }
 
         /// <summary>Main thread, once a tile handed to the background thread is done: let the game's lighting go, send the chunks, count it.</summary>
-        void FinishLightTile(string err, double ms)
+        void FinishLightTile(string err, double ms, List<Vec3i> changed)
         {
             lightGuard?.Release();
             var job = lightTileJob; var cell = lightTileCell;
@@ -2103,7 +2108,7 @@ namespace Vawe
             lastRelightMs = sapi.World.ElapsedMilliseconds;
             lightTilesDone++; lightTileMsTotal += ms; lightTileMsMax = Math.Max(lightTileMsMax, ms);
             if (err != null) sapi.Logger.Warning($"[vawe] lighting around chunk column {cell.CX},{cell.CZ} failed and was skipped: {err}");
-            BroadcastLit(cell);
+            BroadcastLit(cell, changed);
             // The job may have been cancelled (or pushed back by new building) meanwhile
             if (job != null && job == current && job.Cells != null && job.Next < job.Cells.Count && job.Cells[job.Next] == cell)
             {
@@ -2132,11 +2137,11 @@ namespace Vawe
             {
                 lastRelightMs = sapi.World.ElapsedMilliseconds;
                 // Fallback when the background lighting thread is not available: light this tile on the main thread
-                var (lmin, lmax) = LightBox(cell);
-                try { sapi.WorldManager.FullRelight(lmin, lmax, false); }
+                List<Vec3i> lit = null;
+                try { var (cx1, cz1, cx2, cz2, dim) = LightColumnsOf(cell); lit = (lightPass ??= new LightPass(sapi)).Run(cx1, cz1, cx2, cz2, dim); }
                 catch (Exception e) { sapi.Logger.Warning($"[vawe] lighting around chunk column {cell.CX},{cell.CZ} failed and was skipped: {e.Message}"); }
                 finally { lightGuard?.Release(); }
-                BroadcastLit(cell);
+                BroadcastLit(cell, lit);
                 job.Done += cell.Volume;
                 return;
             }
@@ -2576,6 +2581,7 @@ namespace Vawe
             ClearJobArea(job);
             current = null;
             paused = false;
+            if (job.Kind == JobKind.Relight && lightWorker?.Busy != true) lightPass?.Rest();
 
             // A cancelled paste: take the beams it never got to off the support map again
             if (cancelled && job.Kind == JobKind.Paste && job.Started && job.Cells != null && cfg.KeepBeamSupportMap)

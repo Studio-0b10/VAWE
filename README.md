@@ -471,12 +471,14 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 
 - **When:** once all queued building, sand, gravel and liquids are done, and after an undo. New building goes first and pushes lighting back.
 - **How:** VAWE groups the changed chunk columns into 3x3 tiles and relights one tile at a time on a background thread of its own. While a tile is lit, the game's own lighting thread is paused and VAWE writes no blocks, so the two never write light at once. That clash crashed the server in 1.7.1.
+- **What it works out:** daylight and lamps, from the blocks alone, by the game's own rules. Closed halls are dark, lamps and torches glow in their own colours, and so does the land next to the build. Daylight reaches about 22 blocks in under a wide roof.
+- **Builds from an older version:** before 1.23.5, lanterns and torches in a big paste gave no light, and patches of daylight stayed inside closed halls. Mark the build and type `/vawe relight` to put it right.
 - **Do:** let it finish before giving more VAWE commands. Commands given during lighting answer with a note saying so.
 - **Ceiling:** a paste that reaches above the world height says so before it starts ("clips the ceiling by N block layers"). In VAWE CUI its preview box turns red. Paste lower to keep the top.
 
 ## Known limits
 
-- **Lighting** takes longer than the building: about 30 seconds for the 2 million blocks above. If a game update changes the internals the background thread needs, VAWE says so in the log and lights on the main thread instead, with short hitches.
+- **Lighting** takes longer than the building: about 30 seconds for the 2 million blocks above. If the background thread can't start, VAWE says so in the log and lights on the main thread instead, with short hitches.
 - **`/vawe export`** saves in one go: 2 million blocks stop the server for about 2 seconds. `//copy` and `//schem save` do the same job without the stop.
 - **Fresh land** is limited by the game generating chunks, not by VAWE. Big clears of empty sky are limited by the game loading chunk columns.
 - **Lava fires:** lava sets things alight through the game's own ticks over time, not when it is placed, so VAWE cannot stop that. Placing it last keeps it off scaffolding while the build goes in. See [Before you paste a big build](#before-you-paste-a-big-build).
