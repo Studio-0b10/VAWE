@@ -28,6 +28,7 @@ namespace Vawe.Cui
         Harmony harmony;
         static BuilderLight active;
         bool on, broken;
+        bool loading, gone;             // the first //light waits for the game to load its shaders
         float strength;                 // 0 to 1, comes up and goes down softly
         int reach = NormalReach;
         bool area;                      // the lit box, in blocks of the world
@@ -61,6 +62,7 @@ namespace Vawe.Cui
 
         string Say(string how)
         {
+            if (loading) return "VAWE: one moment, the light is on its way.";
             if (how == "off" || how == "" && on && !area)
             {
                 if (!on) return "VAWE: the light is off already.";
@@ -74,7 +76,20 @@ namespace Vawe.Cui
             if (!Allowed()) return "VAWE: //light works in creative and spectator.";
             var box = sys.State?.Selection;
             if (wantsArea && box == null) return "VAWE: mark an area with the wand first, then type //light area.";
-            if (!PutIntoShaders()) return "VAWE: //light is not possible with this game version or with the shaders you use. Nothing was changed.";
+            if (harmony == null && !broken)
+            {
+                // the game stands still while it loads its shaders, with many mods for a good while: say so first, and let the chat show it
+                loading = true;
+                capi.Event.RegisterCallback(_ =>
+                {
+                    loading = false;
+                    if (gone) return;
+                    PutIntoShaders();
+                    capi.ShowChatMessage(Say(how));
+                }, 300);
+                return "VAWE: getting the light ready. The first time, the picture stands still for a moment.";
+            }
+            if (harmony == null) return "VAWE: //light is not possible with this game version or with the shaders you use. Nothing was changed.";
             area = wantsArea;
             if (area)
             {
@@ -220,7 +235,7 @@ vec4 applyLight(vec3 ambientColor, vec4 lightColor, int renderFlags, vec4 worldP
         {
             capi.Event.OnSendChatMessage -= OnChat;
             capi.Event.UnregisterRenderer(this, EnumRenderStage.Before);
-            on = false; strength = 0;
+            gone = true; on = false; strength = 0;
             harmony?.UnpatchAll(HarmonyId); // the game loads its shaders anew for the next world, without our lines
             harmony = null;
             if (active == this) active = null;

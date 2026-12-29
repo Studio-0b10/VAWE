@@ -82,7 +82,7 @@ static class T
             ["get_Logger"] = _ => log, ["ShowChatMessage"] = a => { chat.Add((string)a[0]); return null; },
             ["get_Event"] = _ => events, ["get_Render"] = _ => render, ["get_World"] = _ => world, ["get_Settings"] = _ => settings, ["get_Shader"] = _ => shader
         });
-        events = Fake.Of<IClientEventAPI>(new() { ["add_OnSendChatMessage"] = a => { say = (ClientChatLineDelegate)a[0]; return null; }, ["RegisterRenderer"] = a => { beat = (IRenderer)a[0]; return null; } });
+        events = Fake.Of<IClientEventAPI>(new() { ["add_OnSendChatMessage"] = a => { say = (ClientChatLineDelegate)a[0]; return null; }, ["RegisterRenderer"] = a => { beat = (IRenderer)a[0]; return null; }, ["RegisterCallback"] = a => { later = (Action<float>)a[0]; return 0L; } });
         render = Fake.Of<IRenderAPI>(new() { ["get_CameraMatrixOriginf"] = _ => camera, ["get_ShaderUniforms"] = _ => uni });
         world = Fake.Of<IClientWorldAccessor>(new() { ["get_Player"] = _ => player });
         settings = Fake.Of<ISettings>(new() { ["get_Int"] = _ => ints });
@@ -165,7 +165,10 @@ static class T
     }
     static ILogger L() => log;
     static void Run(int n) { for (int i = 0; i < n; i++) beat.OnRenderFrame(1 / 60f, EnumRenderStage.Before); }
-    static void Say(string s) { var e = EnumHandling.PassThrough; say(0, ref s, ref e); if (e != EnumHandling.PreventDefault) Is(s + " stays here", false); }
+    static Action<float> later; // the first //light says that it takes a moment, then loads
+    static void Say(string s) { var e = EnumHandling.PassThrough; say(0, ref s, ref e); if (e != EnumHandling.PreventDefault) Is(s + " stays here", false);
+        if (later is { } go) { Is("the first " + s + " says first that it takes a moment", chat[^1].Contains("getting the light ready") && !light.IsOn, chat[^1]); say(0, ref s, ref e); Is("  typed again meanwhile: wait", chat[^1].Contains("one moment")); later = null; go(0); }
+    }
     static void Same(string what, SKColor[] a, SKColor[] b) => Is(what, a.AsSpan().SequenceEqual(b), a.Zip(b).Count(p => p.First != p.Second) + " pixels differ");
     static string Rgb(double[] c) => string.Join(",", c.Select(v => v.ToString("0"))); static double Sum(double[] c) => c.Sum();
     static double Mean(SKColor[] p) => p.Average(c => (c.Red + c.Green + c.Blue) / 3.0);
