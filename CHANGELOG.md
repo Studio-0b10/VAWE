@@ -1,13 +1,20 @@
 # Changelog
 
-## 1.25.0-dev.1
+## 1.25.0-dev.2
 
 - `//restone blue red`: one stone becomes another in the whole selection, in every shape at once. Blocks, stairs, slabs and fences change, and so do the pieces of other mods that you gave that stone with a click: pillars, windows, buttresses, roofs, balustrades, both halves of a slab pair, and the stones in chiseled blocks. Glass, wood, metal, other stones and whatever lies in a chest stay.
   - The finish stays: ashlar becomes ashlar, cracked becomes cracked. `//restone cracked blue red` changes only the cracked stone.
   - `//restone red` changes the stone you look at, in that finish. `//restone` alone takes the new stone from your hand. `hand`, block codes and block numbers work too, and then one finish can become another.
-  - Where the new stone lacks a finish or a shape, the old one stays, and VAWE says which and how many. If a word fits several stones, it asks which.
+  - Where the new stone lacks a finish or a shape, the old one stays, and VAWE says which and how many. If a word fits several stones, it asks which. `red` alone means jasper where the game has it, because red marble is the color of sand; say `redmarble` for that one.
   - One `//undo` takes it all back.
 - An undo now also counts the blocks that only got their old stone back inside.
+
+## 1.25.0-dev.1
+
+- Let there be `//light`. A strong light around you that comes along while you build, in creative and spectator. It reaches 100 blocks, or as many as you say with `//light 200`, shines into dark halls too, and shows stone in its true colors. The sky stays night.
+  - `//light area` lights the marked area and stays there, wherever you go.
+  - `//light` again, or `//light off`, puts it out. So does leaving creative or the world.
+  - Only you see it, and it works on any server. No block is placed, no block's light is worked out again, nothing is saved.
 
 ## 1.24.0-dev.8
 

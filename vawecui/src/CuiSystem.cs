@@ -36,6 +36,7 @@ namespace Vawe.Cui
         WorldOverlay overlay;
         BlockNumberLabels numberLabels;
         LevelFlight flight;
+        BuilderLight light;
         public WandLook Wand;
         bool helloSent;
 
@@ -83,6 +84,7 @@ namespace Vawe.Cui
             Sender = new BuildSender(api, this);
             numberLabels = new BlockNumberLabels(api, this);
             flight = new LevelFlight(api, this);
+            light = new BuilderLight(api, this);
             hud = new HudJob(api, this);
             panel = new PanelDialog(api, this);
             settings = new SettingsDialog(api, this);
@@ -285,6 +287,7 @@ namespace Vawe.Cui
             overlay?.Dispose();
             numberLabels?.Dispose();
             flight?.Dispose();
+            light?.Dispose();
             Ghosts?.Dispose();
             Wand?.Dispose();
             hud?.Dispose();

@@ -20,7 +20,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 ## Features
 
 **The // commands**
-- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and the rest, 61 in all, with the same arguments and flags.
+- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and the rest, 62 in all, with the same arguments and flags.
 - **Cylinder and sphere selections** with their real outline.
 - **Terrain tools:** smooth, naturalize, overlay, drain, fix water, snow, thaw and regen.
 - **Undo that puts back everything:** both layers of every spot, chest contents, decor and roof pieces included. `//redo` too.
@@ -78,6 +78,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 - **Wizard and manual (Ctrl+Shift+M):** pick a build from a list with its size and block count, set spot, turn, liquids and speed, preview, confirm. Also shapes with a live outline, fills, batches, undo, the full searchable manual and the server's settings. Each wizard shows the command it sends. Classic mode hides it all.
 - **HUD:** job bar, blocks per second, time left, queue, selection size, speed, amber lighting bar. Top-left by default, movable.
 - **My Creative Mode (`//mcmode` or Ctrl+Shift+F):** flying in creative the way your fingers expect. WASD keeps your height to the hair wherever you look, also with the map open. Normal flight is 10.9 blocks a second, up and down with Space and Shift 7.5, and you glide on a little when you let go (a switch in the settings window stops you at once). Tab doubles the speed until you let go of forward (the sprint key or a double tap on forward do too). `//mcmode 1.3` sets another normal speed for good, by the numbers F1 and F2 show; those two work as always. Space and Shift together hang you still in the air, crouched, for a crouch click that changes a window or a pillar; one crouch click does one thing, however long you hold it. Shift down onto the ground and you walk, at walking speed; double tap Space to fly again. You reach 6 blocks (the wand keeps its long reach). Hold the button and glide, and every block you pass gets exactly one stone, or is broken, at any speed; a click is one stone as ever, standing still the button repeats as in the game, and with tools, food and wands the button works as in the game. Tab can be changed in the game's controls: "VAWE: fly faster".
+- **Let there be `//light`.** A strong light around you that comes along while you build, in creative and spectator, so you can work through the night and in dark halls without changing the time. It reaches 100 blocks, `//light 200` sets another distance (5 to 500), and stone shows its true colors. `//light area` lights the marked area instead and stays there. `//light` again, or `//light off`, puts it out. The sky stays night, only you see it, and it works on any server: no block is placed and nothing is saved.
 - **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
 - **In the world:** grid lines, chunk borders, true shape outlines, and see-through ghosts made of the real blocks: a held paste shows exactly where it will sit before you confirm, however big (the part near you first, then the rest). Chiseled blocks and other mods' shaped blocks show the way they will really look. The menu folds away when the preview shows, so you can walk around it, and keys move it, turn it, build it or drop it.
 
@@ -225,6 +226,7 @@ Coordinates:
 | `//brush raise [radius]`, `//brush lower [radius]` | Lifts or sinks the ground by one block. |
 | `//brush size <radius>`, `//brush mask [mask]`, `//brush material <pattern>`, `//brush none` | Change the brush in your hand, or take it off. |
 | `//mcmode` | My Creative Mode, on or off. WASD keeps your height, Space and Shift go up and down, both together hang still and crouch, Tab flies twice as fast, Shift down to the ground to walk, double tap Space to fly. You reach 6 blocks. Only for you, and only with VAWE in your own Mods folder. |
+| `//light [blocks\|area\|off]` | Let there be //light. A strong light around you that comes along, in creative and spectator. It reaches 100 blocks unless you give a number. `//light area` lights the marked area and stays there. Only you see it, no block changes, and only with VAWE in your own Mods folder. |
 
 Directions: `north`, `east`, `south`, `west`, `up`, `down` (or the first letter), `me` (the way you look, the default), `back`, `left`, `right`.
 
