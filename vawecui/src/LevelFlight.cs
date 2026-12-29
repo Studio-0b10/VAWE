@@ -27,7 +27,7 @@ namespace Vawe.Cui
         public const float Reach = 6f;
         /// <summary>Its own entry in the game's controls screen. Outside My Creative Mode the key goes to whatever else is on it.</summary>
         public const string FastKey = "vawecui-fast";
-        public const float FastSpeed = 4f; // Tab takes you to this flying speed (what F2 calls speed 4)
+        public const float FastSpeed = 5f; // Tab takes you to this flying speed (what F2 calls speed 5; Jay tried them all in the game)
         const float Faster = 2f;           // or, when you fly that fast already, to this many times your own
         const float StepSeconds = 0.2f, SpeedUpSeconds = 0.4f; // so long a press moves you as at flying speed 1, then it grows to the speed you set
         const int DoubleTapMs = 350;

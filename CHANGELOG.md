@@ -3,7 +3,7 @@
 ## 1.24.0-dev.2
 
 - My Creative Mode (`//mcmode`, Ctrl+Shift+F) now covers all of moving about in creative:
-  - Tab takes you to a fast flying speed, or to twice your own if that is faster, until you let go of forward. Space and Shift climb and sink just as fast, so a mountain ahead does not slow you down. The sprint key and a double tap on forward do the same. Change the key under "VAWE: fly faster" in the game's controls. With the mode off, and outside creative, Tab does what it always did.
+  - Tab takes you to flying speed 5, or to twice your own if that is faster, until you let go of forward. Space and Shift climb and sink just as fast, so a mountain ahead does not slow you down. The sprint key and a double tap on forward do the same. Change the key under "VAWE: fly faster" in the game's controls. With the mode off, and outside creative, Tab does what it always did.
   - A short tap of any direction is a small step at any flying speed, and letting go stops you within a block or so.
   - Come down with Shift until you stand, and you walk. Skimming over the ground keeps you flying. Double tap Space to fly again; a single tap is a plain jump, and three quick taps no longer switch flying off again.
   - On foot in creative you walk at walking speed, whatever your flying speed is.
