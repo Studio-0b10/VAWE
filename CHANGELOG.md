@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.25.0-dev.1
+
+- Let there be `//light`. A strong light around you that comes along while you build, in creative and spectator. It reaches 100 blocks, or as many as you say with `//light 200`, shines into dark halls too, and shows stone in its true colors. The sky stays night.
+  - `//light area` lights the marked area and stays there, wherever you go.
+  - `//light` again, or `//light off`, puts it out. So does leaving creative or the world.
+  - Only you see it, and it works on any server. No block is placed, no block's light is worked out again, nothing is saved.
+
 ## 1.24.0-dev.8
 
 - My Creative Mode: the double tap on Space has more time, 350 ms from the first press to the second (the game gives 200 ms from letting go), to take off and to stop flying, also in a jump or a fall. Other keys you let go of in between no longer spoil it, and a flurry of taps switches once instead of on and off again.

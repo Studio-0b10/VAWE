@@ -267,6 +267,9 @@ namespace Vawe
             // answered by the menus on the player's own PC (LevelFlight), so this one only runs without them
             Add("mcmode", "", "My Creative Mode on or off, for you alone: in creative, WASD keeps your height, Space and Shift go up and down, both together hang still and crouch, Tab flies twice as fast, Shift down to the ground to walk, double tap Space to fly, and you reach 6 blocks. Hold the button and glide: one stone for each block you pass. With a number, as in //mcmode 1.3, it sets your normal flying speed. Needs VAWE in your own Mods folder.", "",
                 (a, w) => No("My Creative Mode runs on your own PC: put the VAWE zip in your own Mods folder too, then type //mcmode again."));
+            // the same: BuilderLight answers it on the player's own PC
+            Add("light", "[blocks|area|off]", "Let there be //light. A strong light around you that comes along, in creative and spectator, for building at night and in dark halls. It reaches 100 blocks; //light 200 sets another distance. //light area lights the marked area and stays there. //light again, or //light off, puts it out. Only you see it, no block changes. Needs VAWE in your own Mods folder.", "",
+                (a, w) => No("The light runs on your own PC: put the VAWE zip in your own Mods folder too, then type //light again."));
             Add("help ?", "[command]", "This list, or one command in detail.", "", (a, w) =>
             {
                 if (w.Count == 0) return Ok("VAWE's // commands work as in WorldEdit: " + string.Join(", ", slashCommands.Select(c => "//" + c.Name)) + ".\n//help <command> explains one.");
