@@ -160,10 +160,11 @@ namespace Vawe.Cui
 
             if (flying)
             {
-                if (keys && !capi.Input.MouseGrabbed)
+                // Shift and Space together: hang still in the air, crouched. The game would drop Space under a low ceiling, and you would sink
+                if (keys && (!capi.Input.MouseGrabbed || c.Sneak))
                 {
-                    if (wantJump = Pressed("jump")) c.Jump = true;
-                    if (wantSneak = Pressed("sneak")) c.Sneak = true;
+                    if (wantJump = Pressed("jump")) c.Jump = c.Up = true;
+                    if (wantSneak = Pressed("sneak")) c.Sneak = c.Down = true;
                 }
                 // set down with Shift: on your feet. Skimming the ground without Shift keeps you flying
                 if (c.Down && !c.Up && me.Entity.OnGround && !me.Entity.Swimming && !me.WorldData.NoClip && capi.ElapsedMilliseconds - lastLandMs > 1000
@@ -364,7 +365,7 @@ namespace Vawe.Cui
             sys.Cfg.MyCreativeMode = on ?? !sys.Cfg.MyCreativeMode;
             sys.SaveConfig();
             sys.RaiseChanged();
-            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, {Mapped(FastKey)} flies twice as fast, F1 and F2 set your speed. Shift down to the ground to walk, double tap Space to fly again. You reach {Reach:0.##} blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
+            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, both together hang still and crouch, {Mapped(FastKey)} flies twice as fast, F1 and F2 set your speed. Shift down to the ground to walk, double tap Space to fly again. You reach {Reach:0.##} blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
         }
 
         public void Dispose()

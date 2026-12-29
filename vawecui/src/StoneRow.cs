@@ -18,6 +18,8 @@ namespace Vawe.Cui
     /// one for each block moved. The second stone decides which of the two it is. Whoever stands still has the game's own repeat, digging on or building on
     /// four times a second as ever; at the end of a row it takes over after a short pause, so stopping sets nothing by surprise. Only for a block in the hand, and for breaking also the empty hand:
     /// tools, food, wands and everything else that uses a held button never get here.
+    /// A crouch click is one click: it changes what you point at (or sets one stone), and the held button adds nothing to it while you fly. Otherwise the game would
+    /// click again a quarter of a second later, find the material changed already, and set a stone beside the window while you sink.
     /// </summary>
     internal class StoneRow : IDisposable
     {
@@ -45,6 +47,7 @@ namespace Vawe.Cui
         readonly HashSet<BlockPos> done = new();
         Vec3d start, anchor;          // where the aim began; where the eyes were at the newest stone
         bool moved, row, column;
+        bool down, crouched, clicked, taken; // the right button: held, went down with crouch, has clicked on a block, and that block answered
         long since, rest;             // the first click; the last time something moved
         Vec3d restEye, restView;
         readonly List<(Vec3d eye, Vec3d dir)> way = new();
@@ -61,8 +64,9 @@ namespace Vawe.Cui
                 HarmonyMethod Mine(string name) => new(typeof(StoneRow), name);
                 click = Find(mouse + "HandleMouseInteractionsBlockSelected");
                 lastBuild = AccessTools.Field(click.DeclaringType, "lastbuildMilliseconds") ?? throw new MissingFieldException("lastbuildMilliseconds");
-                MethodInfo noBlock = Find(mouse + "HandleMouseInteractionsNoBlockSelected"), build = Find(mouse + "OnBlockBuild"), up = Find(mouse + "OnMouseUp"), destroy = Find("Vintagestory.Client.NoObf.ClientMain:OnPlayerTryDestroyBlock");
+                MethodInfo noBlock = Find(mouse + "HandleMouseInteractionsNoBlockSelected"), build = Find(mouse + "OnBlockBuild"), use = Find(mouse + "TryBeginUseBlock"), up = Find(mouse + "OnMouseUp"), destroy = Find("Vintagestory.Client.NoObf.ClientMain:OnPlayerTryDestroyBlock");
                 harmony.Patch(build, prefix: Mine(nameof(BeforePlacing)), postfix: Mine(nameof(Placed)));
+                harmony.Patch(use, postfix: Mine(nameof(Used)));
                 harmony.Patch(destroy, prefix: Mine(nameof(Breaks)));
                 harmony.Patch(up, postfix: Mine(nameof(LetGo)));
                 harmony.Patch(noBlock, prefix: Mine(nameof(Held)));
@@ -79,7 +83,7 @@ namespace Vawe.Cui
 
         static void Placed(BlockSelection blockSelection, bool __result, Vec3d __state)
         {
-            if (__result) active?.Begin(Doing.Placing, blockSelection.Position, blockSelection.Face, __state, !blockSelection.DidOffset);
+            if (__result && active?.crouched == false) active.Begin(Doing.Placing, blockSelection.Position, blockSelection.Face, __state, !blockSelection.DidOffset);
         }
 
         static void Breaks(BlockSelection blockSelection)
@@ -90,20 +94,39 @@ namespace Vawe.Cui
             a.Begin(Doing.Breaking, blockSelection.Position, blockSelection.Face, Point(blockSelection), block.Replaceable >= Plants);
         }
 
-        static void LetGo() { if (active != null) active.doing = Doing.Nothing; }
+        static void Used(bool __result) { if (__result && active != null) active.taken = true; }
+
+        static void LetGo() { if (active is StoneRow a) { a.doing = Doing.Nothing; a.down = a.crouched = false; } }
 
         /// <summary>The game looks at the mouse buttons, once a picture. False: the row has seen to it.</summary>
         static bool Held(object __instance)
         {
             var a = active;
-            if (a == null || a.ours || a.doing == Doing.Nothing) return true;
-            try { return a.Go(__instance); }
+            if (a == null || a.ours) return true;
+            try { return !a.CrouchClickIsOver() && (a.doing == Doing.Nothing || a.Go(__instance)); }
             catch (Exception e)
             {
                 a.doing = Doing.Nothing;
                 a.capi.Logger.Warning("[vawecui] My Creative Mode, stones in a row: " + e);
                 return true;
             }
+        }
+
+        /// <summary>The button went down with crouch held and has had its one click.</summary>
+        bool CrouchClickIsOver()
+        {
+            if (!capi.Input.InWorldMouseButton.Right) { down = crouched = false; return false; }
+            var me = builder();
+            if (!down)
+            {
+                down = true; clicked = taken = false;
+                crouched = me != null && me.Entity.Controls.ShiftKey && RightHand(me, Doing.Placing);
+            }
+            if (!crouched) return false;
+            if (me == null) return crouched = false;
+            if (clicked && (taken || me.WorldData.FreeMove)) return true; // on foot, crouching along an edge, the game goes on setting stones
+            clicked |= me.Entity.BlockSelection != null;
+            return false;
         }
 
         static Vec3d Point(BlockSelection s) => new(s.Position.X + (s.HitPosition?.X ?? .5), s.Position.InternalY + (s.HitPosition?.Y ?? .5), s.Position.Z + (s.HitPosition?.Z ?? .5));
@@ -253,8 +276,10 @@ namespace Vawe.Cui
             me.Entity.BlockSelection = new BlockSelection { Position = on.Copy(), Face = face, HitPosition = hit.Clone(), Block = At(on) };
             lastBuild.SetValue(mouse, 0L);
             ours = true;
+            // sinking on with Shift in the middle of a row: still stones, not crouch clicks that change the wall behind them
+            var flags = me.Entity.Controls.Flags; const int shift = (int)EnumEntityAction.ShiftKey; bool was = flags[shift]; flags[shift] = false;
             try { click.Invoke(mouse, new object[] { 0f }); }
-            finally { ours = false; }
+            finally { ours = false; flags[shift] = was; }
             if (me.Entity.Controls.HandUse != EnumHandInteract.None) doing = Doing.Nothing; // the click opened or started something
         }
 
