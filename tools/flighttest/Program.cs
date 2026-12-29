@@ -327,6 +327,23 @@ static class Tests
         DoubleTap(GlKeys.Space); Rig.Run(1); Is("double tap of Space: flying", Rig.Data.FreeMove); y = pos.Y; Rig.Run(1); Is("and you stay up", pos.Y == y && y > 100.2, N(y - 100));
         DoubleTap(GlKeys.Space); Rig.Run(2); Is("double tap again: down and walking", !Rig.Data.FreeMove && Rig.Me.OnGround);
         DoubleTap(GlKeys.Space); Rig.Run(.06); Rig.Press(GlKeys.Space); Rig.Run(.06); Rig.Let(GlKeys.Space); Rig.Run(.5); Is("three quick taps: flying, not off again", Rig.Data.FreeMove);
+        // the double tap: 350 ms from press to press, and a flurry of taps switches once
+        void Taps(int n, double every, double hold = .06, System.Action between = null) { for (int i = 0; i < n; i++) { Rig.Press(GlKeys.Space); Rig.Run(hold); Rig.Let(GlKeys.Space); between?.Invoke(); Rig.Run(every - hold); } Rig.Run(.3); }
+        foreach (bool up in new[] { false, true })
+        {
+            string way = up ? "stops" : "starts"; void Begin(double y0 = 0) { Rig.Fresh(true, 1, y0 > 0 ? y0 : up ? 150 : 100, up); Rig.Data.FreeMove = up; Rig.Run(up ? .2 : .6); }
+            foreach (double e in new[] { .08, .15, .25, .3, .34 }) { Begin(); Taps(2, e, Math.Min(.06, e / 2)); Is($"two taps {e * 1000:0} ms apart: {way} flying", Rig.Data.FreeMove != up); }
+            foreach (double e in new[] { .37, .5 }) { Begin(); Taps(2, e); Is($"two taps {e * 1000:0} ms apart: nothing", Rig.Data.FreeMove == up); }
+            Begin(); Taps(2, .33, .25); Is($"slow fingers, each tap held 250 ms: {way} flying", Rig.Data.FreeMove != up);
+            foreach (int n in new[] { 3, 4, 5, 6, 9 }) foreach (double e in new[] { .1, .15, .3 }) { Begin(); Taps(n, e, .05); Is($"{n} taps {e * 1000:0} ms apart: {way} flying once", Rig.Data.FreeMove != up); }
+            Begin(); Rig.Press(GlKeys.W); Rig.Run(.2); Taps(2, .15, .06, () => { Rig.Let(GlKeys.W); Rig.Run(.01); Rig.Press(GlKeys.D); }); Is($"other keys let go in between: {way} flying", Rig.Data.FreeMove != up);
+            Begin(); Rig.Press(GlKeys.LControl); Rig.Run(.1); Taps(2, .15); Is($"with Ctrl held: {way} flying", Rig.Data.FreeMove != up);
+            Begin(); Taps(2, .15); Rig.Run(.2); Taps(2, .15); Is($"a pause, then two more: back again", Rig.Data.FreeMove == up);
+            Begin(); Rig.Press(GlKeys.Space); for (int i = 0; i < 20; i++) { Rig.Run(.03); Rig.Press(GlKeys.Space); } Rig.Let(GlKeys.Space); Rig.Run(.3); Is("holding Space, the keyboard repeating it: nothing", Rig.Data.FreeMove == up);
+        }
+        Rig.Fresh(true, 1, 250, false); Rig.Run(.3); y = pos.Y; Taps(2, .3); double caught = pos.Y; Rig.Run(1); Is("falling, a double tap catches you", Rig.Data.FreeMove && y < 249 && Math.Abs(pos.Y - caught) < .6 && pos.Y > 101, $"from 250, first tap at {N(y)}, 0.9 s later at {N(caught)}, then {N(pos.Y)}, flying {Rig.Data.FreeMove}");
+        Rig.Fresh(true, 1, 100, false); Rig.Data.FreeMove = false; Rig.Run(.5); Rig.Press(GlKeys.Space); Rig.Run(.1); Rig.Let(GlKeys.Space); Rig.Run(.2); bool inJump = !Rig.Me.OnGround; Rig.Press(GlKeys.Space); Rig.Run(.06); Rig.Let(GlKeys.Space); Rig.Run(1); Is("the first tap a jump, the second in the air: flying", inJump && Rig.Data.FreeMove && pos.Y > 100.5, N(pos.Y - 100));
+        Rig.Fresh(false, 1, 100, false); Rig.Data.FreeMove = false; Rig.Run(.5); Taps(2, .3); Is("without the switch the game's own rule stands (300 ms with a short tap is too slow)", !Rig.Data.FreeMove); Taps(2, .15); Is("  and 150 ms is not", Rig.Data.FreeMove);
         // a pillar here, walk over, a pillar there: paste counts from the block your feet are in
         int off = 0, moved = 0; double lowest = 200; var where = new HashSet<(int, int)>();
         for (int i = 0; i < 60; i++)

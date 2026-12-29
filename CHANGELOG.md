@@ -5,7 +5,7 @@
   - W, A, S and D keep your height, wherever you look. Normal flight is 10.9 blocks a second, up and down with Space and Shift 7.5, with a soft start and a short glide when you let go. Rather stop at once? There is a switch for it in the settings window.
   - Tab flies twice as fast until you let go of forward. The sprint key and a double tap on forward do the same. Change the key under "VAWE: fly faster" in the game's controls. With the mode off, and outside creative, Tab does what it always did.
   - `//mcmode 1.3` sets another normal speed, and it is remembered; `//mcmode 1.3 4` sets the fast one too. F1 and F2 work as always. Turn the mode off and you get your old speed back.
-  - Come down with Shift until you stand, and you walk, at walking speed. Double tap Space to fly again; a single tap is a plain jump.
+  - Come down with Shift until you stand, and you walk, at walking speed. Double tap Space to fly again, with a little more time for the second tap than the game gives (350 ms); a single tap is a plain jump.
   - Hold Space and Shift together and you hang still in the air, crouched, so you can change a window or a pillar with a crouch click. A crouch click in the air does one thing, however long the button stays down.
   - Hold the button and glide along, and every block you pass gets exactly one stone, at any speed. Breaking goes the same way. The row stays in the layer of your first stone; climb while you look down and you get a pillar. Tools, food and wands work as in the game.
   - You reach 6 blocks instead of 5.
