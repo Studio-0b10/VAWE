@@ -38,6 +38,7 @@ namespace Vawe.Cui
         readonly ICoreClientAPI capi;
         readonly CuiSystem sys;
         Harmony harmony;
+        readonly StoneRow stones;
         object worldEdit;          // the game's own WorldEdit, for the tools that work at a distance
         bool lookedForWorldEdit;
 
@@ -72,6 +73,7 @@ namespace Vawe.Cui
                 harmony.Patch(look, prefix: new HarmonyMethod(typeof(LevelFlight), nameof(ShortenReach)), finalizer: new HarmonyMethod(typeof(LevelFlight), nameof(GiveReachBack)));
             }
             catch (Exception e) { capi.Logger.Warning("[vawecui] My Creative Mode can't shorten the reach with this game version: " + e.Message); }
+            stones = new StoneRow(capi, () => On(out var me) && me.WorldData.CurrentGameMode == EnumGameMode.Creative ? me : null);
         }
 
         /// <summary>Whether these are the controls of this player, flying, with the switch on.</summary>
@@ -348,6 +350,7 @@ namespace Vawe.Cui
             capi.Event.KeyUp -= OnKeyUp;
             capi.Input.InWorldAction -= KeepHeld;
             capi.Event.UnregisterGameTickListener(listener);
+            stones?.Dispose();
             harmony?.UnpatchAll(HarmonyId);
             harmony = null;
             if (active == this) active = null;

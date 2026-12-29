@@ -48,6 +48,7 @@ static class Rig
     public static SystemPlayerControl Keys; public static LevelFlight Mode; public static CuiSystem Sys; public static ICoreClientAPI Api;
     public static List<System.Action<float>> Ticks = new(); public static KeyEventDelegate Down, Up;
     public static List<GuiDialog> Guis = new(); public static int ChatToggles, ModeAnswers;
+    public static readonly Dictionary<(int, int, int), Block> Changed = new();
     public static System.Func<int, int, int, bool> Solid = (x, y, z) => y < 100;
     static readonly Queue<(long at, Packet_PlayerMode mode)> answers = new();
     static readonly Dictionary<int, long> upAt = new(); static long lastUp = -9999; static int lastUpKey;
@@ -89,7 +90,8 @@ static class Rig
 
         // a world: stone below 100, air above, or what a test says
         Block air = new Block { BlockId = 0, CollisionBoxes = null, SelectionBoxes = null }, stone = new Block { BlockId = 1, BlockMaterial = EnumBlockMaterial.Stone };
-        Block At(int x, int y, int z) => Solid(x, y, z) ? stone : air;
+        stone.CollisionBoxes = stone.SelectionBoxes = Block.DefaultCollisionSelectionBoxes; stone.Replaceable = 100; air.Replaceable = 9999; air.SideSolid = default;
+        Block At(int x, int y, int z) => Changed.TryGetValue((x, y, z), out var c) ? c : Solid(x, y, z) ? stone : air;
         object Get(object[] a) => a[0] is BlockPos p ? (a.Length > 1 && (int)a[1] == 2 ? air : At(p.X, p.Y, p.Z)) : a.Length > 3 && a[3] is int l && l == 2 ? air : a.Length >= 3 ? At((int)a[0], (int)a[1], (int)a[2]) : air;
         var ba = Fake.Of<IBlockAccessor>(new() { ["GetBlock"] = Get, ["GetBlockRaw"] = Get,
             ["WalkBlocks"] = a => { var (lo, hi, act) = ((BlockPos)a[0], (BlockPos)a[1], (System.Action<Block, int, int, int>)a[2]);
@@ -104,7 +106,11 @@ static class Rig
         Data.EntityPlayer = Me;
         var player = new ClientPlayer(Game); Set(player, "worlddata", Data); Set(Game, "player", player);
 
-        var world = Fake.Of<IClientWorldAccessor>(new() { ["get_Player"] = _ => player, ["get_BlockAccessor"] = _ => ba, ["get_ElapsedMilliseconds"] = _ => Ms,
+        var seen = Fake.Of<IWorldIntersectionSupplier>(new() { ["get_blockAccessor"] = _ => ba, ["GetBlock"] = Get, ["IsValidPos"] = _ => true,
+            ["GetBlockIntersectionBoxes"] = a => { var p = (BlockPos)a[0]; return At(p.X, p.Y, p.Z).SelectionBoxes; } });
+        BlockSelection Trace(Ray ray, BlockFilter f) { var test = new AABBIntersectionTest(seen); test.LoadRayAndPos(ray); return test.GetSelectedBlock((float)ray.Length, f); }
+        Hands.Start(h, Game, stone, At, Trace);
+        var world = Fake.Of<IClientWorldAccessor>(new() { ["RayTraceForSelection"] = a => { a[2] = Trace(Ray.FromPositions((Vec3d)a[0], (Vec3d)a[1]), (BlockFilter)a[4]); a[3] = null; return null; }, ["get_Player"] = _ => player, ["get_BlockAccessor"] = _ => ba, ["get_ElapsedMilliseconds"] = _ => Ms,
             ["get_Side"] = _ => EnumAppSide.Client, ["PlayerByUid"] = _ => player, ["get_Config"] = _ => new Vintagestory.API.Datastructures.TreeAttribute(), ["get_Rand"] = _ => new Random(1) });
         var input = new InputAPI(Game);
         var core = Raw<ClientCoreAPI>(); Set(core, "inputapi", input);
@@ -178,7 +184,7 @@ static class Rig
     public static void Fresh(bool mc, float speed, double y, bool fly, float pitch = 3.1415927f)
     {
         foreach (var k in new[] { GlKeys.W, GlKeys.A, GlKeys.S, GlKeys.D, GlKeys.Space, GlKeys.LShift, GlKeys.LControl, GlKeys.Tab }) Let(k);
-        Guis.Clear(); Grabbed = true; Solid = (x, yy, z) => yy < 100; Run(0.5);
+        Guis.Clear(); Changed.Clear(); Grabbed = true; Solid = (x, yy, z) => yy < 100; Run(0.5);
         Sys.Cfg.MyCreativeMode = mc; Data.CurrentGameMode = EnumGameMode.Creative; Run(.2); Data.MoveSpeedMultiplier = speed; Data.FreeMove = fly; Data.NoClip = false;
         Me.Pos.SetPos(1000.5, y, 1000.5); Me.Pos.Motion.Set(0, 0, 0); Me.Pos.Yaw = 0; Me.Pos.Pitch = pitch; Me.OnGround = false; Me.PrevFrameCanStandUp = true; ChatToggles = 0;
         Run(1.2); Me.Pos.SetPos(1000.5, Me.Pos.Y, 1000.5);
@@ -260,7 +266,7 @@ static class Tests
             Console.WriteLine($"      speed {s}, {(mc ? "MC mode" : "the game")}: " + string.Join(" / ", far));
         }
 
-        Console.WriteLine("-- gliding along a wall with the button held: blocks the game's own repeat gets to, out of 100");
+        Console.WriteLine("-- gliding along a wall with the button held: blocks the game's own clock would get to, out of 100");
         double delay = (float)AccessTools.Method(AccessTools.TypeByName("Vintagestory.Client.NoObf.SystemMouseInWorldInteractions"), "BuildRepeatDelay").Invoke(RuntimeHelpers.GetUninitializedObject(AccessTools.TypeByName("Vintagestory.Client.NoObf.SystemMouseInWorldInteractions")), new object[] { null });
         Console.WriteLine($"      the game places or breaks once every {N(delay)} s");
         foreach (var (what, s, fly) in new[] { ("flying, speed 1", 1f, true), ("flying, speed 2", 2f, true), ("on foot", 1f, false), ("flying, speed 0.4", .4f, true), ("flying, speed 0.3", .3f, true) }) foreach (int fps in new[] { 60, 45 })
@@ -269,6 +275,8 @@ static class Tests
             for (; Rig.Away - from < 100 && t < 400; t += frame) { if (t - last >= delay - 1e-6) { last = t; int at = (int)Math.Floor(Rig.Away - from); hit[at] = hit.GetValueOrDefault(at) + 1; } Rig.Run(frame); }
             Console.WriteLine($"      {what}, {fps} pictures a second: {hit.Count} of 100 reached, {hit.Values.Count(v => v > 1)} of them twice, {N(100 / t)} blocks a second");
         }
+
+        Hands.Tests((a, b, c) => Is(a, b, c));
 
         Console.WriteLine("-- small steps");
         foreach (float s in new[] { 1f, 3f, 8f, 20f })
@@ -335,4 +343,119 @@ static class Rig2
     public static GuiDialog Map(EnumDialogType t) { var m = (GuiDialogWorldMap)RuntimeHelpers.GetUninitializedObject(typeof(GuiDialogWorldMap)); Rig.Set(m, "dialogType", t); return m; }
     class Plain : GuiDialog { public Plain() : base(null) { } public override string ToggleKeyCombinationCode => null; }
     public static GuiDialog Other() => (GuiDialog)RuntimeHelpers.GetUninitializedObject(typeof(Plain));
+}
+
+/// <summary>The game's own mouse code (SystemMouseInWorldInteractions), picture by picture. Only the world behind it is made up: what is placed or broken is written down.</summary>
+static class Hands
+{
+    static ClientMain game; static SystemMouseInWorldInteractions mouse; static System.Func<int, int, int, Block> at; static System.Func<Ray, BlockFilter, BlockSelection> trace;
+    static readonly DummySlot hand = new(); static Block stone; static Block grass, chest;
+    public static readonly List<(int x, int y, int z)> Placed = new(), Broken = new();
+    static int uses, opened; static bool food;
+
+    public static void Start(Harmony h, ClientMain g, Block s, System.Func<int, int, int, Block> look, System.Func<Ray, BlockFilter, BlockSelection> ray)
+    {
+        game = g; stone = s; at = look; trace = ray;
+        grass = new Block { BlockId = 2, Replaceable = 6500, SelectionBoxes = new[] { new Cuboidf(.1f, 0, .1f, .9f, .8f, .9f) }, CollisionBoxes = null };
+        chest = new Block { BlockId = 3, Replaceable = 100, SelectionBoxes = Block.DefaultCollisionSelectionBoxes, CollisionBoxes = Block.DefaultCollisionSelectionBoxes };
+        mouse = (SystemMouseInWorldInteractions)RuntimeHelpers.GetUninitializedObject(typeof(SystemMouseInWorldInteractions)); Rig.Set(mouse, "game", game);
+        Rig.Set(game, "Blocks", new List<Block> { null, stone, grass, chest });
+        Rig.Set(game, "damagedBlocks", new Dictionary<BlockPos, BlockDamage>());
+        if (ScreenManager.FrameProfiler == null) ScreenManager.FrameProfiler = new FrameProfilerUtil(_ => { });
+        HarmonyMethod M(string n) => new(typeof(Hands), n);
+        foreach (var m in AccessTools.GetDeclaredMethods(typeof(Block)).Where(m => m.Name == "GetSounds")) h.Patch(m, M(nameof(Quiet)));
+        h.Patch(AccessTools.PropertyGetter(typeof(ClientMain), "BlockAccessor"), M(nameof(World)));
+        var t = typeof(SystemMouseInWorldInteractions);
+        h.Patch(AccessTools.PropertyGetter(typeof(ClientMain), "InWorldEllapsedMs"), M(nameof(Now)));
+        h.Patch(AccessTools.PropertyGetter(typeof(ClientMain), "ElapsedMilliseconds"), M(nameof(Now)));
+        h.Patch(AccessTools.Method(typeof(ClientMain), "OnPlayerTryPlace"), M(nameof(Place)));
+        h.Patch(AccessTools.Method(typeof(ClientMain), "OnPlayerTryDestroyBlock"), new HarmonyMethod(typeof(Hands), nameof(Break)) { priority = Priority.Last });
+        h.Patch(AccessTools.Method(t, "UpdateCurrentSelection"), M(nameof(Select)));
+        h.Patch(AccessTools.Method(t, "TryBeginUseBlock"), M(nameof(Open)));
+        foreach (var m in AccessTools.GetDeclaredMethods(t).Where(m => m.Name == "TryBeginUseActiveSlotItem")) h.Patch(m, M(m.GetParameters().Length == 2 ? nameof(Use) : nameof(Attack)));
+        foreach (var m in AccessTools.GetDeclaredMethods(typeof(ClientPlayerInventoryManager)).Concat(AccessTools.GetDeclaredMethods(AccessTools.TypeByName("Vintagestory.Common.PlayerInventoryManager") ?? typeof(ClientPlayerInventoryManager))).Where(m => m.Name == "get_ActiveHotbarSlot" && !m.IsAbstract)) h.Patch(m, M(nameof(Hand)));
+        var player = AccessTools.Field(typeof(ClientMain), "player").GetValue(game);
+        Rig.Set(player, "inventoryMgr", RuntimeHelpers.GetUninitializedObject(typeof(ClientPlayerInventoryManager)));
+    }
+    static bool Quiet(ref BlockSounds __result) { __result = null; return false; }
+    static bool World(ref IBlockAccessor __result) { __result = null; return false; }
+    static bool Now(ref long __result) { __result = Rig.Ms; return false; }
+    static bool Hand(ref ItemSlot __result) { __result = hand; return false; }
+    static bool Place(BlockSelection blockSelection, ref bool __result)
+    {
+        var p = blockSelection.Position; __result = at(p.X, p.Y, p.Z).Replaceable >= 6000; if (!__result) return false;
+        Placed.Add((p.X, p.Y, p.Z)); Rig.Changed[(p.X, p.Y, p.Z)] = stone; return false;
+    }
+    static bool Break(BlockSelection blockSelection) { var p = blockSelection.Position; Broken.Add((p.X, p.Y, p.Z)); Rig.Changed[(p.X, p.Y, p.Z)] = at(0, 5000, 0); return false; }
+    static bool Select()
+    {
+        var me = Rig.Me; var ray = Ray.FromAngles(me.Pos.XYZ.Add(me.LocalEyePos), me.Pos.Pitch, me.Pos.Yaw, Rig.Data.PickingRange);
+        me.BlockSelection = trace(ray, null); return false;
+    }
+    static bool Open(Block selectedBlock, ref bool __result) { if (__result = selectedBlock == chest) opened++; return false; }
+    static bool Use(ref bool __result) { uses++; __result = food; return false; }
+    static bool Attack(ref bool __result) { __result = false; return false; }
+
+    static void Fresh(bool mc, float speed, double y, float pitch = 3.1415927f) { food = false; hand.Itemstack = new ItemStack(stone); Rig.Fresh(mc, speed, y, true, pitch); Rig.Data.PickingRange = 100; Buttons(false, false); Rig.Me.LocalEyePos.Set(0, 1.7, 0); Placed.Clear(); Broken.Clear(); uses = opened = 0; }
+    static void Buttons(bool left, bool right)
+    {
+        var b = game.InWorldMouseState; bool up = b.Left && !left || b.Right && !right; b.Left = left; b.Right = right; if (up) mouse.OnMouseUp(new MouseEvent(0, 0));
+    }
+    static void Pictures(double seconds, int fps, System.Action<double> each = null) { for (double t = 0; t < seconds - 1e-9; t += 1.0 / fps) { Rig.Run(1.0 / fps); each?.Invoke(t); mouse.OnFinalizeFrame(1f / fps); } }
+    static bool Wall(int x, int y, int z) => y < 100 || Math.Abs(z - 1000) >= 5;
+    static string Row(List<(int x, int y, int z)> l)
+    {
+        if (l.Count == 0) return "nothing"; var xs = l.Select(p => p.x).ToList();
+        return $"{l.Count} in {xs.Max() - xs.Min() + 1} blocks, {l.Count - l.Distinct().Count()} twice, {l.Select(p => (p.y, p.z)).Distinct().Count()} line(s)";
+    }
+    static bool Perfect(List<(int x, int y, int z)> l, int least) => l.Count >= least && l.Distinct().Count() == l.Count && l.Max(p => p.x) - l.Min(p => p.x) + 1 == l.Count && l.Select(p => (p.y, p.z)).Distinct().Count() == 1;
+
+    public static void Tests(System.Action<string, bool, string> Is)
+    {
+        Console.WriteLine("-- the game's own mouse code: one stone per block");
+        foreach (bool right in new[] { true, false })
+        {
+            var l = right ? Placed : Broken; string what = right ? "placing" : "breaking";
+            Fresh(false, 2, 150); Rig.Solid = Wall; Rig.Data.PickingRange = 6; Rig.Press(GlKeys.D); Rig.Run(1); Buttons(!right, right); Pictures(3, 60); Console.WriteLine($"      without the switch, {what} at speed 2: {Row(l)}");
+            foreach (float yaw in new[] { 0f, .6f, -.6f }) foreach (float s in new[] { .3f, 1f, 2f, 5f, 10f }) foreach (int fps in s == 2 ? new[] { 20, 45, 144 } : new[] { 60 })
+            {
+                Fresh(true, s, 150); Rig.Solid = Wall; Rig.Me.Pos.Yaw = yaw; double go = Rig.Me.Pos.X;
+                if (yaw == 0) { Rig.Press(GlKeys.D); Rig.Run(1); }
+                double vx = 10.6 * s / 60; Buttons(!right, right);
+                // looking askew the keys lead askew too: then the player is moved along the wall by hand
+                Pictures(yaw == 0 ? 110 / (10.6 * s) : 60 / (10.6 * s), fps, _ => { if (yaw != 0) Rig.Me.Pos.X += 10.6 * s / fps; });
+                Is($"{what} at speed {s}, {fps} pictures a second{(yaw == 0 ? "" : ", looking askew")}: no gap, none twice, one line", Perfect(l, yaw == 0 ? 100 : 50), Row(l));
+            }
+            Fresh(true, 2, 150); Rig.Solid = Wall; Rig.Press(GlKeys.D); Rig.Run(1);
+            foreach (double t in new[] { .02, .05, .1, .15, .2, .23 }) { l.Clear(); Buttons(!right, right); Pictures(t, 60); Buttons(false, false); Pictures(.3, 60); Is($"{what}: a click of {t * 1000:0} ms while gliding is one", l.Count == 1, Row(l)); }
+            Fresh(true, 2, 150); Rig.Solid = Wall; Buttons(!right, right); Pictures(3, 60); Is($"{what}: standing still with the button held is one", l.Count == 1, Row(l));
+            Pictures(1, 60, t => Rig.Me.Pos.Yaw = (float)(.02 * Math.Sin(t * 40))); Is($"{what}: a shaking hand is still one", l.Count == 1, Row(l));
+            Rig.Me.Pos.Yaw = 0; Rig.Press(GlKeys.D); Pictures(1, 60); Rig.Let(GlKeys.D); Pictures(2, 60); int n = l.Count; Is($"{what}: held first, gliding later, stopping: one line, none twice", Perfect(l, 5), Row(l));
+            Buttons(false, false); Pictures(.1, 60); Rig.Press(GlKeys.D); Rig.Run(.3); Rig.Let(GlKeys.D); Rig.Run(.6); Buttons(!right, right); Pictures(.05, 60); Is($"{what}: the next click works right away", l.Count == n + 1, Row(l));
+            for (int i = 0; i < 4; i++) { Buttons(false, false); Pictures(.05, 60); Buttons(!right, right); Pictures(.05, 60); } Is($"{what}: quick clicks on one spot each count", l.Count == n + 5, Row(l)); Buttons(false, false);
+        }
+        // a wall with holes and a pillar in front
+        Fresh(true, 2, 150); Rig.Solid = (x, y, z) => Wall(x, y, z) && x % 7 != 0; Rig.Press(GlKeys.D); Rig.Run(1); Buttons(false, true); Pictures(3, 60);
+        Is("a wall with holes: nothing in the holes, nothing deeper, no hole elsewhere", Placed.All(p => p.x % 7 != 0) && Placed.Select(p => (p.y, p.z)).Distinct().Count() == 1 && Enumerable.Range(Placed.Min(p => p.x), Placed.Max(p => p.x) - Placed.Min(p => p.x) + 1).All(x => x % 7 == 0 || Placed.Count(p => p.x == x) == 1), Row(Placed));
+        Fresh(true, 2, 150); Rig.Solid = (x, y, z) => Wall(x, y, z) && Math.Abs(x - 1000) < 40; Rig.Press(GlKeys.D); Buttons(false, true); Pictures(4, 60); Is("past the end of the wall: nothing in the open air", Placed.All(p => Math.Abs(p.x - 1000) < 40) && Placed.Count is > 35 and < 45, Row(Placed));
+        // over the ground, with grass
+        foreach (bool green in new[] { false, true }) foreach (float s in new[] { 1f, 5f })
+        {
+            Fresh(true, s, 102, 4.3f); Rig.Solid = (x, y, z) => y < 100; if (green) for (int z = 700; z < 1300; z++) for (int x = 995; x < 1006; x++) if ((x * 7 + z * 13) % 3 != 0) Rig.Changed[(x, 100, z)] = grass;
+            Rig.Press(GlKeys.W); Rig.Run(1); Buttons(false, true); Pictures(60 / (10.6 * s), 60); var zs = Placed.Select(p => p.z).ToList();
+            Is($"a row on the ground{(green ? " through tall grass" : "")}, speed {s}: whole, straight, one high", zs.Count > 50 && zs.Distinct().Count() == zs.Count && zs.Max() - zs.Min() + 1 == zs.Count && Placed.All(p => p.y == 100 && p.x == Placed[0].x), $"{zs.Count} stones, {zs.Max() - zs.Min() + 1} long, layers {string.Join(",", Placed.Select(p => p.y).Distinct())}");
+        }
+        // up on a pillar, and backing off along a bridge
+        foreach (float s in new[] { 1f, 5f }) { Fresh(true, s, 103, 4.7f); Buttons(false, true); Pictures(.05, 60); Rig.Press(GlKeys.Space); Pictures(40 / (10.6 * s), 60); Is($"looking down and climbing at speed {s}: a pillar, one stone for each block up", Placed.Count > 15 && Placed.Select(p => p.y).Distinct().Count() == Placed.Count && Placed.All(p => p.x == Placed[0].x && p.z == Placed[0].z) && Math.Abs(Placed.Max(p => p.y) - 100 - (Rig.Me.Pos.Y - 103)) < 2, $"{Placed.Count} stones, climbed {Rig.Me.Pos.Y - 103:0.#}"); Rig.Let(GlKeys.Space); }
+        foreach (float s in new[] { 1f, 5f }) { Fresh(true, s, 150, 3.1415927f + .15f); Rig.Solid = (x, y, z) => y <= 151 && z >= 1004 || y < 100; Buttons(false, true); Pictures(.05, 60); Rig.Press(GlKeys.S); Pictures(40 / (10.6 * s), 60); Is($"backing off from the edge of a cliff at speed {s}: a bridge, one stone for each block", Placed.Count > 15 && Placed.Select(p => p.z).Distinct().Count() == Placed.Count && Placed.All(p => p.x == Placed[0].x && p.y == Placed[0].y) && Math.Abs(Placed.Count - Rig.Away) < 3, $"{Placed.Count} stones, {Placed.Select(p => p.y).Distinct().Count()} layer(s), flown {Rig.Away:0.#}"); Rig.Let(GlKeys.S); }
+        Fresh(true, 1, 150); Rig.Solid = Wall; Rig.Me.Pos.Yaw = -.5f; Buttons(false, true); Pictures(1, 60, t => Rig.Me.Pos.Yaw = -.5f + (float)t); Is("standing still and turning: the row follows the look", Perfect(Placed, 4), Row(Placed));
+        Rig.Me.Pos.Yaw = 0; Fresh(true, 1, 100, 3.1415927f + .8f); Rig.Data.FreeMove = false; Rig.Run(.3); Rig.Press(GlKeys.D); Buttons(false, true); Pictures(4, 60); Is("on foot, sideways: a whole row", !Rig.Data.FreeMove && Perfect(Placed, 10), Row(Placed));
+        // what isn't a plain stone stays the game's
+        Fresh(true, 2, 150); Rig.Solid = Wall; food = true; Rig.Press(GlKeys.D); Buttons(false, true); Pictures(2, 60); int with = uses; Fresh(false, 2, 150); Rig.Solid = Wall; Rig.Data.PickingRange = 6; food = true; Rig.Press(GlKeys.D); Buttons(false, true); Pictures(2, 60); Is("something that uses the held button itself: as often as without the switch", with == uses && with > 5 && Placed.Count == 0, $"{with} and {uses}");
+        Fresh(true, 2, 150); Rig.Solid = Wall; hand.Itemstack = new ItemStack(new Item { ItemId = 5, Tool = EnumTool.Pickaxe }); Rig.Press(GlKeys.D); Buttons(true, false); Pictures(3, 60); with = Broken.Count; Is("a tool in the hand breaks by the game's clock", with is > 9 and < 14, with + " in 3 s");
+        Fresh(true, 2, 150); Rig.Solid = Wall; hand.Itemstack = null; Rig.Press(GlKeys.D); Buttons(true, false); Pictures(3, 60); Is("the empty hand breaks a row", Perfect(Broken, 40), Row(Broken));
+        Fresh(true, 2, 150); Rig.Solid = Wall; for (int z = 990; z < 1010; z++) if (Math.Abs(z - 1000) >= 5) for (int y = 148; y < 155; y++) Rig.Changed[(1000, y, z)] = chest; Buttons(false, true); Pictures(.1, 60); Is("a click on a chest opens it", opened == 1 && Placed.Count == 0, "");
+        Fresh(true, 2, 150); Rig.Solid = Wall; Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Run(.3); Rig.Data.PickingRange = 6; Buttons(false, true); Pictures(1.1, 60); Is("survival is left to the game's clock", Placed.Count is > 1 and < 6, Row(Placed));
+        Fresh(true, 2, 150); Rig.Solid = Wall; Rig.Press(GlKeys.D); Buttons(false, true); Pictures(1, 60); Rig.Sys.Cfg.MyCreativeMode = false; Rig.Data.PickingRange = 6; int had = Placed.Count; Pictures(1, 60); Is("switched off in the middle: back to the game's clock", Placed.Count - had is > 1 and < 6, (Placed.Count - had).ToString()); Buttons(false, false); Rig.Fresh(false, 1, 150, true);
+    }
 }
