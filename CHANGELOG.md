@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.0-dev.7
+
+- My Creative Mode: Space and Shift together hang you still in the air, crouched, so you can change a window or a pillar with a crouch click. Shift alone still sinks, and its clicks are crouch clicks too.
+- A crouch click in the air does one thing, however long the button stays down. Before, the game clicked again after a quarter of a second, found the material changed already, and set stones beside the window on your way down.
+
 ## 1.24.0-dev.6
 
 - My Creative Mode: hold the button and glide along, and every block you pass gets exactly one stone, at any speed. Breaking goes the same way. The game repeats a held button only four times a second, so a fast pan left gaps and a slow one put a second stone on the first.

@@ -646,7 +646,7 @@
     {
       "group": "// commands",
       "syntax": "//mcmode",
-      "text": "My Creative Mode, on or off. WASD keeps your height, Space and Shift go up and down, Tab flies twice as fast, Shift down to the ground to walk, double tap Space to fly. You reach 6 blocks. Only for you, and only with VAWE in your own Mods folder.",
+      "text": "My Creative Mode, on or off. WASD keeps your height, Space and Shift go up and down, both together hang still and crouch, Tab flies twice as fast, Shift down to the ground to walk, double tap Space to fly. You reach 6 blocks. Only for you, and only with VAWE in your own Mods folder.",
       "example": "//mcmode"
     },
     {

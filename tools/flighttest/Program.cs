@@ -385,15 +385,22 @@ static class Hands
     static ClientMain game; static SystemMouseInWorldInteractions mouse; static System.Func<int, int, int, Block> at; static System.Func<Ray, BlockFilter, BlockSelection> trace;
     static readonly DummySlot hand = new(); static Block stone; static Block grass, chest;
     public static readonly List<(int x, int y, int z)> Placed = new(), Broken = new();
-    static int uses, opened; static bool food;
+    static int uses, opened, dressed; static bool food, dressedAlready; static Block window; static System.Reflection.MethodInfo tap;
 
     public static void Start(Harmony h, ClientMain g, Block s, System.Func<int, int, int, Block> look, System.Func<Ray, BlockFilter, BlockSelection> ray)
     {
         game = g; stone = s; at = look; trace = ray;
         grass = new Block { BlockId = 2, Replaceable = 6500, SelectionBoxes = new[] { new Cuboidf(.1f, 0, .1f, .9f, .8f, .9f) }, CollisionBoxes = null };
         chest = new Block { BlockId = 3, Replaceable = 100, SelectionBoxes = Block.DefaultCollisionSelectionBoxes, CollisionBoxes = Block.DefaultCollisionSelectionBoxes };
+        // a window whose stone changes by a crouch click. With FT_MASONRY=<DJMB.dll> it is Masonry's own window and Masonry's own rule for whose turn it is
+        window = new Block();
+        if (Environment.GetEnvironmentVariable("FT_MASONRY") is string dll)
+        {
+            var dj = System.Reflection.Assembly.LoadFrom(dll); window = (Block)Activator.CreateInstance(dj.GetTypes().First(t => t.Name == Environment.GetEnvironmentVariable("FT_PIECE"))); tap = AccessTools.Method(dj.GetTypes().First(t => t.Name == "Tap"), "First");
+        }
+        window.BlockId = 4; window.Replaceable = 100; window.SelectionBoxes = window.CollisionBoxes = Block.DefaultCollisionSelectionBoxes; if (tap == null) window.PlacedPriorityInteract = true;
         mouse = (SystemMouseInWorldInteractions)RuntimeHelpers.GetUninitializedObject(typeof(SystemMouseInWorldInteractions)); Rig.Set(mouse, "game", game);
-        Rig.Set(game, "Blocks", new List<Block> { null, stone, grass, chest });
+        Rig.Set(game, "Blocks", new List<Block> { null, stone, grass, chest, window });
         Rig.Set(game, "damagedBlocks", new Dictionary<BlockPos, BlockDamage>());
         if (ScreenManager.FrameProfiler == null) ScreenManager.FrameProfiler = new FrameProfilerUtil(_ => { });
         HarmonyMethod M(string n) => new(typeof(Hands), n);
@@ -434,11 +441,15 @@ static class Hands
     {
         var was = Rig.Solid; Rig.Solid = (x, y, z) => z >= 1000; var ray = Ray.FromAngles(new Vec3d(1000.5, 151.6, 1000 - gap), 3.1415927f, 0, reach); var hit = trace(ray, null); Rig.Solid = was; return hit != null;
     }
-    static bool Open(Block selectedBlock, ref bool __result) { if (__result = selectedBlock == chest) opened++; return false; }
+    static bool Open(Block selectedBlock, ref bool __result)
+    {
+        if (selectedBlock == window) { __result = Rig.Me.Controls.ShiftKey && !dressedAlready; if (__result) { dressed++; dressedAlready = true; } return false; } // the same stone again: the window lets the game build
+        if (__result = selectedBlock == chest) opened++; return false;
+    }
     static bool Use(ref bool __result) { uses++; __result = food; return false; }
     static bool Attack(ref bool __result) { __result = false; return false; }
 
-    static void Fresh(bool mc, float speed, double y, float pitch = 3.1415927f) { food = false; hand.Itemstack = new ItemStack(stone); Rig.Fresh(mc, speed, y, true, pitch); Rig.Data.PickingRange = 100; Buttons(false, false); Rig.Me.LocalEyePos.Set(0, 1.7, 0); Placed.Clear(); Broken.Clear(); uses = opened = 0; }
+    static void Fresh(bool mc, float speed, double y, float pitch = 3.1415927f) { food = false; hand.Itemstack = new ItemStack(stone); Rig.Fresh(mc, speed, y, true, pitch); Rig.Data.PickingRange = 100; Buttons(false, false); Rig.Me.LocalEyePos.Set(0, 1.7, 0); Placed.Clear(); Broken.Clear(); uses = opened = dressed = 0; dressedAlready = false; }
     static void Buttons(bool left, bool right)
     {
         var b = game.InWorldMouseState; bool up = b.Left && !left || b.Right && !right; b.Left = left; b.Right = right; if (up) mouse.OnMouseUp(new MouseEvent(0, 0));
@@ -507,6 +518,29 @@ static class Hands
         foreach (float s in new[] { 1f, 5f }) { Fresh(true, s, 150, 3.1415927f + .15f); Rig.Solid = (x, y, z) => y <= 151 && z >= 1004 || y < 100; Buttons(false, true); Pictures(.05, 60); Rig.Press(GlKeys.S); Pictures(40 / (10.6 * s), 60); Is($"backing off from the edge of a cliff at speed {s}: a bridge, one stone for each block", Placed.Count > 6 && Placed.Select(p => p.z).Distinct().Count() == Placed.Count && Placed.All(p => p.x == Placed[0].x && p.y == Placed[0].y) && Math.Abs(Placed.Count - Rig.Away) < 3, $"{Placed.Count} stones, {Placed.Select(p => p.y).Distinct().Count()} layer(s), flown {Rig.Away:0.#}"); Rig.Let(GlKeys.S); }
         Fresh(true, 1, 150); Rig.Solid = Wall; Rig.Me.Pos.Yaw = -.5f; Buttons(false, true); Pictures(1, 60, t => Rig.Me.Pos.Yaw = -.5f + (float)t); Is("standing still and turning: the row follows the look", Perfect(Placed, 4), Row(Placed));
         Rig.Me.Pos.Yaw = 0; Fresh(true, 1, 100, 3.1415927f + .8f); Rig.Data.FreeMove = false; Rig.Run(.3); Rig.Press(GlKeys.D); Buttons(false, true); Pictures(4, 60); Is("on foot, sideways: a whole row", !Rig.Data.FreeMove && Perfect(Placed, 10), Row(Placed));
+        // crouch clicks in the air
+        if (tap != null) Rig.Api.Input.InWorldAction += (EnumEntityAction a, bool on, ref EnumHandling _) => { if (on && a == EnumEntityAction.InWorldRightMouseDown) tap.Invoke(null, new object[] { Rig.Api.World, Rig.Api.World.Player, Rig.Me.BlockSelection }); };
+        void Windows(double y = 150) { Fresh(true, 1, y); Rig.Solid = Wall; for (int x = 990; x < 1010; x++) for (int h = (int)y - 1; h < y + 3; h++) for (int z = 1005; z < 1007; z++) Rig.Changed[(x, h, z)] = window; }
+        void Keys(params GlKeys[] k) { foreach (var x in k) Rig.Press(x, k.Contains(GlKeys.LShift)); Rig.Run(.3); }
+        foreach (double hold in new[] { .05, .1, .3, 1, 3 })
+        {
+            Windows(); Keys(GlKeys.Space, GlKeys.LShift); double y = Rig.Me.Pos.Y; Buttons(false, true); Pictures(hold, 60); Buttons(false, false); Pictures(.3, 60);
+            Is($"Shift + Space and a click of {hold * 1000:0} ms on a window: changed once, no stone, no drift", dressed == 1 && Placed.Count == 0 && Math.Abs(Rig.Me.Pos.Y - y) < 1e-6 && Rig.Me.Controls.Sneak && Rig.Me.Controls.ShiftKey, $"{dressed} changed, {Placed.Count} stones, moved {Rig.Me.Pos.Y - y:0.###}");
+            Windows(); Rig.Press(GlKeys.LShift); Rig.Run(.06); Buttons(false, true); Pictures(hold, 60); Buttons(false, false);
+            Is($"Shift alone, a click of {hold * 1000:0} ms while sinking: changed once, no stone", dressed == 1 && Placed.Count == 0 && Rig.Me.Pos.Y < 149.95, $"{dressed} changed, {Placed.Count} stones, sank {150 - Rig.Me.Pos.Y:0.##}");
+        }
+        Windows(); Keys(GlKeys.Space, GlKeys.LShift); for (int i = 0; i < 5; i++) { dressedAlready = false; Buttons(false, true); Pictures(.08, 60); Buttons(false, false); Pictures(.08, 60); } Is("five quick crouch clicks are five changes", dressed == 5 && Placed.Count == 0, dressed + ", " + Placed.Count);
+        Windows(); Keys(GlKeys.Space, GlKeys.LShift); Rig.Press(GlKeys.D); Buttons(false, true); Pictures(2, 60); Is("a crouch click held while gliding along the windows: one change, no row", dressed == 1 && Placed.Count == 0, dressed + ", " + Placed.Count);
+        Fresh(true, 1, 150); Rig.Solid = Wall; Keys(GlKeys.LShift); Buttons(false, true); Pictures(2, 60); Is("a crouch click on a plain wall while sinking sets one stone", Placed.Count == 1, Row(Placed));
+        Windows(); Buttons(false, true); Pictures(.1, 60); Buttons(false, false); Is("a plain click on a window sets a stone, changes nothing", dressed == 0 && Placed.Count == 1, dressed + ", " + Placed.Count);
+        Windows(); Rig.Press(GlKeys.D); Rig.Run(.3); Buttons(false, true); Pictures(.8, 60); int plain = Placed.Count; Rig.Press(GlKeys.LShift); Pictures(.5, 60); Is("Shift in the middle of a row of stones changes no window", plain > 5 && dressed == 0, $"{plain} stones, {dressed} changed");
+        Windows(); Keys(GlKeys.Space, GlKeys.LShift); Buttons(false, true); Pictures(.5, 60); Buttons(false, false); Rig.Let(GlKeys.LShift); Rig.Let(GlKeys.Space); Rig.Run(.3); Rig.Press(GlKeys.D); Rig.Run(.5); Buttons(false, true); Pictures(2, 60); Is("after a crouch click a plain row is whole again", Perfect(Placed, 12) && dressed == 1, Row(Placed));
+        Windows(100); Rig.Data.FreeMove = false; Rig.Run(.3); Keys(GlKeys.LShift); Buttons(false, true); Pictures(2, 60); Is("on foot too: a held crouch click changes once and sets no stone", dressed == 1 && Placed.Count == 0, dressed + ", " + Placed.Count);
+        Fresh(true, 1, 100, 3.1415927f + .8f); Rig.Data.FreeMove = false; Rig.Run(.3); Keys(GlKeys.LShift); Buttons(false, true); Pictures(2, 60); Is("on foot, crouching: the held button still builds on by the game's clock", Placed.Count is > 1 and < 10, Row(Placed));
+        // hanging still, under a low ceiling too, then landing and double Space as ever
+        Fresh(true, 1, 150); Rig.Solid = (x, y, z) => y < 100 || y >= 152; Keys(GlKeys.Space, GlKeys.LShift); double at0 = Rig.Me.Pos.Y; Rig.Run(3); Is("Shift + Space right under a ceiling: no sinking", Math.Abs(Rig.Me.Pos.Y - at0) < 1e-6 && Rig.Data.FreeMove, $"{Rig.Me.Pos.Y - at0:0.###}");
+        Fresh(true, 1, 100.3); Keys(GlKeys.Space, GlKeys.LShift); Rig.Run(1); Is("Shift + Space just above the ground doesn't land you", Rig.Data.FreeMove, ""); Rig.Let(GlKeys.Space); Rig.Run(1); Is("letting go of Space there does", !Rig.Data.FreeMove, ""); Rig.Let(GlKeys.LShift); Rig.Run(.5);
+        foreach (var _ in new[] { 0, 1 }) { Rig.Press(GlKeys.Space); Rig.Run(.06); Rig.Let(GlKeys.Space); Rig.Run(.08); } Rig.Run(.3); Is("double Space takes off again", Rig.Data.FreeMove, "");
         // what isn't a plain stone stays the game's
         Fresh(true, 2, 150); Rig.Solid = Wall; food = true; Rig.Press(GlKeys.D); Buttons(false, true); Pictures(2, 60); int with = uses; Fresh(false, 2, 150); Rig.Solid = Wall; Rig.Data.PickingRange = 6; food = true; Rig.Press(GlKeys.D); Buttons(false, true); Pictures(2, 60); Is("something that uses the held button itself: as often as without the switch", with == uses && with > 5 && Placed.Count == 0, $"{with} and {uses}");
         Fresh(true, 2, 150); Rig.Solid = Wall; hand.Itemstack = new ItemStack(new Item { ItemId = 5, Tool = EnumTool.Pickaxe }); Rig.Press(GlKeys.D); Buttons(true, false); Pictures(3, 60); with = Broken.Count; Is("a tool in the hand breaks by the game's clock", with is > 9 and < 14, with + " in 3 s");
