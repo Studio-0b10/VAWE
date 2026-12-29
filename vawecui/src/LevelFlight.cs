@@ -24,10 +24,11 @@ namespace Vawe.Cui
     {
         const string HarmonyId = "vawecui-flight";
         /// <summary>How far you can place, break and use in creative with the switch on, in blocks from your eyes.</summary>
-        public const float Reach = 5f;
+        public const float Reach = 6f;
         /// <summary>Its own entry in the game's controls screen. Outside My Creative Mode the key goes to whatever else is on it.</summary>
         public const string FastKey = "vawecui-fast";
-        const float Faster = 2f;
+        public const float FastSpeed = 4f; // Tab takes you to this flying speed (what F2 calls speed 4)
+        const float Faster = 2f;           // or, when you fly that fast already, to this many times your own
         const float StepSeconds = 0.2f, SpeedUpSeconds = 0.4f; // so long a press moves you as at flying speed 1, then it grows to the speed you set
         const int DoubleTapMs = 350;
         static LevelFlight active;
@@ -175,6 +176,9 @@ namespace Vawe.Cui
                 handled = EnumHandling.PreventDefault;
         }
 
+        /// <summary>The flying speed the player is after, in every direction, up and down too: a mountain ahead is no reason to slow down.</summary>
+        float FullPace => latched || fastHeld ? Math.Max(FastSpeed, ownPace * Faster) : ownPace;
+
         /// <summary>The flying speed after a key has been down for so long: a tap is a small step, whatever speed is set.</summary>
         static float Pace(float full, float held) => full <= 1 ? full : 1 + (full - 1) * GameMath.Clamp((held - StepSeconds) / SpeedUpSeconds, 0, 1);
 
@@ -189,7 +193,7 @@ namespace Vawe.Cui
                 if (c.FlyPlaneLock == EnumFreeMovAxisLock.None) c.FlyPlaneLock = EnumFreeMovAxisLock.Y;
                 a.sinceMove = c.TriesToMove ? a.sinceMove + dt : 0;
                 a.ownPace = c.MovespeedMultiplier;
-                c.MovespeedMultiplier = Pace(a.ownPace * (a.latched || a.fastHeld ? Faster : 1), a.sinceMove);
+                c.MovespeedMultiplier = Pace(a.FullPace, a.sinceMove);
             }
             else if (a.Walks(c)) c.MovespeedMultiplier = 1;
         }
@@ -209,7 +213,7 @@ namespace Vawe.Cui
             else
             {
                 a.sinceClimb += dt;
-                float pace = Pace(a.ownPace * (a.fastHeld ? Faster : 1), a.sinceClimb);
+                float pace = Pace(a.FullPace, a.sinceClimb);
                 float gave = c.MovespeedMultiplier / 2f; // what the game added
                 if (c.Down || pos.Y % 32768 <= 24576) // the game's own ceiling for flying
                     m.Y += Math.Min(0.2f, dt) * GlobalConstants.BaseMoveSpeed * (pace - gave) * (c.Up ? 1 : -1);
@@ -282,7 +286,7 @@ namespace Vawe.Cui
             if (words.Length == 0 || words[0] != "//mcmode") return;
             handled = EnumHandling.PreventDefault;
             string how = words.Length > 1 ? words[1] : "";
-            capi.ShowChatMessage(how is "" or "on" or "off" ? Switch(how == "" ? null : how == "on") : "VAWE: //mcmode turns My Creative Mode on or off. Or say which: //mcmode on, //mcmode off.");
+            capi.ShowChatMessage(how is "" or "on" or "off" ? Switch(how == "" ? null : how == "on") : "VAWE: type just //mcmode, it switches My Creative Mode on or off.");
         }
 
         /// <summary>Turns it on or off (null = the other way round) and says so.</summary>
@@ -291,7 +295,7 @@ namespace Vawe.Cui
             sys.Cfg.MyCreativeMode = on ?? !sys.Cfg.MyCreativeMode;
             sys.SaveConfig();
             sys.RaiseChanged();
-            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, {Mapped(FastKey)} flies faster. Shift down to the ground to walk, double tap Space to fly again. You reach 5 blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
+            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, {Mapped(FastKey)} flies faster. Shift down to the ground to walk, double tap Space to fly again. You reach {Reach:0} blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
         }
 
         public void Dispose()

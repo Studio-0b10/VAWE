@@ -209,16 +209,16 @@ static class Tests
         Rig.Fresh(false, 1, 100, false); Rig.Press(GlKeys.W); Rig.Run(1); double walk = Rig.SpeedNow();
 
         Console.WriteLine("-- Tab");
-        foreach (float s in new[] { 1f, 8f })
+        foreach (float s in new[] { .5f, 1f, 3f, 8f })
         {
             Rig.Fresh(true, s, 150, true); Rig.Press(GlKeys.W); Rig.Run(3); v1 = Rig.SpeedNow(); Rig.Press(GlKeys.Tab); Rig.Run(.1); Rig.Let(GlKeys.Tab); Rig.Run(2); v2 = Rig.SpeedNow();
-            Is($"speed {s}: one tap of Tab doubles it", Math.Abs(v2 / v1 - 2) < .05 && Math.Abs(v1 - 10.6 * s) < 1 * s, $"{N(v1)} to {N(v2)}");
+            float to = Math.Max(LevelFlight.FastSpeed, 2 * s); Is($"speed {s}: one tap of Tab makes it {to}", Math.Abs(v2 / v1 - to / s) < .05 * to / s && Math.Abs(v1 - 10.6 * s) < 1 * s, $"{N(v1)} to {N(v2)}");
             Rig.Let(GlKeys.W); Rig.Run(1); Rig.Press(GlKeys.W); Rig.Run(3); Is($"speed {s}: back to normal after letting go of W", Math.Abs(Rig.SpeedNow() / v1 - 1) < .05);
             Is($"speed {s}: Tab did not touch the chat window", Rig.ChatToggles == 0);
         }
-        Rig.Fresh(true, 1, 150, true); Rig.Press(GlKeys.Tab); Rig.Press(GlKeys.D); Rig.Run(3); Is("held Tab also speeds up sideways", Math.Abs(Rig.SpeedNow() / 10.6 - 2) < .1);
-        Rig.Fresh(true, 1, 150, true); Rig.Press(GlKeys.LControl); Rig.Press(GlKeys.W); Rig.Run(3); Is("the sprint key does the same", Math.Abs(Rig.SpeedNow() / 10.6 - 2) < .1);
-        Rig.Fresh(true, 1, 150, true); Rig.Press(GlKeys.W); Rig.Run(.06); Rig.Let(GlKeys.W); Rig.Run(.1); Rig.Press(GlKeys.W); Rig.Run(3); Is("so does a double tap on W", Math.Abs(Rig.SpeedNow() / 10.6 - 2) < .1);
+        Rig.Fresh(true, 1, 150, true); Rig.Press(GlKeys.Tab); Rig.Press(GlKeys.D); Rig.Run(3); Is("held Tab also speeds up sideways", Math.Abs(Rig.SpeedNow() / 10.6 / LevelFlight.FastSpeed - 1) < .05);
+        Rig.Fresh(true, 1, 150, true); Rig.Press(GlKeys.LControl); Rig.Press(GlKeys.W); Rig.Run(3); Is("the sprint key does the same", Math.Abs(Rig.SpeedNow() / 10.6 / LevelFlight.FastSpeed - 1) < .05);
+        Rig.Fresh(true, 1, 150, true); Rig.Press(GlKeys.W); Rig.Run(.06); Rig.Let(GlKeys.W); Rig.Run(.1); Rig.Press(GlKeys.W); Rig.Run(3); Is("so does a double tap on W", Math.Abs(Rig.SpeedNow() / 10.6 / LevelFlight.FastSpeed - 1) < .05);
         Rig.Fresh(true, 1, 100, false); Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Press(GlKeys.Tab); Rig.Let(GlKeys.Tab); Is("in survival Tab keeps its job", Rig.ChatToggles == 1);
 
         Console.WriteLine("-- height");
@@ -234,6 +234,13 @@ static class Tests
         Rig.Press(GlKeys.LShift); Rig.Run(.5); Rig.Let(GlKeys.LShift); Rig.Run(.5); v2 = pos.Y; Is("map open: Shift goes down", v2 < v1 - 1, N(v2 - v1)); Rig.Run(1); Is("and stays there", pos.Y == v2);
         Rig.Fresh(true, 8, 150, true); Rig.Guis.Add(Rig2.Other()); Rig.Grabbed = false; y = pos.Y; Rig.Press(GlKeys.LShift); Rig.Run(1); Is("inventory open: Shift-click doesn't lower you", pos.Y == y);
         Rig.Fresh(true, 1, 150, true); y = pos.Y; Rig.Press(GlKeys.Space); Rig.Run(2); v1 = pos.Y; Rig.Run(1); Is("Space climbs at full flying speed", Math.Abs(pos.Y - v1 - 10.6) < .7, N(pos.Y - v1));
+
+        foreach (float s in new[] { 1f, 8f })
+        {
+            Rig.Fresh(true, s, 150, true); Rig.Press(GlKeys.W); Rig.Run(.1); Rig.Press(GlKeys.Tab); Rig.Run(.1); Rig.Let(GlKeys.Tab); Rig.Run(2); v1 = Rig.SpeedNow();
+            Rig.Press(GlKeys.Space); Rig.Run(1.2); y = pos.Y; v2 = Rig.SpeedNow(); double up = (pos.Y - y) / .25; Is($"speed {s}, a tap of Tab, W and Space held: up as fast as forward, and forward doesn't slow down", Math.Abs(up / v1 - 1) < .08 && Math.Abs(v2 / v1 - 1) < .05, $"forward {N(v1)}, then {N(v2)}, up {N(up)}");
+            Rig.Let(GlKeys.Space); Rig.Run(1); y = pos.Y; Rig.Run(1); Is("  letting go of Space: level again, exactly", pos.Y == y);
+        }
 
         Console.WriteLine("-- small steps");
         foreach (float s in new[] { 1f, 3f, 8f, 20f })
@@ -277,6 +284,17 @@ static class Tests
         Rig.Fresh(true, 1, 100, true); y = pos.Y; Rig.Solid = (x, yy, z) => yy < 100 || yy == 100 && Math.Abs(z - 1000) is > 2 and < 10; Rig.Press(GlKeys.W); Rig.Run(2); v1 = pos.Y; Rig.Fresh(true, 1, 100, true); Is("a one-block step in the way doesn't lift you", v1 == y, N(v1 - y));
         Rig.Fresh(true, 8, 120, true); Rig.Data.NoClip = true; Rig.Press(GlKeys.LShift); Rig.Run(4); Is("fly mode through walls (F3) is left alone", Rig.Data.FreeMove && pos.Y < 99, "y " + N(pos.Y));
         Rig.Fresh(true, 8, 100, false); Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Press(GlKeys.W); Rig.Run(1); Is("survival isn't touched", Math.Abs(Rig.SpeedNow() / wildWalk - 1) < .02);
+        Console.WriteLine("-- reach");
+        float ReachNow(bool mc, EnumGameMode mode, float own)
+        {
+            Rig.Fresh(mc, 1, 150, true); Rig.Data.CurrentGameMode = mode; Rig.Data.PickingRange = own;
+            object[] a = { null }; AccessTools.Method(typeof(LevelFlight), "ShortenReach").Invoke(null, a); float during = Rig.Data.PickingRange;
+            AccessTools.Method(typeof(LevelFlight), "GiveReachBack").Invoke(null, a); Is("  and the player's own reach is back afterwards", Rig.Data.PickingRange == own); return during;
+        }
+        Is("MC mode reaches 6 blocks in creative", ReachNow(true, EnumGameMode.Creative, 100) == 6);
+        Is("off: the game's long reach stays", ReachNow(false, EnumGameMode.Creative, 100) == 100);
+        Is("survival's reach isn't touched", ReachNow(true, EnumGameMode.Survival, 4.5f) == 4.5f);
+        Is("a shorter reach of your own stays", ReachNow(true, EnumGameMode.Creative, 4) == 4);
         Rig.Mode.Dispose(); Rig.Fresh(true, 8, 150, true, down); y = pos.Y; Rig.Press(GlKeys.W); Rig.Run(.5); Is("after leaving the world nothing is left behind", pos.Y < y - 1);
 
         Console.WriteLine($"{good} passed, {Bad} failed"); if (Bad == 0) Console.WriteLine("ALL PASSED");

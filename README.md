@@ -76,7 +76,7 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 **On-screen menus (VAWE CUI), built in and never required**
 - **Wizard and manual (Ctrl+Shift+M):** pick a build from a list with its size and block count, set spot, turn, liquids and speed, preview, confirm. Also shapes with a live outline, fills, batches, undo, the full searchable manual and the server's settings. Each wizard shows the command it sends. Classic mode hides it all.
 - **HUD:** job bar, blocks per second, time left, queue, selection size, speed, amber lighting bar. Top-left by default, movable.
-- **My Creative Mode (`//mcmode` or Ctrl+Shift+F):** flying in creative the way your fingers expect. WASD keeps your height to the hair wherever you look, also with the map open; Space and Shift go up and down. Tab flies twice as fast until you let go of forward (the sprint key or a double tap on forward do too). A short tap is a small step at any flying speed, and letting go stops you. Shift down onto the ground and you walk, at walking speed; double tap Space to fly again. You reach 5 blocks (the wand keeps its long reach). Tab can be changed in the game's controls: "VAWE: fly faster".
+- **My Creative Mode (`//mcmode` or Ctrl+Shift+F):** flying in creative the way your fingers expect. WASD keeps your height to the hair wherever you look, also with the map open; Space and Shift go up and down. Tab takes you to a fast flying speed, or to twice your own if that is faster, until you let go of forward (the sprint key or a double tap on forward do too). A short tap is a small step at any flying speed, and letting go stops you. Shift down onto the ground and you walk, at walking speed; double tap Space to fly again. You reach 6 blocks (the wand keeps its long reach). Tab can be changed in the game's controls: "VAWE: fly faster".
 - **Panel (Ctrl+Shift+V):** pause, cancel, confirm, speed slider, queue and undo history.
 - **In the world:** grid lines, chunk borders, true shape outlines, and see-through ghosts made of the real blocks: a held paste shows exactly where it will sit before you confirm, however big (the part near you first, then the rest). Chiseled blocks and other mods' shaped blocks show the way they will really look. The menu folds away when the preview shows, so you can walk around it, and keys move it, turn it, build it or drop it.
 
@@ -222,7 +222,7 @@ Coordinates:
 | `//brush smooth [radius] [times] [mask]` | Smooths the ground. |
 | `//brush raise [radius]`, `//brush lower [radius]` | Lifts or sinks the ground by one block. |
 | `//brush size <radius>`, `//brush mask [mask]`, `//brush material <pattern>`, `//brush none` | Change the brush in your hand, or take it off. |
-| `//mcmode [on\|off]` | My Creative Mode, on or off. WASD keeps your height, Space and Shift go up and down, Tab flies faster, Shift down to the ground to walk, double tap Space to fly. You reach 5 blocks. Only for you, and only with VAWE in your own Mods folder. |
+| `//mcmode` | My Creative Mode, on or off. WASD keeps your height, Space and Shift go up and down, Tab flies faster, Shift down to the ground to walk, double tap Space to fly. You reach 6 blocks. Only for you, and only with VAWE in your own Mods folder. |
 
 Directions: `north`, `east`, `south`, `west`, `up`, `down` (or the first letter), `me` (the way you look, the default), `back`, `left`, `right`.
 
