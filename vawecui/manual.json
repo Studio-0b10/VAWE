@@ -658,7 +658,7 @@
     {
       "group": "// commands",
       "syntax": "//light [blocks|area|off]",
-      "text": "Let there be //light. A strong light around you that comes along, in creative and spectator. It reaches 100 blocks unless you give a number. //light area lights the marked area and stays there. Only you see it, no block changes, and only with VAWE in your own Mods folder.",
+      "text": "Let there be //light. A strong light around you that comes along, in creative and spectator. It reaches 100 blocks unless you give a number. //light area puts full daylight on the marked area and everything that stands on it, and stays there. Only you see it, no block changes, and only with VAWE in your own Mods folder.",
       "example": "//light"
     },
     {

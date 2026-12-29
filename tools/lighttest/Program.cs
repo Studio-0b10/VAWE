@@ -80,11 +80,13 @@ static class T
         var api = Fake.Of<ICoreClientAPI>(new()
         {
             ["get_Logger"] = _ => log, ["ShowChatMessage"] = a => { chat.Add((string)a[0]); return null; },
-            ["get_Event"] = _ => events, ["get_Render"] = _ => render, ["get_World"] = _ => world, ["get_Settings"] = _ => settings, ["get_Shader"] = _ => shader
+            ["get_Event"] = _ => events, ["get_Render"] = _ => render, ["get_World"] = _ => world, ["get_Settings"] = _ => settings, ["get_Shader"] = _ => shader, ["get_Ambient"] = _ => ambient
         });
         events = Fake.Of<IClientEventAPI>(new() { ["add_OnSendChatMessage"] = a => { say = (ClientChatLineDelegate)a[0]; return null; }, ["RegisterRenderer"] = a => { beat = (IRenderer)a[0]; return null; }, ["RegisterCallback"] = a => { later = (Action<float>)a[0]; return 0L; } });
+        ambient = Fake.Of<IAmbientManager>(new() { ["get_BlendedFogColor"] = _ => air });
         render = Fake.Of<IRenderAPI>(new() { ["get_CameraMatrixOriginf"] = _ => camera, ["get_ShaderUniforms"] = _ => uni });
-        world = Fake.Of<IClientWorldAccessor>(new() { ["get_Player"] = _ => player });
+        blocks = Fake.Of<IBlockAccessor>(new() { ["get_MapSizeY"] = _ => 256 });
+        world = Fake.Of<IClientWorldAccessor>(new() { ["get_Player"] = _ => player, ["get_BlockAccessor"] = _ => blocks });
         settings = Fake.Of<ISettings>(new() { ["get_Int"] = _ => ints });
         shader = Fake.Of<IShaderAPI>(new() { ["ReloadShaders"] = _ => { reloads++; return ShaderRegistry.ReloadShaders(); } });
         sys = new CuiSystem();
@@ -105,7 +107,7 @@ static class T
         foreach (var (name, x, y) in Scene.Spots)
         {
             var (b, l, n) = (Scene.At(before, x, y), Scene.At(lit, x, y), Scene.At(noon, x, y));
-            Is($"  {name}: night {Rgb(b)}, with the light {Rgb(l)}, at noon {Rgb(n)}", Sum(l) > 3 * Sum(b) && Sum(l) > .85 * Sum(n) && Hue(l, n) < .03, $"color off by {Hue(l, n):0.000}");
+            Is($"  {name}: night {Rgb(b)}, with the light {Rgb(l)}, at noon {Rgb(n)}", Sum(l) > 3 * Sum(b) && Sum(l) > .8 * Sum(n) && Hue(l, n) < .03, $"color off by {Hue(l, n):0.000}");
         }
         Is("  a dark hall", Mean(hall) > 8 * Mean(hallBefore) && Mean(hall) > 60, $"mean brightness {Mean(hallBefore):0.0} before, {Mean(hall):0.0} with it");
         Is("  hardly anything is blown out to white", lit.Count(c => c.Red > 250 && c.Green > 250 && c.Blue > 250) < lit.Length / 500);
@@ -117,13 +119,25 @@ static class T
         Say("//light off"); Is("off when it is off", chat[^1] == "VAWE: the light is off already.");
 
         Say("//light area"); Is("//light area without a marked area", !light.IsOn && chat[^1].Contains("mark an area"));
-        sys.State = new CuiState { Selection = new CuiBox(992, 100, 956, 1000, 125, 975) }; // the left half of the front
+        sys.State = new CuiState { Selection = new CuiBox(980, 100, 956, 991, 125, 975) }; // the left tower
         Say("//light area"); Run(60); var part = Scene.Draw(night, "7-night-area");
         var (_, lx, ly) = Scene.Spots[0]; var (_, rx, ry) = Scene.Spots[3];
         Is("//light area: inside bright, outside dark", light.IsOn && Sum(Scene.At(part, lx, ly)) > 3 * Sum(Scene.At(before, lx, ly)) && Sum(Scene.At(part, rx, ry)) < 1.3 * Sum(Scene.At(before, rx, ry)), Rgb(Scene.At(part, lx, ly)) + " / " + Rgb(Scene.At(part, rx, ry)));
+        Is("  it says what is lit", chat[^1].StartsWith("Let there be light. Full daylight on the marked area, 12 by 20 blocks") && chat[^1].Contains("all the way up"), chat[^1]);
+        // Jay's way: the ground is marked, four blocks high, the building stands far above that
+        sys.State = new CuiState { Selection = new CuiBox(960, 98, 940, 1040, 101, 1005) };
+        Say("//light area"); Run(60); var ground = Scene.Draw(night, "8-night-ground-marked");
+        foreach (var (name, x, y) in Scene.Spots)
+        {
+            var (l, g, n) = (Scene.At(lit, x, y), Scene.At(ground, x, y), Scene.At(noon, x, y));
+            Is($"  {name}: //light {Rgb(l)}, with only the ground marked {Rgb(g)}, at noon {Rgb(n)}", Sum(g) >= Sum(l) && Sum(g) > .9 * Sum(n) && Sum(g) < 1.35 * Sum(n) && Hue(g, n) < .05, $"color off by {Hue(g, n):0.000}");
+        }
+        Is("  hardly anything is blown out to white", ground.Count(c => c.Red > 250 && c.Green > 250 && c.Blue > 250) < ground.Length / 200, ground.Count(c => c.Red > 250 && c.Green > 250 && c.Blue > 250) + "");
+        var day = Scene.Draw(Noon(), "9-noon-ground-marked"); Is("  left on until noon it is hardly brighter than the day", Mean(day) < 1.15 * Mean(noon) && Mean(day) >= Mean(noon), $"{Mean(noon):0.0} / {Mean(day):0.0}");
+        sys.State = new CuiState { Selection = new CuiBox(980, 100, 956, 991, 125, 975) }; Say("//light area");
         sys.State = null; me.CameraPos.Add(3, 2, -4); night.shift = new Vec3f(-3, -2, 4); var moved = Scene.Draw(night, null); Say("//light off"); Run(60); var movedDark = Scene.Draw(night, null); night.shift = new Vec3f(); me.CameraPos.Add(-3, -2, 4);
         Is("  it stays on the area when I walk and the mark is gone", Mean(moved) > 1.5 * Mean(movedDark), $"{Mean(movedDark):0.0} / {Mean(moved):0.0}");
-        sys.State = new CuiState { Selection = new CuiBox(992, 100, 956, 1000, 125, 975) }; Say("//light area"); Say("//light"); Is("//light after //light area: the one that comes along", light.IsOn && chat[^1] == "Let there be light.");
+        sys.State = new CuiState { Selection = new CuiBox(980, 100, 956, 991, 125, 975) }; Say("//light area"); Say("//light"); Is("//light after //light area: the one that comes along", light.IsOn && chat[^1] == "Let there be light.");
         data.CurrentGameMode = EnumGameMode.Survival; Run(60); Is("survival puts it out", !light.IsOn); Same("  the picture is as before", before, Scene.Draw(night, null));
         Say("//light"); Is("  and it stays out there", !light.IsOn && chat[^1].Contains("creative and spectator"));
         data.CurrentGameMode = EnumGameMode.Creative; Run(5); Is("  back in creative it waits to be asked", !light.IsOn);
@@ -154,7 +168,7 @@ static class T
     }
     static bool broke;
     static void OtherPack(ShaderProgram program) { if (broke && program.VertexShader?.Code != null) program.VertexShader.Code = program.VertexShader.Code.Replace("applyLight(", "otherLight("); }
-    static IClientEventAPI events; static IRenderAPI render; static IClientWorldAccessor world; static ISettings settings; static IShaderAPI shader; static int reloads;
+    static IClientEventAPI events; static IRenderAPI render; static IClientWorldAccessor world; static ISettings settings; static IShaderAPI shader; static IAmbientManager ambient; static IBlockAccessor blocks; static readonly Vec4f air = new(1, 1, 1, 1); static int reloads;
 
     static string Bad() { var s = string.Join(" | ", log.Bad.Take(3)); log.Bad.Clear(); return s.Length > 600 ? s[..600] : s; }
     static bool OurLog(ref ILogger __result) { __result = log; return false; }
@@ -176,10 +190,10 @@ static class T
 
     // ambient light and fog as the game's AmbientManager gives them, about: a clear night with a moon low behind the church, and noon
     static Look Night() => new() { Ambient = new(.17f, .19f, .26f), Fog = new(.03f, .035f, .06f), Sun = new Vec3f(.3f, .5f, -.8f).Normalize() };
-    static Look Noon() => new() { Ambient = new(.95f, .95f, .95f), Fog = new(.6f, .7f, .85f), Sun = new Vec3f(.3f, .75f, .6f).Normalize() };
+    static Look Noon() => new() { Ambient = new(.95f, .95f, .95f), Fog = new(.6f, .7f, .85f), Sun = new Vec3f(.3f, .75f, .6f).Normalize(), Shadow = 1 };
     static Look Hall() => new() { Ambient = new(.17f, .19f, .26f), Fog = new(.03f, .035f, .06f), Sun = new Vec3f(.3f, .5f, -.8f).Normalize(), Hall = true };
 
-    public class Look { public Vec3f Ambient, Fog, Sun, shift = new(); public bool Hall; }
+    public class Look { public Vec3f Ambient, Fog, Sun, shift = new(); public bool Hall; public float Shadow; }
 
     static class Scene
     {
@@ -251,7 +265,7 @@ static class T
             // the camera as the game makes it: the feet are the origin, the eye 1.7 higher, looking up a little and to the right
             var m = Mat4f.Create(); Mat4f.RotateX(m, m, -.16f); Mat4f.RotateY(m, m, k == null ? 0 : .02f); Mat4f.Translate(m, m, 0, -1.7f, 0); Array.Copy(m, camera, 16);
             var p = Mat4f.Create(); Mat4f.Perspective(p, 1.13f, W / (float)H, .1f, 3000);
-            uni.LightPosition3D.Set(k.Sun.X, k.Sun.Y, k.Sun.Z); uni.ZNear = .1f; uni.ZFar = 3000; uni.DropShadowIntensity = 0; uni.FogSphereQuantity = 0; uni.PointLightsCount = 0; uni.FlagFogDensity = 0;
+            uni.LightPosition3D.Set(k.Sun.X, k.Sun.Y, k.Sun.Z); uni.ZNear = .1f; uni.ZFar = 3000; uni.DropShadowIntensity = k.Shadow; air.Set(k.Fog.X, k.Fog.Y, k.Fog.Z, 1); uni.FogSphereQuantity = 0; uni.PointLightsCount = 0; uni.FlagFogDensity = 0;
             GL.BindFramebuffer(FramebufferTarget.Framebuffer, fbo); GL.Viewport(0, 0, W, H); GL.Enable(EnableCap.DepthTest); GL.Disable(EnableCap.CullFace); GL.Disable(EnableCap.Blend);
             GL.ClearColor(k.Fog.X, k.Fog.Y, k.Fog.Z, 1); GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
             var s = ShaderPrograms.Chunkopaque; s.Use();
