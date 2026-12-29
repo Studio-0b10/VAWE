@@ -67,7 +67,7 @@ namespace Vawe
                 {
                     Register("/" + name, c);
                     // the hook is what tells //set from /set. Without it, take the plain name when nobody else has it
-                    if ((!hooked || name is "brush" or "br") && sapi.ChatCommands.Get(name) == null) Register(name, c);
+                    if ((!hooked || name is "brush" or "br" or "butcher") && sapi.ChatCommands.Get(name) == null) Register(name, c);
                 }
             StartBrushes();
         }
@@ -243,6 +243,9 @@ namespace Vawe
             Add("curve spline", "[-h] <pattern> [thickness]", "A smooth curve through all marked points (//sel poly).", "h", (a, w) => OnLine(a, w, true));
 
             AddTerrainCommands();
+
+            // ---- creatures
+            AddButcherCommand();
 
             // ---- safety
             Add("undo", "[times]", "Take back your last edit.", "", (a, w) => OnSlashUndo(a, w, false));

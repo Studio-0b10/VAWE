@@ -20,11 +20,12 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 ## Features
 
 **The // commands**
-- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and the rest, 62 in all, with the same arguments and flags.
+- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and the rest, 63 in all, with the same arguments and flags.
 - **Cylinder and sphere selections** with their real outline.
 - **Terrain tools:** smooth, naturalize, overlay, drain, fix water, snow, thaw and regen.
 - **Undo that puts back everything:** both layers of every spot, chest contents, decor and roof pieces included. `//redo` too.
 - **Change your mind about a stone:** `//restone blue red` turns one stone into another in every shape at once, stairs, slabs, pillars and windows included, and keeps each finish.
+- **No monsters while you build:** `//butcher` clears them around you, `//butcher 50 2h` or `//butcher sel forever` keeps them out too. Animals, pets, traders and armor stands stay, and `//undo` brings back what is gone.
 - **Block numbers:** `//distr` gives each block in your selection a short number, so `//replace 003 036` does the job of two long names. A granite pillar and a marble one get their own, also when the mod keeps the stone inside the block.
 - **Vanishing walls:** mark blocks with the wand, sneak and right click a lever, and that lever makes them vanish and brings them back.
 
@@ -216,6 +217,9 @@ Coordinates:
 | `//tie [-q] [seconds]` | Tie the marked blocks to the lever, switch or other clickable block you look at: pull it and they vanish, pull it again and they are back. With seconds they come back by themselves. `-q` does it without sound or sparkle. |
 | `//untie` | Take the tie off the lever you look at. The blocks come back first. |
 | `//ties [show\|hide <number>]` | List your ties and where they are, or work one from here. |
+| `//butcher [-t] [radius\|sel] [animals\|all\|kind]` | The monsters within 50 blocks of you, or as many as you say, are gone; `sel` takes the marked area and everything above it. Other creatures stay unless you name them: `animals`, `all`, or a kind such as `wolf` or `drifter`. What is tame, bred, named or owned stays even then; `-t` takes it too. Players never. `//killall` and `/butcher` do the same. |
+| `//butcher <radius\|sel> <time\|forever>` | The same, and monsters are kept out of that place: `30m`, `2h`, `1d`, `1h30m` or `forever`, in real time. They don't appear there and can't stay when they walk in. |
+| `//butcher list`, `//butcher off [number\|all]` | The places kept clear, and the end of one: the one you stand in, the one with that number, or all of yours. |
 | `//undo [times]`, `//redo [times]` | Take back your last edits, or do them again. It keeps 25 small edits for each player and the 15 newest big ones (20,000 blocks and up) on the server; `UndoJobsKept` in `ModConfig/vawe.json` raises that. |
 | `//cancel` | Stop your running and waiting edits. |
 | `//limit [blocks]` | Refuse any edit of yours bigger than this. `-1` takes it off. |

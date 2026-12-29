@@ -567,6 +567,30 @@
     },
     {
       "group": "// commands",
+      "syntax": "//butcher [-t] [radius|sel] [animals|all|kind]",
+      "text": "The monsters within 50 blocks of you, or as many as you say, are gone; sel takes the marked area and everything above it. Other creatures stay unless you name them: animals, all, or a kind such as wolf or drifter. What is tame, bred, named or owned stays even then; -t takes it too. Players never. //killall and /butcher do the same.",
+      "example": "//butcher"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//butcher <radius|sel> <time|forever>",
+      "text": "The same, and monsters are kept out of that place: 30m, 2h, 1d, 1h30m or forever, in real time. They don't appear there and can't stay when they walk in.",
+      "example": "//butcher 50 2h"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//butcher list",
+      "text": "The places kept clear, and the end of one: the one you stand in, the one with that number, or all of yours.",
+      "example": "//butcher list"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//butcher off [number|all]",
+      "text": "The places kept clear, and the end of one: the one you stand in, the one with that number, or all of yours.",
+      "example": "//butcher off"
+    },
+    {
+      "group": "// commands",
       "syntax": "//undo [times]",
       "text": "Take back your last edits, or do them again. It keeps 25 small edits for each player and the 15 newest big ones (20,000 blocks and up) on the server; UndoJobsKept in ModConfig/vawe.json raises that.",
       "example": "//undo"

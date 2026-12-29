@@ -2623,8 +2623,15 @@ namespace Vawe
             {
                 try { QueueSpreadCleanup(job.ReplaysAll ?? new List<UndoRecord> { job.Replays }); } catch (Exception e) { sapi.Logger.Warning("[vawe] spread liquid cleanup not queued: " + e.Message); }
                 int gone = 0;
-                foreach (var r in job.ReplaysAll ?? new List<UndoRecord> { job.Replays }) { gone += VaweExtras.RemoveEntities(sapi, r.Entities); UndoMultiblocks(r); }
-                if (gone > 0) Tell(job, $"Removed {gone} creature(s)/armor stand(s) that the paste had placed.");
+                var turned = job.ReplaysAll ?? new List<UndoRecord> { job.Replays };
+                TurnCreatures(turned, job.Undo, out gone, out int back);
+                foreach (var r in turned) UndoMultiblocks(r);
+                if (turned.Any(r => r.Cells.Count > 0))
+                {
+                    if (gone > 0) Tell(job, $"Took away {gone} creature(s)/armor stand(s) that the edit had placed.");
+                    if (back > 0) Tell(job, $"Brought back {back} creature(s)/armor stand(s).");
+                }
+                else job.CreaturesText = gone > 0 ? $"{gone:N0} creature{(gone == 1 ? " is" : "s are")} gone again" : back > 0 ? $"{back:N0} creature{(back == 1 ? " is" : "s are")} back" : "";
                 if (job.VerifyFixed > 0) Tell(job, $"Undo check: {job.VerifyFixed:N0} block(s) had not stuck the first time and were put back again.");
             }
 
@@ -2633,7 +2640,9 @@ namespace Vawe
                 try { Task.WaitAll(job.PendingWrites.ToArray(), 60000); } catch (Exception e) { sapi.Logger.Error("[vawe] Undo write failed: " + e); }
                 job.Undo.Complete = !cancelled;
                 job.Undo.Bytes = FolderBytes(job.Undo.Dir);
-                if (job.Undo.Cells.Count > 0)
+                bool creatures = job.Undo.Gone != null || job.Undo.Entities != null && job.Undo.Cells.Count == 0 || job.Undo.ZoneSet != null || job.Undo.ZoneEnd != null;
+                if (creatures && job.Undo.Cells.Count == 0) job.Undo.Blocks = 1;
+                if (job.Undo.Cells.Count > 0 || creatures)
                 {
                     WriteManifest(job.Undo);
                     if (job.Undo.IsRedo) redoRecords.Add(job.Undo); else undoRecords.Add(job.Undo);

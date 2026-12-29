@@ -94,6 +94,7 @@ namespace Vawe
         public Clip Clip;             // Copy: where it goes. Paste: where it comes from
         public Region Region;         // clipboard paste: the area it covers (its empty spots clear the world there), null with -a
         public bool Exact;            // clipboard paste: write every spot of the region, both layers
+        public string CreaturesText; // undo of //butcher: how many came back
         public bool WantEntities;     // clipboard: -e
         public bool Redo;             // an undo job that replays a redo record
         public long Changed;          // blocks that really became something else
@@ -139,6 +140,8 @@ namespace Vawe
         public string ScriptLabel;
         public List<UndoCell> Cells = new List<UndoCell>();
         public List<long> Entities;   // creatures/armor stands this paste spawned (older undo folders have none)
+        public List<string> Gone;     // creatures this step took away, whole: they come back when it is turned round
+        public VaweSystem.ButcherZone ZoneSet, ZoneEnd; // //butcher with a time: the place it set, or (redo) sets again
         public List<int[]> Fillers;     // multiblock filler spots this paste caused (the game adds them): cleared on undo
         public List<string> FillersBack; // "x,y,z,code" fillers this job cleared next to a controller it overwrote: put back on undo
         public List<long> FlowColumns;  // chunk columns where /vawe flow let this paste's liquids run: undo also clears what spread from them

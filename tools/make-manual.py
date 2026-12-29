@@ -10,6 +10,7 @@ SAMPLES = dict(re.findall(r"'([a-z0-9]+)' = '([^']*)'", re.search(r'\$samples = 
 def clean(s): return s.replace('\\|', '|').replace('`', '').strip()
 
 def example(s):
+    if s.endswith('<time|forever>'): return '//butcher 50 2h'
     s = re.sub(r'\s*\[[^\]]*\]', '', s)
     s = re.sub(r'<([a-z0-9]+)>', lambda m: SAMPLES.get(m[1], m[0]), s)
     s = re.sub(r'\s+', ' ', s)

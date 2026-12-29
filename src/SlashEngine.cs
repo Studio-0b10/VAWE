@@ -340,6 +340,7 @@ namespace Vawe
         string SlashDone(Job job)
         {
             string text = job.DoneText ?? Capital(job.Label);
+            if (job.CreaturesText != null) return text + (job.CreaturesText == "" ? "." : $" ({job.CreaturesText}).");
             string tail = $" ({job.Changed:N0} block{(job.Changed == 1 ? "" : "s")} changed)";
             if (job.Total >= cfg.LightWhileBuildingBelow) tail += $" in {Duration((sapi.World.ElapsedMilliseconds - job.StartedMs) / 1000)}";
             string lost = job.CutOff > 0 ? $" {job.CutOff:N0} block{(job.CutOff == 1 ? "" : "s")} fell outside the world (too high, too low or past the edge) and were left out." : "";

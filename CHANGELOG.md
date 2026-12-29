@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.26.0
+- **`//butcher`**: the monsters around you are gone, 50 blocks far or as many as you say with `//butcher 100` (up to 500). `//butcher sel` takes the marked area and everything above it. It says how many of which kind went, and `//undo` brings them back.
+  - **Keep them out:** `//butcher 50 2h` or `//butcher sel forever` also keeps monsters out of that place. They don't appear there, and one that walks in is gone within a second. The time is real time (`30m`, `2h`, `1d`), it goes on over a restart, and you are told when it is up. `//butcher list` shows the places, `//butcher off` ends the one you stand in.
+  - Only monsters go. Animals stay unless you name them: `//butcher 30 wolf`, `//butcher animals`, `//butcher all`. Tame, bred, named and owned ones stay even then, unless you add `-t`. Traders, villagers, armor stands and boats go only by their own name, players never.
+  - `//killall` and `/butcher` do the same.
+- `//undo` of a paste that brought creatures or armor stands, then `//redo`: they are back now.
+
 ## 1.25.0
 - **My Creative Mode** (`//mcmode` or Ctrl+Shift+F) now covers all of moving about in creative. It is off until you turn it on.
   - W, A, S and D keep your height, wherever you look. Normal flight is 10.9 blocks a second, up and down with Space and Shift 7.5, with a soft start and a short glide when you let go. Rather stop at once? There is a switch for it in the settings window.
