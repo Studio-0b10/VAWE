@@ -495,7 +495,7 @@ Lighting is the last stage of every build, and it matters: without it a build ha
 - **Minecraft worlds:** VAWE imports builds (`.schem`, `.schematic`, `.litematic`, `.nbt`), never whole worlds (`.mca` region files, `level.dat`). Save the part you want in Minecraft with WorldEdit or Litematica first.
 - **After a restart:** `//copy`, `//cut`, `//move`, `//stack`, terrain tools and clipboards do not carry on (a half-done one can still be undone); a resumed job can only undo the part done after the restart; `count` and `distr` jobs, and the clearing of liquid that spread from an undone paste, aren't resumed; `~` jobs are saved with absolute coordinates.
 - **`//flip`** picks the block that is the real mirror image. Where there is none, the block stays as it is: roof slopes and ridges, beds, chests, signs and chairs upside down, and an open fence gate. The same goes for windows, pillars and roof slopes of mods such as DonJon's Masonry: a window or pillar stays whole and the right way up in its place (`KeepUpright` in the settings). `//flip up` tells you how many blocks that are.
-- **`//rotate`** turns around the upright axis only. **`//regen`** makes every chunk again on the side first, about 1.5 seconds each. Creatures copied with `-e` stay where they were, also with `//cut`. `//redo` does not bring back creatures and armor stands that a paste had placed.
+- **`//rotate`** turns around the upright axis only. **`//regen`** makes every chunk again on the side first, about 1.5 seconds each. Creatures copied with `-e` stay where they were, also with `//cut`.
 - **Living things and moving water:** undo puts every block back. An armor stand or animal whose floor went away has fallen, and water or lava that was still flowing may settle in another way.
 - **Schematics:** blocks above the world height are skipped and counted. Creatures and armor stands are placed once the whole paste is done, not when a paste is cancelled part way.
 - **Vanilla WorldEdit:** `/we flip` changes nothing in game 1.22.7 (the game skips mirroring when there is no turn), and `/we paste` after `/we imr 90` drops support beams and chest contents. Use `/vawe pasteat <file> ... <rotation> mirror:x` for those. VS Siding panels sharing a block with another block only come along with `/vawe export` and a VAWE paste; `/we export`, `/we paste` and worldgen structures leave them out. Like VS Siding's own walls, a panel keeps its little offsets (step, gap) when turned; only the side it faces turns.
@@ -594,6 +594,8 @@ A server started with its own data folder keeps its logs there. Logs can hold pr
 VAWE is a hobby project: we fix things as time allows. We can't test with paid or private mods. Some crashes only happen with your world or on your PC, so we may ask you to try a test build. When the crash turns out to be in another mod, we tell its author.
 
 Back up your world before big edits. Use at your own risk, you castle-building nerds.
+
+Got an idea? Found something odd? Write to us: hello@studio0b10.ca. We love suggestions.
 
 ## Building from source
 

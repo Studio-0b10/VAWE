@@ -67,8 +67,13 @@ namespace Vawe
                 {
                     Register("/" + name, c);
                     // the hook is what tells //set from /set. Without it, take the plain name when nobody else has it
-                    if ((!hooked || name is "brush" or "br" or "butcher") && sapi.ChatCommands.Get(name) == null) Register(name, c);
+                    if ((!hooked || name is "brush" or "br") && sapi.ChatCommands.Get(name) == null) Register(name, c);
                 }
+            // plain /butcher too, but only once every mod has had its turn: one of them may bring its own
+            sapi.Event.ServerRunPhase(EnumServerRunPhase.WorldReady, () =>
+            {
+                if (sapi.ChatCommands.Get("butcher") == null) Register("butcher", slashCommands.First(c => c.Name == "butcher"));
+            });
             StartBrushes();
         }
 
