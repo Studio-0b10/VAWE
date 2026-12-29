@@ -1,26 +1,14 @@
 # Changelog
 
-## 1.24.0-dev.6
-
-- My Creative Mode: hold the button and glide along, and every block you pass gets exactly one stone, at any speed. Breaking goes the same way. The game repeats a held button only four times a second, so a fast pan left gaps and a slow one put a second stone on the first.
-  - The row stays in the layer of your first stone. Climb while you look down, or back off from the stone you look at, and you get a pillar or a bridge, one stone for each block you move.
-  - A click is one stone, as ever. Stand still with the button held and the game goes on digging or building at its own pace; at the end of a row it waits a moment first.
-  - Tools, food, wands and everything else that uses the held button itself work as in the game.
-- My Creative Mode flies by the formula builders have in their fingers: 10.9 blocks a second, twice that with Tab, 7.5 up and down, a soft start, and a short glide when you let go. Tab no longer goes to speed 5.
-  - `//mcmode 1.3` sets another normal speed, and it is remembered; `//mcmode 1.3 4` sets the fast one too. F1 and F2 work as always, with Shift by a tenth.
-  - Rather stop at once when you let go? There is a switch for it in the settings window.
-
-## 1.24.0-dev.2
-
-- My Creative Mode (`//mcmode`, Ctrl+Shift+F) now covers all of moving about in creative:
-  - Normal flying is speed 2 (F1 and F2 change it as always). Off, or out of creative, you get the speed from before back.
-  - Tab takes you to flying speed 5, or to twice your own if that is faster (10 at most), until you let go of forward. Space and Shift climb and sink just as fast, so a mountain ahead does not slow you down. The sprint key and a double tap on forward do the same. Change the key under "VAWE: fly faster" in the game's controls. With the mode off, and outside creative, Tab does what it always did.
-  - A short tap of any direction is a small step at any flying speed, and letting go stops you within a block or so.
-  - Come down with Shift until you stand, and you walk. Skimming over the ground keeps you flying. Double tap Space to fly again; a single tap is a plain jump, and three quick taps no longer switch flying off again.
-  - On foot in creative you walk at walking speed, whatever your flying speed is.
-  - With the big map open, Space and Shift still take you up and down.
+## 1.24.0
+- **My Creative Mode** (`//mcmode` or Ctrl+Shift+F) now covers all of moving about in creative. It is off until you turn it on.
+  - W, A, S and D keep your height, wherever you look. Normal flight is 10.9 blocks a second, up and down with Space and Shift 7.5, with a soft start and a short glide when you let go. Rather stop at once? There is a switch for it in the settings window.
+  - Tab flies twice as fast until you let go of forward. The sprint key and a double tap on forward do the same. Change the key under "VAWE: fly faster" in the game's controls. With the mode off, and outside creative, Tab does what it always did.
+  - `//mcmode 1.3` sets another normal speed, and it is remembered; `//mcmode 1.3 4` sets the fast one too. F1 and F2 work as always. Turn the mode off and you get your old speed back.
+  - Come down with Shift until you stand, and you walk, at walking speed. Double tap Space to fly again; a single tap is a plain jump.
+  - Hold the button and glide along, and every block you pass gets exactly one stone, at any speed. Breaking goes the same way. The row stays in the layer of your first stone; climb while you look down and you get a pillar. Tools, food and wands work as in the game.
   - You reach 6 blocks instead of 5.
-  - `//mcmode` alone switches it on or off, and the chat says which it is now.
+  - With the big map open, Space and Shift still take you up and down.
 
 ## 1.23.5
 - A Minecraft build, and the first build with blocks from other mods, now says in the chat: expect anomalies, please report anomalies. What to send and where to find it is in the README.

@@ -603,6 +603,8 @@ Made by **Jason and Claude** (Anthropic's AI) at **Studio 0b10**.
 Thanks to Anego Studios for Vintage Story and its WorldEdit, and to the WorldEdit and FastAsyncWorldEdit projects for the inspiration.
 Not affiliated with or endorsed by Anthropic or Anego Studios.
 
+**NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+
 ## License
 
 Apache License 2.0, see `LICENSE` and `NOTICE`.
