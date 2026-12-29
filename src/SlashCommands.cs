@@ -221,6 +221,7 @@ namespace Vawe
             // ---- change blocks
             Add("set", "<pattern>", "Fill the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 0, "Set to"));
             Add("replace re rep", "[mask] <pattern> [share%]", "Swap blocks in the selection (without a mask: everything but air). //replace 003 036 20% swaps a random fifth of them.", "", OnReplace);
+            AddRestoneCommand();
             Add("walls", "<pattern>", "The four sides of the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 1, "Walls of"));
             Add("outline faces", "<pattern>", "All six sides of the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 2, "Outline of"));
             Add("overlay", "<pattern>", "One layer on top of the ground in the selection.", "", OnOverlay);
@@ -267,6 +268,9 @@ namespace Vawe
             // answered by the menus on the player's own PC (LevelFlight), so this one only runs without them
             Add("mcmode", "", "My Creative Mode on or off, for you alone: in creative, WASD keeps your height, Space and Shift go up and down, both together hang still and crouch, Tab flies twice as fast, Shift down to the ground to walk, double tap Space to fly, and you reach 6 blocks. Hold the button and glide: one stone for each block you pass. With a number, as in //mcmode 1.3, it sets your normal flying speed. Needs VAWE in your own Mods folder.", "",
                 (a, w) => No("My Creative Mode runs on your own PC: put the VAWE zip in your own Mods folder too, then type //mcmode again."));
+            // the same: BuilderLight answers it on the player's own PC
+            Add("light", "[blocks|area|off]", "Let there be //light. A strong light around you that comes along, in creative and spectator, for building at night and in dark halls. It reaches 100 blocks; //light 200 sets another distance. //light area lights the marked area and stays there. //light again, or //light off, puts it out. Only you see it, no block changes. Needs VAWE in your own Mods folder.", "",
+                (a, w) => No("The light runs on your own PC: put the VAWE zip in your own Mods folder too, then type //light again."));
             Add("help ?", "[command]", "This list, or one command in detail.", "", (a, w) =>
             {
                 if (w.Count == 0) return Ok("VAWE's // commands work as in WorldEdit: " + string.Join(", ", slashCommands.Select(c => "//" + c.Name)) + ".\n//help <command> explains one.");

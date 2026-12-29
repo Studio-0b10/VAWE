@@ -2238,6 +2238,7 @@ namespace Vawe
             CommitSeams();
             ApplyBlockEntities(blockEntities);
             ApplyLooks();
+            job.Changed += restoned;
             RunAfterPlaced();
             NoteTakenAlong(job, beside);
             TidyMultiblocks(job, cell, oldControllers);

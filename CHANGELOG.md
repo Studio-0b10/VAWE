@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.24.1
+## 1.25.0
 - **My Creative Mode** (`//mcmode` or Ctrl+Shift+F) now covers all of moving about in creative. It is off until you turn it on.
   - W, A, S and D keep your height, wherever you look. Normal flight is 10.9 blocks a second, up and down with Space and Shift 7.5, with a soft start and a short glide when you let go. Rather stop at once? There is a switch for it in the settings window.
   - Tab flies twice as fast until you let go of forward. The sprint key and a double tap on forward do the same. Change the key under "VAWE: fly faster" in the game's controls. With the mode off, and outside creative, Tab does what it always did.
@@ -10,6 +10,14 @@
   - Hold the button and glide along, and every block you pass gets exactly one stone, at any speed. Breaking goes the same way. The row stays in the layer of your first stone; climb while you look down and you get a pillar. Tools, food and wands work as in the game.
   - You reach 6 blocks instead of 5.
   - With the big map open, Space and Shift still take you up and down.
+- Let there be **`//light`**. A strong light around you that comes along while you build, in creative and spectator. It reaches 100 blocks, or as many as you say with `//light 200`, shines into dark halls too, and shows stone in its true colors. The sky stays night.
+  - `//light area` lights the marked area and stays there, wherever you go. `//light` again, or `//light off`, puts it out. So does leaving creative or the world.
+  - Only you see it, and it works on any server. No block is placed and nothing is saved.
+- **`//restone blue red`**: one stone becomes another in the whole selection, in every shape at once. Blocks, stairs, slabs and fences change, and so do pieces of other mods that keep their stone inside: pillars, windows, roofs, both halves of a slab pair, and the stones in chiseled blocks. Glass, wood, metal, other stones and whatever lies in a chest stay.
+  - The finish stays: ashlar becomes ashlar, cracked becomes cracked. `//restone cracked blue red` changes only the cracked stone.
+  - `//restone red` changes the stone you look at, in that finish. `//restone` alone takes the new stone from your hand. `hand`, block codes and block numbers work too, and then one finish can become another.
+  - Where the new stone lacks a finish or a shape, the old one stays, and VAWE says which and how many. If a word fits several stones, it asks which. `red` alone means jasper where the game has it, because red marble is the color of sand; say `redmarble` for that one.
+  - One `//undo` takes it all back. An undo now also counts the blocks that only got their old stone back inside.
 - Fixed: in single player, a world you left stayed in memory when you opened another one. In the second world, support beams could be left out and typed coordinates could be read wrong if it had another size.
 
 ## 1.23.5

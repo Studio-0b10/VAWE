@@ -393,6 +393,12 @@
     },
     {
       "group": "// commands",
+      "syntax": "//restone [old stone] [new stone]",
+      "text": "One stone becomes another in every shape at once: blocks, stairs, slabs, and pieces that keep their stone inside, such as pillars, windows, roofs and chiseled blocks. //restone blue red changes all blue stone and keeps each finish, //restone cracked blue red only the cracked. With one stone, the old one is what you look at; with none, the new one is in your hand.",
+      "example": "//restone"
+    },
+    {
+      "group": "// commands",
       "syntax": "//walls <pattern>",
       "text": "The sides of the selection. Follows a cylinder's round wall.",
       "example": "//walls stone"
@@ -648,6 +654,12 @@
       "syntax": "//mcmode",
       "text": "My Creative Mode, on or off. WASD keeps your height, Space and Shift go up and down, both together hang still and crouch, Tab flies twice as fast, Shift down to the ground to walk, double tap Space to fly. You reach 6 blocks. Only for you, and only with VAWE in your own Mods folder.",
       "example": "//mcmode"
+    },
+    {
+      "group": "// commands",
+      "syntax": "//light [blocks|area|off]",
+      "text": "Let there be //light. A strong light around you that comes along, in creative and spectator. It reaches 100 blocks unless you give a number. //light area lights the marked area and stays there. Only you see it, no block changes, and only with VAWE in your own Mods folder.",
+      "example": "//light"
     },
     {
       "group": "Build by hand",

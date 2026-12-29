@@ -1,3 +1,4 @@
+using Vintagestory.GameContent;
 using System;
 using System.Collections.Generic;
 using Vintagestory.API.Common;
@@ -16,6 +17,7 @@ namespace Vawe
         /// </summary>
         void PutLook(IBulkBlockAccessor ba, IBlockAccessor acc, BlockPos pos, Block block, Look look)
         {
+            if (look.Change != null) { Put(ba, acc, pos, -1, -1); looksToSet.Add((pos.Copy(), look, null)); return; }
             var old = acc.GetBlock(pos, BlockLayersAccess.Solid);
             var tree = Look.TreeAt(acc, pos, old);
             if (old.BlockId == block.BlockId && tree != null)
@@ -42,20 +44,30 @@ namespace Vawe
             foreach (var (pos, data, schem) in saved)
             {
                 var now = acc.GetBlock(pos, BlockLayersAccess.Solid);
-                if (!Look.MayHave(now) || ba.StagedBlocks.TryGetValue(pos, out var staged) && staged.NewSolidBlockId >= 0 && staged.NewSolidBlockId != now.BlockId) continue;
-                try { if (Look.At(acc, pos, now) != Look.Of(schem.DecodeBlockEntityData(data))) n++; } catch { } // unreadable: ApplyBlockEntities says so
+                if (ba.StagedBlocks.TryGetValue(pos, out var staged) && staged.NewSolidBlockId >= 0 && staged.NewSolidBlockId != now.BlockId) continue;
+                try
+                {
+                    var was = schem.DecodeBlockEntityData(data);
+                    bool chiseled = acc.GetBlockEntity(pos) is BlockEntityMicroBlock;
+                    if (Look.MayHave(now) && Look.At(acc, pos, now) != Look.Of(was) || SavedAt(acc, pos) is ITreeAttribute tree && StonesIn(tree, chiseled) != StonesIn(was, chiseled)) n++;
+                }
+                catch { } // unreadable: ApplyBlockEntities says so
             }
             return n;
         }
 
+        int restoned; // spots //restone changed in this piece
+
         /// <summary>Right after the blocks are in: whoever did not take the look from the item gets it now.</summary>
         void ApplyLooks()
         {
+            restoned = 0;
             var acc = sapi.World.BlockAccessor;
             foreach (var (pos, look, keep) in looksToSet)
             {
                 try
                 {
+                    if (look.Change != null) { if (RestoneAt(look.Change, pos, true)) restoned++; continue; }
                     var be = acc.GetBlockEntity(pos);
                     if (be == null) continue;
                     var tree = keep;
