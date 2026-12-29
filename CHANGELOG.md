@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.0-dev.8
+
+- My Creative Mode: the double tap on Space has more time, 350 ms from the first press to the second (the game gives 200 ms from letting go), to take off and to stop flying, also in a jump or a fall. Other keys you let go of in between no longer spoil it, and a flurry of taps switches once instead of on and off again.
+
 ## 1.24.0-dev.7
 
 - My Creative Mode: Space and Shift together hang you still in the air, crouched, so you can change a window or a pillar with a crouch click. Shift alone still sinks, and its clicks are crouch clicks too.

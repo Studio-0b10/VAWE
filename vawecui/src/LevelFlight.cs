@@ -47,6 +47,7 @@ namespace Vawe.Cui
         bool lookedForWorldEdit;
 
         long listener;
+        bool flySwitched; // by the taps going on now
         bool fastHeld, latched, forwardDown; // latched: fast until forward is let go
         bool wantSprint, wantJump, wantSneak; // held for the player where the game would let go
         long lastForwardMs = -10000, lastFlyTapMs = -10000, lastLandMs = -10000;
@@ -122,11 +123,16 @@ namespace Vawe.Cui
         {
             if (!On(out _) || !AtTheKeys) return;
             long now = capi.ElapsedMilliseconds;
-            var fly = Mapped("fly");
-            if (fly?.SecondKeyCode is int second && e.KeyCode == fly.KeyCode && e.KeyCode2 == second)
+            // The game gives 200 ms from letting go to the next press, and any other key let go of in between spoils it. Here it is 350 ms from press to press, whatever the
+            // other keys do. A flurry of taps switches once: only after a pause can the next double tap switch it back
+            var flyKey = capi.Input.GetHotKeyByCode("fly");
+            if (flyKey?.Handler != null && flyKey.CurrentMapping is KeyCombination fly && fly.SecondKeyCode == fly.KeyCode && e.KeyCode == fly.KeyCode && !fly.Alt && !fly.Ctrl && !fly.Shift
+                && e.KeyCode < capi.Input.KeyboardKeyStateRaw.Length && !capi.Input.KeyboardKeyStateRaw[e.KeyCode]) // not the keyboard repeating a held key
             {
-                // the third of three quick taps is not a second double tap, or it would undo the first
-                if (now - lastFlyTapMs < DoubleTapMs) e.KeyCode2 = 0; else lastFlyTapMs = now;
+                e.KeyCode2 = 0;
+                if (now - lastFlyTapMs > DoubleTapMs) flySwitched = false;
+                else if (!flySwitched) { flySwitched = true; flyKey.Handler(fly); }
+                lastFlyTapMs = now;
             }
             if (Mapped("walkforward") is KeyCombination w && e.KeyCode == w.KeyCode && !forwardDown)
             {
