@@ -10,6 +10,7 @@
   - Hold the button and glide along, and every block you pass gets exactly one stone, at any speed. Breaking goes the same way. The row stays in the layer of your first stone; climb while you look down and you get a pillar. Tools, food and wands work as in the game.
   - You reach 6 blocks instead of 5.
   - With the big map open, Space and Shift still take you up and down.
+- Fixed: in single player, a world you left stayed in memory when you opened another one. In the second world, support beams could be left out and typed coordinates could be read wrong if it had another size.
 
 ## 1.23.5
 - A Minecraft build, and the first build with blocks from other mods, now says in the chat: expect anomalies, please report anomalies. What to send and where to find it is in the README.

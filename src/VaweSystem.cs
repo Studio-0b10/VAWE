@@ -45,6 +45,7 @@ namespace Vawe
             api.StoreModConfig(cfg, ConfigFile);
 
             BlockMask.World = api.World;
+            Coords.MapSizeX = Coords.MapSizeZ = 0; // asked for when the world runs; another world can have another size
             Look.Use(cfg.LookAttributes);
             Mirrors.KeepUpright = cfg.KeepUpright;
             RegisterCommands();

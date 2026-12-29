@@ -130,6 +130,9 @@ namespace Vawe.Mc
             }
         }
 
+        /// <summary>This world closes: the list belongs to it, and would keep it in memory.</summary>
+        public static void Forget(ICoreServerAPI sapi) { lock (liveLock) if (liveOf == sapi) { live = null; liveOf = null; } }
+
         // ------------------------------------------------------------------ converting
 
         /// <summary>For files that are already on the server.</summary>

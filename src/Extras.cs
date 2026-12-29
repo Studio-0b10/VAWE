@@ -21,11 +21,14 @@ namespace Vawe
         // ------------------------------------------------------------------ support beams
 
         static ModSystemSupportBeamPlacer sbp;
-        static bool sbpTried;
+        static ICoreServerAPI sbpOf; // the world it was asked for: single player can open another one in the same run
+
+        /// <summary>This world closes: nothing may hold on to it, or it stays in memory.</summary>
+        internal static void Forget(ICoreServerAPI sapi) { if (sbpOf == sapi) { sbp = null; sbpOf = null; } }
 
         static ModSystemSupportBeamPlacer Placer(ICoreServerAPI sapi)
         {
-            if (!sbpTried) { sbpTried = true; try { sbp = sapi.ModLoader.GetModSystem<ModSystemSupportBeamPlacer>(); } catch { sbp = null; } }
+            if (sbpOf != sapi) { sbpOf = sapi; try { sbp = sapi.ModLoader.GetModSystem<ModSystemSupportBeamPlacer>(); } catch { sbp = null; } }
             return sbp;
         }
 

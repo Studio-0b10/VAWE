@@ -94,7 +94,21 @@ namespace Vawe
             harmony?.UnpatchAll("vawe");
             harmony = null;
             if (guard == this) guard = null;
+            LetGoOfWorld();
             base.Dispose();
+        }
+
+        /// <summary>In single player the program runs on after a world is closed. One lasting field that leads to the closed world keeps all of it in memory, gigabytes with a full pack.</summary>
+        void LetGoOfWorld()
+        {
+            if (sapi == null) return;
+            VaweExtras.Forget(sapi);
+            Mc.McImport.Forget(sapi);
+            if (BlockMask.World != sapi.World) return; // a newer world has these already
+            BlockMask.World = null;
+            BlockPattern.Numbers = null;
+            Mirrors.Forget();
+            Coords.MapSizeX = Coords.MapSizeZ = 0;
         }
 
         // ------------------------------------------------------------------ the hooks (false = the game's own code is skipped)
