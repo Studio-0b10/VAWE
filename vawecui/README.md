@@ -36,7 +36,7 @@ The on-screen side of [VAWE](../README.md) (Vintage Async WorldEdit): it shows w
 | Manual | Every command with a one-line explanation and an example, the guides (block mixes, masks, batch lists), search, and Copy (or Try it, for commands that change nothing). Made from VAWE's README when the mod is built, so they always match |
 | Server settings | The server's `vawe.json` values with what each one does (VAWE 1.8+) |
 | Classic mode | Hides the wizard and manual for players who want just the commands |
-| My Creative Mode (`//mcmode` or Ctrl+Shift+F) | Flying in creative the way your fingers expect: forward and back stay level wherever you look, Space and Shift go up and down at full speed. In creative you also reach 5 blocks, instead of the 100 the game gives; the magic wand and the built-in WorldEdit tools keep their long reach. Only for you, and only in creative (flying also in spectator). It stays as you left it, also after a restart. The game's own `.lockfly` and gliding are left alone |
+| My Creative Mode (`//mcmode` or Ctrl+Shift+F) | Flying in creative the way your fingers expect: WASD keeps your height wherever you look, also with the map open, and Space and Shift go up and down at full speed. Tab (or the sprint key, or a double tap on forward) flies twice as fast until you let go of forward. A short tap is a small step at any flying speed, and letting go stops you. Shift down onto the ground puts you on your feet, at walking speed; double tap Space to fly again. In creative you also reach 5 blocks, instead of the 100 the game gives; the magic wand and the built-in WorldEdit tools keep their long reach. Only for you, and only in creative (flying also in spectator). It stays as you left it, also after a restart. The game's own `.lockfly` and gliding are left alone |
 | Wand look | A sharper wizard staff (its own model: a gnarled staff with a glowing blue gem held in four claws, blue sparks, its own name and tooltip), or pick your own look for the magic wand: what the server chose, staff, axe or vanilla. Only you see your choice |
 
 Hold a job with `/vawe preview on`: your next paste, fill or shape waits with its box, outline or ghost until you build or drop it.
@@ -59,6 +59,7 @@ All are Ctrl+Shift plus a key, and can be changed in the game's Controls setting
 | Ctrl+Shift+M | Open the wizard and manual |
 | Ctrl+Shift+G | Open the ghost panel (build by hand) |
 | Ctrl+Shift+F | My Creative Mode on or off (`//mcmode`) |
+| Tab | Fly faster, only in My Creative Mode. Everywhere else Tab does what it always did |
 | Ctrl+Shift+Up / Down | With no preview up, build-by-hand ghost: one layer up or down (`/vawe ghost next`, `prev`) |
 
 ## Settings

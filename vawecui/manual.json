@@ -562,13 +562,13 @@
     {
       "group": "// commands",
       "syntax": "//undo [times]",
-      "text": "Take back your last edits, or do them again.",
+      "text": "Take back your last edits, or do them again. It keeps 25 small edits for each player and the 15 newest big ones (20,000 blocks and up) on the server; UndoJobsKept in ModConfig/vawe.json raises that.",
       "example": "//undo"
     },
     {
       "group": "// commands",
       "syntax": "//redo [times]",
-      "text": "Take back your last edits, or do them again.",
+      "text": "Take back your last edits, or do them again. It keeps 25 small edits for each player and the 15 newest big ones (20,000 blocks and up) on the server; UndoJobsKept in ModConfig/vawe.json raises that.",
       "example": "//redo"
     },
     {
@@ -646,7 +646,7 @@
     {
       "group": "// commands",
       "syntax": "//mcmode [on|off]",
-      "text": "My Creative Mode, on or off. In creative flight, forward stays level wherever you look, up and down go at full speed, and you reach 5 blocks. Only for you, and only with VAWE in your own Mods folder.",
+      "text": "My Creative Mode, on or off. WASD keeps your height, Space and Shift go up and down, Tab flies faster, Shift down to the ground to walk, double tap Space to fly. You reach 5 blocks. Only for you, and only with VAWE in your own Mods folder.",
       "example": "//mcmode"
     },
     {
@@ -705,11 +705,7 @@
     },
     {
       "title": "Upside down",
-      "text": "//copy, //flip up, fly up, //paste. The build turns over around your feet, so it hangs below you: the chat says how many blocks to fly up first. Stairs, slabs, doors, trapdoors and wall sheets turn over with the build. Things the game has no upside-down version of stay upright: roof slopes, beds, chests, signs and other furniture. A torch that stood on the floor drops off. //flip up again turns the clipboard back."
-    },
-    {
-      "title": "Move a ghost to where you stand",
-      "text": "A little: Ctrl+Shift+arrow keys move the ghost one block, Ctrl+Shift+Page Up and Page Down lift and lower it, Ctrl+Shift+R turns it.\n\nFurther away:\n1. Drop it: Ctrl+Shift+Backspace.\n2. Walk to the new spot and open the menu (Ctrl+Shift+M). It takes the spot you stand on by itself.\n3. Show the preview again.\n\nWith the ghost still up you can also walk, open the menu, press Use my spot and then Preview this instead.\n\nNumbers you typed yourself stay until you press Use my spot. The line under the numbers says which spot is used."
+      "text": "//copy, //flip up, fly up, //paste. The build turns over around your feet, so it hangs below you; the chat says how many blocks to fly up. Turning a build upside down works for walls, stairs, slabs and doors. Furniture, roof slopes and many modded pieces have no upside-down version yet, so we don't recommend it for finished buildings for now. Those pieces stay upright: roof slopes, beds, chests, signs, and the windows and pillars of mods. //flip up tells you how many there are before you paste. A torch that stood on the floor drops off. //flip up again turns the clipboard back."
     },
     {
       "title": "Before you paste a big build",
@@ -845,7 +841,7 @@
     {
       "name": "UndoJobsKept",
       "default": "15",
-      "text": "How many big edits (20,000 blocks and up) can be undone; a whole batch or script is one step. Undo data is on disk, not in memory"
+      "text": "How many big edits (20,000 blocks and up) can be undone; a whole batch or script is one step. Want more? Raise this. Undo data is on disk, not in memory"
     },
     {
       "name": "UndoDiskMB",

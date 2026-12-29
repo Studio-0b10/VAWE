@@ -5,6 +5,7 @@ using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
 
 namespace Vawe.Cui
 {
@@ -12,6 +13,10 @@ namespace Vawe.Cui
     /// My Creative Mode, "MC mode" for short: while you fly in Creative or Spectator, forward and backward stay level wherever you look, and up and
     /// down go at full flying speed (the game gives them half). Only on this player's own screen: nothing is asked of the server and
     /// the game's own axis lock is left as it is, so it survives a rejoin and a change of game mode. Gliding, walking and swimming don't change.
+    /// The keys: Tab (its own entry in the controls screen), the sprint key or a double tap on forward make you go twice as fast until you let go
+    /// of forward. A short tap is a small step at any flying speed, and letting go stops you. Coming down with Shift until you stand puts you on your
+    /// feet; only the game's own double tap on jump makes you fly again. On foot in Creative you walk at walking speed, whatever the flying speed is.
+    /// With only the big map open, jump and sneak still take you up and down.
     /// In Creative you also reach only as far as an arm would (the game gives 100 blocks). The game's own reach setting is never touched, so
     /// off means exactly what the player had before. The magic wand and the built-in WorldEdit tools keep their long reach.
     /// </summary>
@@ -20,6 +25,11 @@ namespace Vawe.Cui
         const string HarmonyId = "vawecui-flight";
         /// <summary>How far you can place, break and use in creative with the switch on, in blocks from your eyes.</summary>
         public const float Reach = 5f;
+        /// <summary>Its own entry in the game's controls screen. Outside My Creative Mode the key goes to whatever else is on it.</summary>
+        public const string FastKey = "vawecui-fast";
+        const float Faster = 2f;
+        const float StepSeconds = 0.2f, SpeedUpSeconds = 0.4f; // so long a press moves you as at flying speed 1, then it grows to the speed you set
+        const int DoubleTapMs = 350;
         static LevelFlight active;
 
         readonly ICoreClientAPI capi;
@@ -28,16 +38,28 @@ namespace Vawe.Cui
         object worldEdit;          // the game's own WorldEdit, for the tools that work at a distance
         bool lookedForWorldEdit;
 
+        long listener;
+        bool fastHeld, latched, forwardDown; // latched: fast until forward is let go
+        bool wantSprint, wantJump, wantSneak; // held for the player where the game would let go
+        long lastForwardMs = -10000, lastFlyTapMs = -10000, lastLandMs = -10000;
+        float sinceMove, sinceClimb, ownPace = 1;
+
         public LevelFlight(ICoreClientAPI capi, CuiSystem sys)
         {
             this.capi = capi; this.sys = sys;
             active = this;
             capi.Event.OnSendChatMessage += OnChat;
+            capi.Event.KeyDown += OnKeyDown;
+            capi.Event.KeyUp += OnKeyUp;
+            capi.Input.InWorldAction += KeepHeld;
+            listener = capi.Event.RegisterGameTickListener(Tick, 20);
             harmony = new Harmony(HarmonyId);
             try
             {
                 harmony.Patch(AccessTools.Method(typeof(EntityControls), nameof(EntityControls.CalcMovementVectors)), prefix: new HarmonyMethod(typeof(LevelFlight), nameof(Steer)));
                 harmony.Patch(AccessTools.Method(typeof(PModuleInAir), nameof(PModuleInAir.ApplyFlying)), postfix: new HarmonyMethod(typeof(LevelFlight), nameof(Climb)));
+                harmony.Patch(AccessTools.Method(typeof(PModuleOnGround), nameof(PModuleOnGround.Applicable)), prefix: new HarmonyMethod(typeof(LevelFlight), nameof(NoWalking)));
+                harmony.Patch(AccessTools.Method(typeof(EntityBehaviorPlayerPhysics), "HandleSteppingOnBlocks"), prefix: new HarmonyMethod(typeof(LevelFlight), nameof(NoSteppingUp)));
             }
             catch (Exception e) { capi.Logger.Warning("[vawecui] My Creative Mode is not possible with this game version: " + e.Message); }
             try
@@ -56,19 +78,164 @@ namespace Vawe.Cui
             return me?.Entity != null && c == me.Entity.Controls && c.IsFlying && !c.Gliding && me.WorldData.FreeMove;
         }
 
-        /// <summary>Before the game works out where the keys lead: the same as its own lock on up and down. The game sets the lock anew every tick, so it is gone as soon as the switch is off.</summary>
-        static void Steer(EntityControls __instance)
+        /// <summary>The switch is on, and this player is on their own feet or wings in Creative or Spectator.</summary>
+        bool On(out IClientPlayer me)
         {
-            if (active?.Flies(__instance) == true && __instance.FlyPlaneLock == EnumFreeMovAxisLock.None) __instance.FlyPlaneLock = EnumFreeMovAxisLock.Y;
+            me = capi.World?.Player;
+            return sys.Cfg.MyCreativeMode && me?.Entity != null && me.WorldData != null && me.Entity.MountedOn == null
+                && me.WorldData.CurrentGameMode is EnumGameMode.Creative or EnumGameMode.Spectator;
         }
 
-        /// <summary>The game has just moved the player up or down at half speed: add the other half.</summary>
+        bool Walks(EntityControls c) => On(out var me) && c == me.Entity.Controls && !c.IsFlying && !c.Gliding && !me.WorldData.FreeMove;
+
+        /// <summary>Only the big map is open: the game lets you walk with it but takes jump and sneak away. Any other window keeps its keys (Shift-click in the inventory).</summary>
+        bool OnlyTheMapIsOpen()
+        {
+            bool map = false;
+            foreach (var g in capi.Gui.OpenedGuis)
+            {
+                if (g.DialogType != EnumDialogType.Dialog) continue;
+                if (g is not GuiDialogWorldMap) return false;
+                map = true;
+            }
+            return map;
+        }
+
+        bool AtTheKeys => capi.Input.MouseGrabbed || OnlyTheMapIsOpen();
+
+        KeyCombination Mapped(string code) => capi.Input.GetHotKeyByCode(code)?.CurrentMapping;
+        bool Pressed(string code) => Mapped(code) is KeyCombination k && k.KeyCode >= 0 && k.KeyCode < capi.Input.KeyboardKeyState.Length && capi.Input.KeyboardKeyState[k.KeyCode];
+
+        /// <summary>Comes before every other use of the key, so nothing else on Tab (the chat window, picking a monster) answers while you build.</summary>
+        void OnKeyDown(KeyEvent e)
+        {
+            if (!On(out _) || !AtTheKeys) return;
+            long now = capi.ElapsedMilliseconds;
+            var fly = Mapped("fly");
+            if (fly?.SecondKeyCode is int second && e.KeyCode == fly.KeyCode && e.KeyCode2 == second)
+            {
+                // the third of three quick taps is not a second double tap, or it would undo the first
+                if (now - lastFlyTapMs < DoubleTapMs) e.KeyCode2 = 0; else lastFlyTapMs = now;
+            }
+            if (Mapped("walkforward") is KeyCombination w && e.KeyCode == w.KeyCode && !forwardDown)
+            {
+                forwardDown = true;
+                if (now - lastForwardMs < DoubleTapMs) latched = true;
+                lastForwardMs = now;
+            }
+            if (Mapped(FastKey) is KeyCombination f && e.KeyCode == f.KeyCode && e.AltPressed == f.Alt && (e.CtrlPressed || !f.Ctrl))
+            {
+                fastHeld = true;
+                e.Handled = true;
+            }
+        }
+
+        void OnKeyUp(KeyEvent e)
+        {
+            if (e.KeyCode == Mapped("walkforward")?.KeyCode) forwardDown = false;
+            if (e.KeyCode == Mapped(FastKey)?.KeyCode) fastHeld = false;
+        }
+
+        /// <summary>The game sets the controls from the keys every 20 ms; this comes right after it.</summary>
+        void Tick(float dt)
+        {
+            wantSprint = wantJump = wantSneak = false;
+            if (!On(out var me)) { fastHeld = latched = false; return; }
+            var c = me.Entity.Controls;
+            bool flying = Flies(c), keys = AtTheKeys;
+            if (!c.Forward && !Pressed("walkforward") || c.Sneak && !flying) latched = false;
+            else if (keys && (fastHeld || Pressed("sprint"))) latched = true;
+
+            if (flying)
+            {
+                if (keys && !capi.Input.MouseGrabbed)
+                {
+                    if (wantJump = Pressed("jump")) c.Jump = true;
+                    if (wantSneak = Pressed("sneak")) c.Sneak = true;
+                }
+                // set down with Shift: on your feet. Skimming the ground without Shift keeps you flying
+                if (c.Down && !c.Up && me.Entity.OnGround && !me.Entity.Swimming && !me.WorldData.NoClip && capi.ElapsedMilliseconds - lastLandMs > 1000
+                    && capi.Input.GetHotKeyByCode("fly") is HotKey fly && fly.Handler != null)
+                {
+                    lastLandMs = capi.ElapsedMilliseconds;
+                    fly.Handler(fly.CurrentMapping);
+                }
+            }
+            else if (Walks(c))
+            {
+                c.MovespeedMultiplier = 1; // footsteps and head bobbing go by this too
+                if (wantSprint = keys && c.Forward && (latched || fastHeld)) c.Sprint = true;
+            }
+        }
+
+        /// <summary>The game is about to let go of a key this class holds for the player.</summary>
+        void KeepHeld(EnumEntityAction action, bool on, ref EnumHandling handled)
+        {
+            if (!on && (action == EnumEntityAction.Sprint && wantSprint || action == EnumEntityAction.Jump && wantJump || action == EnumEntityAction.Sneak && wantSneak))
+                handled = EnumHandling.PreventDefault;
+        }
+
+        /// <summary>The flying speed after a key has been down for so long: a tap is a small step, whatever speed is set.</summary>
+        static float Pace(float full, float held) => full <= 1 ? full : 1 + (full - 1) * GameMath.Clamp((held - StepSeconds) / SpeedUpSeconds, 0, 1);
+
+        /// <summary>Before the game works out where the keys lead: the same as its own lock on up and down. The game sets the lock and the speed anew every tick, so both are gone as soon as the switch is off.</summary>
+        static void Steer(EntityControls __instance, float dt)
+        {
+            var a = active;
+            if (a == null) return;
+            var c = __instance;
+            if (a.Flies(c))
+            {
+                if (c.FlyPlaneLock == EnumFreeMovAxisLock.None) c.FlyPlaneLock = EnumFreeMovAxisLock.Y;
+                a.sinceMove = c.TriesToMove ? a.sinceMove + dt : 0;
+                a.ownPace = c.MovespeedMultiplier;
+                c.MovespeedMultiplier = Pace(a.ownPace * (a.latched || a.fastHeld ? Faster : 1), a.sinceMove);
+            }
+            else if (a.Walks(c)) c.MovespeedMultiplier = 1;
+        }
+
+        /// <summary>The game has just pushed the player along: make up and down as fast as sideways, and stop what no key asks for.</summary>
         static void Climb(float dt, EntityPos pos, EntityControls controls)
         {
-            if (controls.Up == controls.Down || active?.Flies(controls) != true) return;
-            if (controls.Up && pos.Y % 32768 > 24576) return; // the game's own ceiling for flying
-            pos.Motion.Y += Math.Min(0.2f, dt) * GlobalConstants.BaseMoveSpeed * controls.MovespeedMultiplier / 2f * (controls.Up ? 1 : -1);
+            var a = active;
+            var c = controls;
+            if (a?.Flies(c) != true) return;
+            var m = pos.Motion;
+            if (c.Up == c.Down)
+            {
+                a.sinceClimb = 0;
+                m.Y = Math.Abs(m.Y) < 0.01 ? 0 : m.Y * Brake(m.Y, dt); // exactly level: commands count from where you stand
+            }
+            else
+            {
+                a.sinceClimb += dt;
+                float pace = Pace(a.ownPace * (a.fastHeld ? Faster : 1), a.sinceClimb);
+                float gave = c.MovespeedMultiplier / 2f; // what the game added
+                if (c.Down || pos.Y % 32768 <= 24576) // the game's own ceiling for flying
+                    m.Y += Math.Min(0.2f, dt) * GlobalConstants.BaseMoveSpeed * (pace - gave) * (c.Up ? 1 : -1);
+            }
+            // the part of the movement along the pressed direction stays, the rest is stopped
+            double fx = c.FlyVector.X, fz = c.FlyVector.Z, len = Math.Sqrt(fx * fx + fz * fz), along = 0;
+            if (c.TriesToMove && len > 1e-9) { fx /= len; fz /= len; along = Math.Max(0, m.X * fx + m.Z * fz); }
+            double restX = m.X - fx * along, restZ = m.Z - fz * along;
+            double brake = Brake(Math.Sqrt(restX * restX + restZ * restZ), dt);
+            m.X = fx * along + restX * brake;
+            m.Z = fz * along + restZ * brake;
+            c.MovespeedMultiplier = a.ownPace;
         }
+
+        static double Brake(double speed, float dt) => Math.Pow(Math.Abs(speed) > 0.3 ? 0.4 : 0.7, dt * 60);
+
+        /// <summary>Touching the ground while flying is not walking: no footwork on top of the flight, no jump.</summary>
+        static bool NoWalking(EntityControls controls, ref bool __result)
+        {
+            if (active?.Flies(controls) != true) return true;
+            __result = false;
+            return false;
+        }
+
+        /// <summary>Nor do you climb steps while you skim over them: the height stays yours.</summary>
+        static bool NoSteppingUp(EntityControls controls, ref bool __result) => NoWalking(controls, ref __result);
 
         /// <summary>The game is about to work out which block the player points at: for that moment only, let it look no farther than an arm.</summary>
         static void ShortenReach(out float? __state)
@@ -124,12 +291,16 @@ namespace Vawe.Cui
             sys.Cfg.MyCreativeMode = on ?? !sys.Cfg.MyCreativeMode;
             sys.SaveConfig();
             sys.RaiseChanged();
-            return sys.Cfg.MyCreativeMode ? "VAWE: My Creative Mode is on. In creative flight, forward stays level wherever you look, up and down go at full speed, and you reach 5 blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
+            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, {Mapped(FastKey)} flies faster. Shift down to the ground to walk, double tap Space to fly again. You reach 5 blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
         }
 
         public void Dispose()
         {
             capi.Event.OnSendChatMessage -= OnChat;
+            capi.Event.KeyDown -= OnKeyDown;
+            capi.Event.KeyUp -= OnKeyUp;
+            capi.Input.InWorldAction -= KeepHeld;
+            capi.Event.UnregisterGameTickListener(listener);
             harmony?.UnpatchAll(HarmonyId);
             harmony = null;
             if (active == this) active = null;

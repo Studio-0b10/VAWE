@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <ModVersion>1.23.5</ModVersion>
+    <ModVersion>1.24.0-dev.1</ModVersion>
     <!-- Game install (read-only reference, never written to) -->
     <VintageStoryPath Condition="'$(VintageStoryPath)' == ''">$(APPDATA)\Vintagestory</VintageStoryPath>
     <ModOutDir>$(MSBuildProjectDirectory)\bin\mod</ModOutDir>
@@ -18,7 +18,7 @@
     <None Remove="assets/**" />
     <!-- One zip: the client UI (vawecui/src, was the separate VAWE CUI add-on) is compiled into the same dll.
          The server part only loads on servers, the UI only on clients (ShouldLoad). -->
-    <Compile Remove="vawecui/bin/**;vawecui/obj/**" />
+    <Compile Remove="vawecui/bin/**;vawecui/obj/**;tools/**" />
     <None Remove="vawecui/**" />
     <!-- The Minecraft converter shared with MC2VS (src/Mc/Core, copied by tools/sync-mc2vs.sh) -->
     <EmbeddedResource Include="src/Mc/Core/data/mod-blocks.json" LogicalName="mod-blocks.json" />

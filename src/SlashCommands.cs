@@ -265,7 +265,7 @@ namespace Vawe
             });
             AddBrushCommands();
             // answered by the menus on the player's own PC (LevelFlight), so this one only runs without them
-            Add("mcmode", "[on|off]", "My Creative Mode on or off, for you alone: in creative, forward stays level wherever you look, up and down go at full speed, and you reach 5 blocks. Needs VAWE in your own Mods folder.", "",
+            Add("mcmode", "[on|off]", "My Creative Mode on or off, for you alone: in creative, WASD keeps your height, Space and Shift go up and down, Tab flies faster, Shift down to the ground to walk, double tap Space to fly, and you reach 5 blocks. Needs VAWE in your own Mods folder.", "",
                 (a, w) => No("My Creative Mode runs on your own PC: put the VAWE zip in your own Mods folder too, then type //mcmode again."));
             Add("help ?", "[command]", "This list, or one command in detail.", "", (a, w) =>
             {

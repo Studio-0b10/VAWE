@@ -248,6 +248,7 @@ namespace Vawe.Cui
             Key("vawecui-slower", "VAWE: slower (/vawe speed), or lower the preview", GlKeys.PageDown, () => Preview.Move(0, 0, -1) || ChangeSpeed(-1));
             Key("vawecui-settings", "VAWE: open VAWE CUI settings", GlKeys.O, () => { if (settings.IsOpened()) settings.TryClose(); else settings.TryOpen(); return true; });
             Key("vawecui-flight", "VAWE: My Creative Mode (level flight) on or off", GlKeys.F, () => { Capi.ShowChatMessage(flight.Switch()); return true; });
+            inp.RegisterHotKey(LevelFlight.FastKey, "VAWE: fly faster (only in My Creative Mode)", GlKeys.Tab, HotkeyType.MovementControls); // read by LevelFlight itself
             Key("vawecui-wizard", "VAWE: open the wizard and manual", GlKeys.M, () => { if (Cfg.ClassicMode || State?.GhostOnly == true) return false; if (wizard.IsOpened()) wizard.TryClose(); else wizard.TryOpen(); return true; });
             Key("vawecui-ghost", "VAWE: open the ghost panel (build by hand)", GlKeys.G, () => { OpenGhostDialog(); return true; });
             Key("vawecui-ghostup", "VAWE: move the preview away from you, or the ghost a layer up", GlKeys.Up, () => { if (Preview.Move(1, 0, 0)) return true; if (Plan == null) return false; Command("ghost next"); return true; });
