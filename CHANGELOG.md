@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.25.0-dev.1
+
+- `//restone blue red`: one stone becomes another in the whole selection, in every shape at once. Blocks, stairs, slabs and fences change, and so do the pieces of other mods that you gave that stone with a click: pillars, windows, buttresses, roofs, balustrades, both halves of a slab pair, and the stones in chiseled blocks. Glass, wood, metal, other stones and whatever lies in a chest stay.
+  - The finish stays: ashlar becomes ashlar, cracked becomes cracked. `//restone cracked blue red` changes only the cracked stone.
+  - `//restone red` changes the stone you look at, in that finish. `//restone` alone takes the new stone from your hand. `hand`, block codes and block numbers work too, and then one finish can become another.
+  - Where the new stone lacks a finish or a shape, the old one stays, and VAWE says which and how many. If a word fits several stones, it asks which.
+  - One `//undo` takes it all back.
+- An undo now also counts the blocks that only got their old stone back inside.
+
 ## 1.24.0-dev.8
 
 - My Creative Mode: the double tap on Space has more time, 350 ms from the first press to the second (the game gives 200 ms from letting go), to take off and to stop flying, also in a jump or a fall. Other keys you let go of in between no longer spoil it, and a flurry of taps switches once instead of on and off again.

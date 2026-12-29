@@ -393,6 +393,12 @@
     },
     {
       "group": "// commands",
+      "syntax": "//restone [old stone] [new stone]",
+      "text": "One stone becomes another in every shape at once: blocks, stairs, slabs, and pieces that keep their stone inside, such as pillars, windows, roofs and chiseled blocks. //restone blue red changes all blue stone and keeps each finish, //restone cracked blue red only the cracked. With one stone, the old one is what you look at; with none, the new one is in your hand.",
+      "example": "//restone"
+    },
+    {
+      "group": "// commands",
       "syntax": "//walls <pattern>",
       "text": "The sides of the selection. Follows a cylinder's round wall.",
       "example": "//walls stone"

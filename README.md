@@ -20,10 +20,11 @@ It is in the spirit of FastAsyncWorldEdit from the Minecraft world, and works al
 ## Features
 
 **The // commands**
-- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and the rest, 60 in all, with the same arguments and flags.
+- **If you know WorldEdit, you already know this:** `//set`, `//replace`, `//copy`, `//paste`, `//stack`, `//undo`, `//brush` and the rest, 61 in all, with the same arguments and flags.
 - **Cylinder and sphere selections** with their real outline.
 - **Terrain tools:** smooth, naturalize, overlay, drain, fix water, snow, thaw and regen.
 - **Undo that puts back everything:** both layers of every spot, chest contents, decor and roof pieces included. `//redo` too.
+- **Change your mind about a stone:** `//restone blue red` turns one stone into another in every shape at once, stairs, slabs, pillars and windows included, and keeps each finish.
 - **Block numbers:** `//distr` gives each block in your selection a short number, so `//replace 003 036` does the job of two long names. A granite pillar and a marble one get their own, also when the mod keeps the stone inside the block.
 - **Vanishing walls:** mark blocks with the wand, sneak and right click a lever, and that lever makes them vanish and brings them back.
 
@@ -191,6 +192,7 @@ Coordinates:
 | `//schem save [-f] <name>`, `//schem load <name>`, `//schem list [filter]` | Clipboard to a file in the `WorldEdit` folder and back. Loads Minecraft files too. `-f` writes over an existing file. |
 | `//set <pattern>` | Fill the selection. |
 | `//replace [mask] <pattern> [share%]` | Swap blocks. Without a mask: everything that is not air. `//replace 003 036` works with block numbers, `//replace 003 036 20%` swaps a random fifth of them, and `003:2` means one variant. |
+| `//restone [old stone] [new stone]` | One stone becomes another in every shape at once: blocks, stairs, slabs, and pieces that keep their stone inside, such as pillars, windows, roofs and chiseled blocks. `//restone blue red` changes all blue stone and keeps each finish, `//restone cracked blue red` only the cracked. With one stone, the old one is what you look at; with none, the new one is in your hand. |
 | `//walls <pattern>` | The sides of the selection. Follows a cylinder's round wall. |
 | `//outline <pattern>` | All sides, top and bottom too. Alias `//faces`. |
 | `//overlay <pattern>` | One layer on top of the ground. |

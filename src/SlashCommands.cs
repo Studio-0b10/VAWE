@@ -221,6 +221,7 @@ namespace Vawe
             // ---- change blocks
             Add("set", "<pattern>", "Fill the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 0, "Set to"));
             Add("replace re rep", "[mask] <pattern> [share%]", "Swap blocks in the selection (without a mask: everything but air). //replace 003 036 20% swaps a random fifth of them.", "", OnReplace);
+            AddRestoneCommand();
             Add("walls", "<pattern>", "The four sides of the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 1, "Walls of"));
             Add("outline faces", "<pattern>", "All six sides of the selection.", "", (a, w) => w.Count != 1 ? null : FillSelection(a, w[0], null, 2, "Outline of"));
             Add("overlay", "<pattern>", "One layer on top of the ground in the selection.", "", OnOverlay);

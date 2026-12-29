@@ -31,6 +31,10 @@ namespace Vawe
             Text = string.Join(";", this.parts.Select(p => p.key + "=" + p.value));
         }
 
+        /// <summary>Not a look but a change of what is there (//restone): block, saved data and what hangs on it.</summary>
+        internal readonly Restone Change;
+        internal Look(Restone change) { Change = change; parts = Array.Empty<(string, string)>(); Text = ""; }
+
         /// <summary>Just the values, to read.</summary>
         public static string Plain(string text) => string.Join(" ", text.Split(';').Select(p => p[(p.IndexOf('=') + 1)..]).Select(v => v.StartsWith("game:") ? v[5..] : v));
 
