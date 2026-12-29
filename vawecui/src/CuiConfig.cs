@@ -31,10 +31,16 @@ namespace Vawe.Cui
         /// <summary>In Creative: the number to type for a block, on its tooltip and when you look at it.</summary>
         public bool BlockNumbers = true;
 
-        /// <summary>My Creative Mode (//mcmode). In Creative or Spectator: WASD keeps your height, Tab flies faster, a tap is a small step, Shift down to the ground to walk.</summary>
+        /// <summary>My Creative Mode (//mcmode). In Creative or Spectator: WASD keeps your height, Tab flies twice as fast, Shift down to the ground to walk.</summary>
         public bool MyCreativeMode = false;
         /// <summary>Normal flying speed in My Creative Mode, by the numbers F1 and F2 show (//mcmode 1.3 sets it). 0: VAWE's own, about 1.03.</summary>
         public float NormalSpeed = 0;
+        /// <summary>The speed Tab takes you to, in the same numbers. 0: twice the normal one. Faster than half of it, Tab doubles your own speed.</summary>
+        public float FastSpeed = 0;
+        /// <summary>How far you reach in My Creative Mode, in blocks from your eyes. 0: VAWE's own, 6.</summary>
+        public float Reach = 0;
+        /// <summary>In My Creative Mode you glide on a little when you let go of a key. true: you stop within a block instead.</summary>
+        public bool StopAtOnce = false;
         /// <summary>Kept by My Creative Mode: the flying speed to give back when it goes off. 0: nothing to give back.</summary>
         public float SpeedBefore = 0;
         /// <summary>Kept by My Creative Mode: the normal flying speed it has set.</summary>

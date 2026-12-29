@@ -265,7 +265,7 @@ namespace Vawe
             });
             AddBrushCommands();
             // answered by the menus on the player's own PC (LevelFlight), so this one only runs without them
-            Add("mcmode", "", "My Creative Mode on or off, for you alone: in creative, WASD keeps your height, Space and Shift go up and down, Tab flies faster, Shift down to the ground to walk, double tap Space to fly, and you reach 6 blocks. Hold the button and glide: one stone for each block you pass. With a number, as in //mcmode 1.3, it sets your normal flying speed. Needs VAWE in your own Mods folder.", "",
+            Add("mcmode", "", "My Creative Mode on or off, for you alone: in creative, WASD keeps your height, Space and Shift go up and down, Tab flies twice as fast, Shift down to the ground to walk, double tap Space to fly, and you reach 6 blocks. Hold the button and glide: one stone for each block you pass. With a number, as in //mcmode 1.3, it sets your normal flying speed. Needs VAWE in your own Mods folder.", "",
                 (a, w) => No("My Creative Mode runs on your own PC: put the VAWE zip in your own Mods folder too, then type //mcmode again."));
             Add("help ?", "[command]", "This list, or one command in detail.", "", (a, w) =>
             {

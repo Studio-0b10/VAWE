@@ -29,6 +29,7 @@ namespace Vawe.Cui
                 LookSetting.Switch("Menu folds away when a preview shows", () => cfg.FoldForPreview, v => cfg.FoldForPreview = v),
                 LookSetting.Head("Creative"),
                 LookSetting.Switch("My Creative Mode: flight and reach", () => cfg.MyCreativeMode, v => cfg.MyCreativeMode = v),
+                LookSetting.Switch("My Creative Mode: stop at once when you let go of a key", () => cfg.StopAtOnce, v => cfg.StopAtOnce = v),
                 LookSetting.Head("Other"),
                 LookSetting.Switch("Commands only: no wizard or manual", () => cfg.ClassicMode, v => cfg.ClassicMode = v),
                 LookSetting.Switch("Show each block's number in creative", () => cfg.BlockNumbers, v => cfg.BlockNumbers = v),

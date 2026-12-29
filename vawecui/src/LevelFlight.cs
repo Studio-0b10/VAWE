@@ -11,29 +11,31 @@ using Vintagestory.GameContent;
 namespace Vawe.Cui
 {
     /// <summary>
-    /// My Creative Mode, "MC mode" for short: while you fly in Creative or Spectator, forward and backward stay level wherever you look, and up and
-    /// down go at full flying speed (the game gives them half). Only on this player's own screen: nothing is asked of the server and
+    /// My Creative Mode, "MC mode" for short: while you fly in Creative or Spectator, you move by the formula builders from elsewhere have in their fingers.
+    /// Twenty times a second a key adds a little speed and the air keeps 91 percent of it (60 percent up and down), so you start softly, reach 10.9 blocks a second,
+    /// glide on a little when you let go, and rise and sink at 7.5. Forward and backward stay level wherever you look. Tab (its own entry in the controls screen),
+    /// the sprint key or a double tap on forward double the speed until you let go of forward. Only on this player's own screen: nothing is asked of the server and
     /// the game's own axis lock is left as it is, so it survives a rejoin and a change of game mode. Gliding, walking and swimming don't change.
-    /// The keys: Tab (its own entry in the controls screen), the sprint key or a double tap on forward make you go twice as fast until you let go
-    /// of forward. A short tap is a small step at any flying speed, and letting go stops you. Coming down with Shift until you stand puts you on your
-    /// feet; only the game's own double tap on jump makes you fly again. On foot in Creative you walk at walking speed, whatever the flying speed is.
-    /// With only the big map open, jump and sneak still take you up and down.
+    /// Coming down with Shift until you stand puts you on your feet; only the game's own double tap on jump makes you fly again. On foot in Creative you
+    /// walk at walking speed, whatever the flying speed is. With only the big map open, jump and sneak still take you up and down.
     /// In Creative you also reach only as far as an arm would (the game gives 100 blocks). The game's own reach setting is never touched, so
     /// off means exactly what the player had before. The magic wand and the built-in WorldEdit tools keep their long reach.
     /// </summary>
     public class LevelFlight : IDisposable
     {
         const string HarmonyId = "vawecui-flight";
-        /// <summary>How far you can place, break and use in creative with the switch on, in blocks from your eyes.</summary>
-        public const float Reach = 6f;
+        /// <summary>How far you can place, break and use in creative with the switch on, in blocks from your eyes to the spot you point at, unless the settings file says otherwise.</summary>
+        public const float NormalReach = 6f;
+        public static float Reach => active?.sys.Cfg.Reach is float r && r > 0 ? GameMath.Clamp(r, 1, 100) : NormalReach;
         /// <summary>Its own entry in the game's controls screen. Outside My Creative Mode the key goes to whatever else is on it.</summary>
         public const string FastKey = "vawecui-fast";
-        /// <summary>Flying speeds, by the numbers F1 and F2 show: the normal one, unless the player has set another (10.9 blocks a second, the pace builders
-        /// from elsewhere have in their fingers; the game sends speeds in steps of 1/64), and where Tab takes you.</summary>
-        public const float NormalSpeed = 66 / 64f, FastSpeed = 5f;
-        /// <summary>When you fly nearly that fast already, Tab goes to twice your own speed instead, but never past this. The game itself has no top speed.</summary>
-        public const float Faster = 2f, TopSpeed = 10f;
-        const float StepSeconds = 0.2f, SpeedUpSeconds = 0.4f; // so long a press moves you as at flying speed 1, then it grows to the speed you set
+        /// <summary>The formula, per tick of 1/20 s: what a held key adds, and what is left of the speed after each tick.</summary>
+        const double Push = 0.049, Keeps = 0.91, PushUp = 0.15, KeepsUp = 0.6;
+        /// <summary>Blocks a second it leads to: 10.9 level, 7.5 up and down.</summary>
+        public const double LevelPace = Push / (1 - Keeps) * 20, ClimbPace = PushUp / (1 - KeepsUp) * 20;
+        /// <summary>The number F1 and F2 show for that pace (the game itself flies as fast at it; it sends speeds in steps of 1/64). Tab doubles it, also when you have set your own, but never past the top; the game has none.</summary>
+        public const float NormalSpeed = 66 / 64f, Faster = 2f, TopSpeed = 10f;
+        const float StepSeconds = 0.2f, SpeedUpSeconds = 0.4f; // faster than the formula knows, a press starts at its pace for so long, then grows to the speed you set
         const int DoubleTapMs = 350;
         static LevelFlight active;
 
@@ -64,7 +66,8 @@ namespace Vawe.Cui
             try
             {
                 harmony.Patch(AccessTools.Method(typeof(EntityControls), nameof(EntityControls.CalcMovementVectors)), prefix: new HarmonyMethod(typeof(LevelFlight), nameof(Steer)));
-                harmony.Patch(AccessTools.Method(typeof(PModuleInAir), nameof(PModuleInAir.ApplyFlying)), postfix: new HarmonyMethod(typeof(LevelFlight), nameof(Climb)));
+                harmony.Patch(AccessTools.Method(typeof(PModuleInAir), nameof(PModuleInAir.ApplyFlying)), prefix: new HarmonyMethod(typeof(LevelFlight), nameof(BeforeFlying)), postfix: new HarmonyMethod(typeof(LevelFlight), nameof(Fly)));
+                harmony.Patch(AccessTools.Method(typeof(PModuleMotionDrag), nameof(PModuleMotionDrag.DoApply)), prefix: new HarmonyMethod(typeof(LevelFlight), nameof(NoOtherDrag)));
                 harmony.Patch(AccessTools.Method(typeof(PModuleOnGround), nameof(PModuleOnGround.Applicable)), prefix: new HarmonyMethod(typeof(LevelFlight), nameof(NoWalking)));
                 harmony.Patch(AccessTools.Method(typeof(EntityBehaviorPlayerPhysics), "HandleSteppingOnBlocks"), prefix: new HarmonyMethod(typeof(LevelFlight), nameof(NoSteppingUp)));
             }
@@ -226,11 +229,12 @@ namespace Vawe.Cui
                 handled = EnumHandling.PreventDefault;
         }
 
-        /// <summary>The flying speed the player is after, in every direction, up and down too: a mountain ahead is no reason to slow down.</summary>
+        float FastSpeed => sys.Cfg.FastSpeed > 0 ? Math.Min(sys.Cfg.FastSpeed, TopSpeed) : NormalSpeed * Faster;
+        /// <summary>The flying speed the player is after.</summary>
         float FullPace => latched || fastHeld ? Math.Max(ownPace, Math.Min(TopSpeed, Math.Max(FastSpeed, ownPace * Faster))) : ownPace;
 
-        /// <summary>The flying speed after a key has been down for so long: a tap is a small step, whatever speed is set.</summary>
-        static float Pace(float full, float held) => full <= 1 ? full : 1 + (full - 1) * GameMath.Clamp((held - StepSeconds) / SpeedUpSeconds, 0, 1);
+        /// <summary>The flying speed after a key has been down for so long. Up to the formula's own two speeds there is nothing to add to it; beyond them a tap still starts at its pace.</summary>
+        static float Pace(float full, float held, float from) => full <= NormalSpeed * Faster ? full : from + (full - from) * GameMath.Clamp((held - StepSeconds) / SpeedUpSeconds, 0, 1);
 
         /// <summary>Before the game works out where the keys lead: the same as its own lock on up and down. The game sets the lock and the speed anew every tick, so both are gone as soon as the switch is off.</summary>
         static void Steer(EntityControls __instance, float dt)
@@ -243,42 +247,44 @@ namespace Vawe.Cui
                 if (c.FlyPlaneLock == EnumFreeMovAxisLock.None) c.FlyPlaneLock = EnumFreeMovAxisLock.Y;
                 a.sinceMove = c.TriesToMove ? a.sinceMove + dt : 0;
                 a.ownPace = c.MovespeedMultiplier;
-                c.MovespeedMultiplier = Pace(a.FullPace, a.sinceMove);
             }
             else if (a.Walks(c)) c.MovespeedMultiplier = 1;
         }
 
-        /// <summary>The game has just pushed the player along: make up and down as fast as sideways, and stop what no key asks for.</summary>
-        static void Climb(float dt, EntityPos pos, EntityControls controls)
+        static void BeforeFlying(EntityPos pos, EntityControls controls, out Vec3d __state) => __state = active?.Flies(controls) == true ? pos.Motion.Clone() : null;
+
+        /// <summary>The game has just pushed the player along in its own way: the formula instead, from the motion there was.</summary>
+        static void Fly(float dt, EntityPos pos, EntityControls controls, Vec3d __state)
         {
             var a = active;
-            var c = controls;
-            if (a?.Flies(c) != true) return;
-            var m = pos.Motion;
-            if (c.Up == c.Down)
-            {
-                a.sinceClimb = 0;
-                m.Y = Math.Abs(m.Y) < 0.01 ? 0 : m.Y * Brake(m.Y, dt); // exactly level: commands count from where you stand
-            }
-            else
-            {
-                a.sinceClimb += dt;
-                float pace = Pace(a.FullPace, a.sinceClimb);
-                float gave = c.MovespeedMultiplier / 2f; // what the game added
-                if (c.Down || pos.Y % 32768 <= 24576) // the game's own ceiling for flying
-                    m.Y += Math.Min(0.2f, dt) * GlobalConstants.BaseMoveSpeed * (pace - gave) * (c.Up ? 1 : -1);
-            }
-            // the part of the movement along the pressed direction stays, the rest is stopped
-            double fx = c.FlyVector.X, fz = c.FlyVector.Z, len = Math.Sqrt(fx * fx + fz * fz), along = 0;
-            if (c.TriesToMove && len > 1e-9) { fx /= len; fz /= len; along = Math.Max(0, m.X * fx + m.Z * fz); }
-            double restX = m.X - fx * along, restZ = m.Z - fz * along;
-            double brake = Brake(Math.Sqrt(restX * restX + restZ * restZ), dt);
-            m.X = fx * along + restX * brake;
-            m.Z = fz * along + restZ * brake;
-            c.MovespeedMultiplier = a.ownPace;
+            if (a == null || __state == null) return;
+            var c = controls; var m = __state;
+            const double unit = 1 / 60.0; // the game counts motion in blocks per 1/60 s
+            bool keys = c.TriesToMove;
+
+            double fx = c.FlyVector.X, fz = c.FlyVector.Z, len = Math.Sqrt(fx * fx + fz * fz), want = 0;
+            if (keys && len > 1e-9) { fx /= len; fz /= len; want = Pace(a.FullPace, a.sinceMove, a.latched || a.fastHeld ? NormalSpeed * Faster : NormalSpeed) / NormalSpeed * LevelPace * unit; } else fx = fz = 0;
+            double keep = Math.Pow(Keeps, dt * 20), now = Math.Sqrt(m.X * m.X + m.Z * m.Z);
+            // faster than the formula ever gets, or asked to stop at once: brake first
+            if (now > want && now > LevelPace * Faster * unit * 1.02 || !keys && a.sys.Cfg.StopAtOnce) keep = Math.Pow(0.7, dt * 60);
+            pos.Motion.X = m.X * keep + fx * want * (1 - keep);
+            pos.Motion.Z = m.Z * keep + fz * want * (1 - keep);
+
+            bool climbs = c.Up != c.Down;
+            a.sinceClimb = climbs ? a.sinceClimb + dt : 0;
+            double keepUp = Math.Pow(KeepsUp, dt * 20), wantUp = 0;
+            if (climbs && (c.Down || pos.Y % 32768 <= 24576)) // the game's own ceiling for flying
+                wantUp = Pace(a.ownPace, a.sinceClimb, NormalSpeed) / NormalSpeed * ClimbPace * unit * (c.Up ? 1 : -1);
+            pos.Motion.Y = m.Y * keepUp + wantUp * (1 - keepUp);
+
+            // the formula calls so little nothing. Exactly level then: commands count from where you stand
+            const double nothing = 0.001;
+            if (!climbs && Math.Abs(pos.Motion.Y) < nothing) pos.Motion.Y = 0;
+            if (!keys && Math.Abs(pos.Motion.X) < nothing && Math.Abs(pos.Motion.Z) < nothing) pos.Motion.X = pos.Motion.Z = 0;
         }
 
-        static double Brake(double speed, float dt) => Math.Pow(Math.Abs(speed) > 0.3 ? 0.4 : 0.7, dt * 60);
+        /// <summary>The formula has the air in it already.</summary>
+        static bool NoOtherDrag(EntityControls controls) => active?.Flies(controls) != true;
 
         /// <summary>Touching the ground while flying is not walking: no footwork on top of the flight, no jump.</summary>
         static bool NoWalking(EntityControls controls, ref bool __result)
@@ -335,17 +341,21 @@ namespace Vawe.Cui
             var words = message.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (words.Length == 0 || words[0] != "//mcmode") return;
             handled = EnumHandling.PreventDefault;
-            string how = words.Length > 1 ? words[1] : "";
-            if (float.TryParse(how.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out float speed) && speed >= .1f && speed <= TopSpeed)
+            string how = words.Length > 1 ? words[1] : "", then = words.Length > 2 ? words[2] : null;
+            static bool Number(string w, float most, out float n) => float.TryParse(w?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out n) && n >= .1f && n <= most;
+            string said = null;
+            if (how is "" or "on" or "off") said = Switch(how == "" ? null : how == "on");
+            else if (Number(how, TopSpeed, out float speed))
             {
+                bool two = Number(then, TopSpeed, out float fast);
                 sys.Cfg.NormalSpeed = speed;
+                if (two) sys.Cfg.FastSpeed = fast;
                 speedOurs = false; sys.Cfg.SpeedSet = 0; // set it anew right away
-                string now = sys.Cfg.MyCreativeMode ? "" : " " + Switch(true);
-                sys.SaveConfig();
-                capi.ShowChatMessage(FormattableString.Invariant($"VAWE: your normal flying speed in My Creative Mode is {speed} now, about {speed * 10.616:0.0} blocks a second.") + now);
-                return;
+                said = TurnOn(FormattableString.Invariant($"VAWE: your normal flying speed in My Creative Mode is {speed} now, about {speed / NormalSpeed * LevelPace:0.0} blocks a second.") + (two ? FormattableString.Invariant($" {Mapped(FastKey)} takes you to {fast}.") : ""));
             }
-            capi.ShowChatMessage(how is "" or "on" or "off" ? Switch(how == "" ? null : how == "on") : FormattableString.Invariant($"VAWE: type just //mcmode, it switches My Creative Mode on or off. With a number from 0.1 to {TopSpeed}, as in //mcmode 1.3, it sets your normal flying speed."));
+            capi.ShowChatMessage(said ?? "VAWE: type just //mcmode, it switches My Creative Mode on or off. //mcmode 1.3 sets your normal flying speed, //mcmode 1.3 4 that and the fast one.");
+
+            string TurnOn(string what) { sys.SaveConfig(); return sys.Cfg.MyCreativeMode ? what : what + " " + Switch(true); }
         }
 
         /// <summary>Turns it on or off (null = the other way round) and says so.</summary>
@@ -354,7 +364,7 @@ namespace Vawe.Cui
             sys.Cfg.MyCreativeMode = on ?? !sys.Cfg.MyCreativeMode;
             sys.SaveConfig();
             sys.RaiseChanged();
-            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, {Mapped(FastKey)} flies faster, F1 and F2 set your normal speed. Shift down to the ground to walk, double tap Space to fly again. You reach {Reach:0} blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
+            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, {Mapped(FastKey)} flies twice as fast, F1 and F2 set your speed. Shift down to the ground to walk, double tap Space to fly again. You reach {Reach:0.##} blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
         }
 
         public void Dispose()

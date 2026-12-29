@@ -1,12 +1,14 @@
 # Changelog
 
-## 1.24.0-dev.5
+## 1.24.0-dev.6
 
 - My Creative Mode: hold the button and glide along, and every block you pass gets exactly one stone, at any speed. Breaking goes the same way. The game repeats a held button only four times a second, so a fast pan left gaps and a slow one put a second stone on the first.
   - The row stays in the layer of your first stone. Climb while you look down, or back off from the stone you look at, and you get a pillar or a bridge, one stone for each block you move.
   - A click is one stone, as ever. Stand still with the button held and the game goes on digging or building at its own pace; at the end of a row it waits a moment first.
   - Tools, food, wands and everything else that uses the held button itself work as in the game.
-- My Creative Mode: normal flying is 10.9 blocks a second (speed 1.03) instead of speed 2. `//mcmode 1.3` sets another one, and it is remembered. Shift with F1 or F2 changes it by a tenth, as always in the game.
+- My Creative Mode flies by the formula builders have in their fingers: 10.9 blocks a second, twice that with Tab, 7.5 up and down, a soft start, and a short glide when you let go. Tab no longer goes to speed 5.
+  - `//mcmode 1.3` sets another normal speed, and it is remembered; `//mcmode 1.3 4` sets the fast one too. F1 and F2 work as always, with Shift by a tenth.
+  - Rather stop at once when you let go? There is a switch for it in the settings window.
 
 ## 1.24.0-dev.2
 
