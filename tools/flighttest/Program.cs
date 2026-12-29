@@ -249,16 +249,40 @@ static class Tests
             Rig.Let(GlKeys.Space); Rig.Run(1); y = pos.Y; Rig.Run(1); Is("  letting go of Space: level again, exactly", pos.Y == y);
         }
 
-        Console.WriteLine("-- normal flying is speed 2");
-        Rig.Fresh(false, 1, 150, true); Rig.Sys.Cfg.MyCreativeMode = true; Rig.Run(.3); Is("switched on: speed 2", Rig.Data.MoveSpeedMultiplier == 2); y = Rig.Data.MoveSpeedMultiplier;
-        Rig.Press(GlKeys.F2); Rig.Let(GlKeys.F2); Rig.Run(.3); Is("F2 still changes it, and it stays", Rig.Data.MoveSpeedMultiplier == 3, N(Rig.Data.MoveSpeedMultiplier));
-        Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Run(.3); Is("into survival: back to 1", Rig.Data.MoveSpeedMultiplier == 1);
-        Rig.Data.CurrentGameMode = EnumGameMode.Creative; Rig.Run(.3); Is("back in creative: 2", Rig.Data.MoveSpeedMultiplier == 2);
-        Rig.Sys.Cfg.MyCreativeMode = false; Rig.Run(.3); Is("switched off: the speed from before", Rig.Data.MoveSpeedMultiplier == 1 && Rig.Sys.Cfg.SpeedBefore == 0);
-        Rig.Sys.Cfg.MyCreativeMode = true; Rig.Run(.3); Rig.Data.MoveSpeedMultiplier = 4; Rig.Set(Rig.Mode, "speedOurs", false); Rig.Run(.3); Is("coming back to a world left at speed 4: still 4", Rig.Data.MoveSpeedMultiplier == 4);
-        Rig.Set(Rig.Mode, "speedOurs", false); Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Run(.3); Is("coming back to it in survival: 1", Rig.Data.MoveSpeedMultiplier == 1); Rig.Data.CurrentGameMode = EnumGameMode.Creative; Rig.Sys.Cfg.MyCreativeMode = false; Rig.Run(.3);
-        Rig.Data.MoveSpeedMultiplier = 6; Rig.Run(.3); Is("off: your own speed is left alone", Rig.Data.MoveSpeedMultiplier == 6); Rig.Sys.Cfg.MyCreativeMode = true; Rig.Run(.3); v1 = Rig.Data.MoveSpeedMultiplier; Rig.Sys.Cfg.MyCreativeMode = false; Rig.Run(.3); Is("on and off again gives back the 6", v1 == 2 && Rig.Data.MoveSpeedMultiplier == 6);
+        Console.WriteLine("-- normal flying is 10.9 blocks a second");
+        void Mc(bool on) { Rig.Sys.Cfg.MyCreativeMode = on; Rig.Run(.3); } float Speed() => Rig.Data.MoveSpeedMultiplier;
+        void Rejoin() { Rig.Set(Rig.Mode, "speedOurs", false); Rig.Run(.3); }
+        Rig.Fresh(false, 6, 150, true); Mc(true); Is("switched on at your own speed 6: speed 1.03", Speed() == LevelFlight.NormalSpeed);
+        Rig.Press(GlKeys.F2); Rig.Let(GlKeys.F2); Rig.Run(.3); Is("F2 still changes it, and it stays", Speed() == 2, N(Speed()));
+        Rejoin(); Is("coming back to a world left at speed 2: still 2", Speed() == 2);
+        Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Run(.3); Is("into survival: the speed from before", Speed() == 6);
+        Rig.Data.CurrentGameMode = EnumGameMode.Creative; Rig.Run(.3); Is("back in creative: normal", Speed() == LevelFlight.NormalSpeed);
+        Mc(false); Is("switched off: the speed from before", Speed() == 6 && Rig.Sys.Cfg.SpeedBefore == 0);
+        Rig.Data.MoveSpeedMultiplier = 3; Rig.Run(.3); Is("off: your own speed is left alone", Speed() == 3);
+        Rig.Data.MoveSpeedMultiplier = 1; Mc(true); Rig.Data.MoveSpeedMultiplier = 4; Rig.Set(Rig.Mode, "speedOurs", false); Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Run(.3); Is("coming back in survival: 1", Speed() == 1); Rig.Data.CurrentGameMode = EnumGameMode.Creative; Mc(false);
+        // from dev.2: the mode is on, 2 was its normal speed, 1 is to be given back
+        Rig.Sys.Cfg.SpeedBefore = 1; Rig.Sys.Cfg.SpeedSet = 0; Rig.Data.MoveSpeedMultiplier = 2; Rig.Set(Rig.Mode, "speedOurs", false); Mc(true); Is("from the build where 2 was normal: 1.03 now", Speed() == LevelFlight.NormalSpeed);
+        Rig.Data.MoveSpeedMultiplier = 3; Mc(false); Is("  and off gives back 1", Speed() == 1);
+        Rig.Fresh(true, LevelFlight.NormalSpeed, 150, true); Rig.Press(GlKeys.W); Rig.Run(3); Is("which really is 10.9 blocks a second", Math.Abs(Rig.SpeedNow() - 10.9) < .1, N(Rig.SpeedNow()));
+        Rig.Press(GlKeys.Tab); Rig.Run(3); Is("and Tab still goes to 5", Math.Abs(Rig.SpeedNow() / 10.616 - 5) < .1, N(Rig.SpeedNow() / 10.616)); Rig.Fresh(false, 1, 150, true);
+        void Say(string line) { object[] a = { 0, line, EnumHandling.PassThrough }; AccessTools.Method(typeof(LevelFlight), "OnChat").Invoke(Rig.Mode, a); Rig.Run(.3); Is("  the server never sees " + line, (EnumHandling)a[2] == EnumHandling.PreventDefault); }
+        Mc(true); Say("//mcmode 1.5"); Is("//mcmode 1.5 sets it at once", Speed() == 1.5f && Rig.Sys.Cfg.MyCreativeMode, N(Speed()));
+        Mc(false); Is("  off gives back the speed from before, not the 1.5", Speed() == 1, N(Speed())); Mc(true); Is("  on again: 1.5, it is remembered", Speed() == 1.5f);
+        Mc(false); Say("//mcmode 1.25"); Is("with the mode off it goes on, at that speed", Rig.Sys.Cfg.MyCreativeMode && Speed() == 1.25f, N(Speed())); Say("//mcmode 99"); Is("  99 changes nothing", Speed() == 1.25f && Rig.Sys.Cfg.MyCreativeMode);
+        Mc(false); Is("  off: 1", Speed() == 1); Rig.Sys.Cfg.NormalSpeed = 0;
 
+        Console.WriteLine("-- the start and the stop: blocks flown after 0.1 / 0.2 / 0.3 / 0.5 / 1 / 2 s of D held, and on after letting go at full speed");
+        { // the reference: 20 ticks a second, each adds 0.049 and keeps 0.91
+            double Ref(double held, double total) { double v = 0, x = 0; for (int i = 0; i < total * 20; i++) { if (i < held * 20 - 1e-9) v += .049; x += v; v *= .91; } return x; }
+            Console.WriteLine("      reference: " + string.Join(" / ", new[] { .1, .2, .3, .5, 1, 2 }.Select(t => N(Ref(t, t)))) + $", full speed {N(.049 / .09 * 20)}, stops in {N(Ref(5, 12) - Ref(5, 5))}; presses of 0.1 / 0.2 / 0.4: {N(Ref(.1, 9))} / {N(Ref(.2, 9))} / {N(Ref(.4, 9))}");
+            foreach (bool mc in new[] { false, true }) foreach (float s in new[] { 1f, 1.03125f, 1.5f, 2f })
+            {
+                var far = new List<string>(); foreach (double t in new[] { .1, .2, .3, .5, 1, 2 }) { Rig.Fresh(mc, s, 150, true); Rig.Press(GlKeys.D); Rig.Run(t); far.Add(N(Rig.Away)); }
+                Rig.Fresh(mc, s, 150, true); Rig.Press(GlKeys.D); Rig.Run(3); double full = Rig.SpeedNow(); v1 = Rig.Away; Rig.Let(GlKeys.D); Rig.Run(3); double stop = Rig.Away - v1;
+                var tap = new List<string>(); foreach (double t in new[] { .1, .2, .4 }) { Rig.Fresh(mc, s, 150, true); tap.Add(N(Tap(GlKeys.D, t))); }
+                Console.WriteLine($"      {(mc ? "MC mode" : "the game")}, speed {s}: {string.Join(" / ", far)}, full speed {N(full)}, stops in {N(stop)}; presses {string.Join(" / ", tap)}");
+            }
+        }
         Console.WriteLine("-- how far a press carries you (blocks), D held for 80 / 150 / 250 / 400 / 600 ms");
         foreach (float s in new[] { 1f, 2f, 5f, 8f }) foreach (bool mc in new[] { false, true })
         {
@@ -384,9 +408,12 @@ static class Hands
     static bool Place(BlockSelection blockSelection, ref bool __result)
     {
         var p = blockSelection.Position; __result = at(p.X, p.Y, p.Z).Replaceable >= 6000; if (!__result) return false;
-        Placed.Add((p.X, p.Y, p.Z)); Rig.Changed[(p.X, p.Y, p.Z)] = stone; return false;
+        Placed.Add((p.X, p.Y, p.Z)); Rig.Changed[(p.X, p.Y, p.Z)] = stone; Sent(blockSelection, 1); return false;
     }
-    static bool Break(BlockSelection blockSelection) { var p = blockSelection.Position; Broken.Add((p.X, p.Y, p.Z)); Rig.Changed[(p.X, p.Y, p.Z)] = at(0, 5000, 0); return false; }
+    /// <summary>What the game would send the server for each block, with the time: to play it to a real server afterwards.</summary>
+    static List<string> sent;
+    static void Sent(BlockSelection b, int mode) => sent?.Add(FormattableString.Invariant($"{Rig.Ms} {mode} {b.Position.X} {b.Position.Y} {b.Position.Z} {b.Face.Index} {b.HitPosition.X:R} {b.HitPosition.Y:R} {b.HitPosition.Z:R} {(b.DidOffset ? 1 : 0)}"));
+    static bool Break(BlockSelection blockSelection) { var p = blockSelection.Position; Broken.Add((p.X, p.Y, p.Z)); Rig.Changed[(p.X, p.Y, p.Z)] = at(1000, 5000, 1000); Sent(blockSelection, 0); return false; }
     static bool Select()
     {
         var me = Rig.Me; var ray = Ray.FromAngles(me.Pos.XYZ.Add(me.LocalEyePos), me.Pos.Pitch, me.Pos.Yaw, Rig.Data.PickingRange);
@@ -403,6 +430,8 @@ static class Hands
     }
     static void Pictures(double seconds, int fps, System.Action<double> each = null) { for (double t = 0; t < seconds - 1e-9; t += 1.0 / fps) { Rig.Run(1.0 / fps); each?.Invoke(t); mouse.OnFinalizeFrame(1f / fps); } }
     static bool Wall(int x, int y, int z) => y < 100 || Math.Abs(z - 1000) >= 5;
+    static bool Near(int x, int y, int z) => y < 100 || z >= 1002;
+    static bool Deep(int x, int y, int z) => y < 100 || Math.Abs(z - 1000) >= 5;
     static string Row(List<(int x, int y, int z)> l)
     {
         if (l.Count == 0) return "nothing"; var xs = l.Select(p => p.x).ToList();
@@ -428,11 +457,24 @@ static class Hands
             }
             Fresh(true, 2, 150); Rig.Solid = Wall; Rig.Press(GlKeys.D); Rig.Run(1);
             foreach (double t in new[] { .02, .05, .1, .15, .2, .23 }) { l.Clear(); Buttons(!right, right); Pictures(t, 60); Buttons(false, false); Pictures(.3, 60); Is($"{what}: a click of {t * 1000:0} ms while gliding is one", l.Count == 1, Row(l)); }
-            Fresh(true, 2, 150); Rig.Solid = Wall; Buttons(!right, right); Pictures(3, 60); Is($"{what}: standing still with the button held is one", l.Count == 1, Row(l));
-            Pictures(1, 60, t => Rig.Me.Pos.Yaw = (float)(.02 * Math.Sin(t * 40))); Is($"{what}: a shaking hand is still one", l.Count == 1, Row(l));
-            Rig.Me.Pos.Yaw = 0; Rig.Press(GlKeys.D); Pictures(1, 60); Rig.Let(GlKeys.D); Pictures(2, 60); int n = l.Count; Is($"{what}: held first, gliding later, stopping: one line, none twice", Perfect(l, 5), Row(l));
-            Buttons(false, false); Pictures(.1, 60); Rig.Press(GlKeys.D); Rig.Run(.3); Rig.Let(GlKeys.D); Rig.Run(.6); Buttons(!right, right); Pictures(.05, 60); Is($"{what}: the next click works right away", l.Count == n + 1, Row(l));
-            for (int i = 0; i < 4; i++) { Buttons(false, false); Pictures(.05, 60); Buttons(!right, right); Pictures(.05, 60); } Is($"{what}: quick clicks on one spot each count", l.Count == n + 5, Row(l)); Buttons(false, false);
+            // standing still: the game's own pace, block for block and picture for picture
+            var seen = new List<string>[2];
+            foreach (int mc in new[] { 0, 1 }) { Fresh(mc == 1, 2, 150); Rig.Solid = Deep; Rig.Data.PickingRange = 6; seen[mc] = new(); int until = 0; Buttons(!right, right); Pictures(1.6, 60, t => { if (l.Count > until) { until = l.Count; seen[mc].Add($"{l[^1]} {t:0.00}"); } }); }
+            Is($"{what}: standing still with the button held is exactly the game's own repeat", seen[0].Count >= 2 && seen[0].SequenceEqual(seen[1]), string.Join("; ", seen[1]));
+            Fresh(true, 2, 150); Rig.Solid = Deep; Buttons(!right, right); Pictures(1.1, 60, t => Rig.Me.Pos.Yaw = (float)(.03 * Math.Sin(t * 40))); Is($"{what}: with a shaking hand it goes on too", l.Count is 4 or 5 or 3 && l.Select(p => p.z).Distinct().Count() == l.Count, Row(l));
+            foreach (float s in new[] { 1f, 2f, 5f })
+            {
+                Fresh(true, s, 150); Rig.Solid = Deep; Rig.Data.PickingRange = 6; Rig.Press(GlKeys.D); Rig.Run(1); Buttons(!right, right); Pictures(1.5, 60); Rig.Let(GlKeys.D); Pictures(.55, 60); Is($"{what}: stopping at the end of a row at speed {s}: nothing extra for half a second", Perfect(l, 12), Row(l));
+                int row = l.Count; Pictures(1.6, 60); Is($"{what}:   then the game goes on by its clock", l.Count - row is >= 1 and <= 7 && l.Skip(row).Select(p => p.x).Distinct().Count() == 1, $"{l.Count - row} more");
+                Rig.Press(GlKeys.D); Pictures(1, 60); var l2 = l.Skip(row).ToList(); Is($"{what}:   and gliding on makes a row again", l.Distinct().Count() == l.Count && l2.Select(p => p.x).Distinct().Count() > 6, Row(l2)); Rig.Let(GlKeys.D); Buttons(false, false);
+            }
+            if (!right) { Fresh(true, 1, 150); Rig.Solid = Near; Rig.Data.PickingRange = 6; Buttons(true, false); Pictures(1.5, 60); int deep = l.Count; Rig.Press(GlKeys.D); Pictures(1.5, 60); var l2 = l.Skip(deep).ToList(); Is("breaking: a hole five deep, then gliding on: the row runs along the front of the wall", deep == 5 && l2.Count(p => p.z == 1002) > 8 && l.Distinct().Count() == l.Count, $"{deep} deep, then {Row(l2)}"); Rig.Let(GlKeys.D); Buttons(false, false); }
+            Fresh(true, 2, 150); Rig.Solid = Deep; Rig.Press(GlKeys.D); Rig.Run(1); Buttons(!right, right); Pictures(1, 60); Rig.Let(GlKeys.D); Pictures(.2, 60); Buttons(false, false); int n = l.Count; Is($"{what}: letting go soon after stopping leaves a clean row", Perfect(l, 12), Row(l));
+            for (int i = 0; i < 4; i++) { Buttons(false, false); Pictures(.05, 60); Buttons(!right, right); Pictures(.05, 60); } Is($"{what}: quick clicks on one spot each count", l.Count == n + 4, Row(l)); Buttons(false, false);
+        }
+        if (Environment.GetEnvironmentVariable("FT_SENT") is string to) foreach (float s in new[] { 2f, 5f, 10f }) foreach (bool right in new[] { true, false })
+        {
+            Fresh(true, s, 150); Rig.Solid = Wall; Rig.Press(GlKeys.D); Rig.Run(.5); sent = new(); Buttons(!right, right); Pictures(100 / (10.6 * s), 60); File.WriteAllLines(Path.Combine(to, $"{(right ? "place" : "break")}-{s}.txt"), sent); sent = null; Buttons(false, false);
         }
         // a wall with holes and a pillar in front
         Fresh(true, 2, 150); Rig.Solid = (x, y, z) => Wall(x, y, z) && x % 7 != 0; Rig.Press(GlKeys.D); Rig.Run(1); Buttons(false, true); Pictures(3, 60);

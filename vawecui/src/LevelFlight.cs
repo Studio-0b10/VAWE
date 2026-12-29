@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using HarmonyLib;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
@@ -27,8 +28,9 @@ namespace Vawe.Cui
         public const float Reach = 6f;
         /// <summary>Its own entry in the game's controls screen. Outside My Creative Mode the key goes to whatever else is on it.</summary>
         public const string FastKey = "vawecui-fast";
-        /// <summary>Flying speeds, by the numbers F1 and F2 show, tried out in the game: the normal one, and where Tab takes you.</summary>
-        public const float NormalSpeed = 2f, FastSpeed = 5f;
+        /// <summary>Flying speeds, by the numbers F1 and F2 show: the normal one, unless the player has set another (10.9 blocks a second, the pace builders
+        /// from elsewhere have in their fingers; the game sends speeds in steps of 1/64), and where Tab takes you.</summary>
+        public const float NormalSpeed = 66 / 64f, FastSpeed = 5f;
         /// <summary>When you fly nearly that fast already, Tab goes to twice your own speed instead, but never past this. The game itself has no top speed.</summary>
         public const float Faster = 2f, TopSpeed = 10f;
         const float StepSeconds = 0.2f, SpeedUpSeconds = 0.4f; // so long a press moves you as at flying speed 1, then it grows to the speed you set
@@ -175,8 +177,10 @@ namespace Vawe.Cui
             }
         }
 
+        float Normal => sys.Cfg.NormalSpeed > 0 ? GameMath.Clamp(sys.Cfg.NormalSpeed, .1f, TopSpeed) : NormalSpeed;
+
         /// <summary>
-        /// Switched on (or back in Creative): normal flying is speed 2. Switched off, or out of Creative: the speed from before, because the game
+        /// Switched on (or back in Creative): normal flying is the player's normal speed. Switched off, or out of Creative: the speed from before, because the game
         /// uses the same number for walking in Survival. In between F1 and F2 set it as always. The speed you left the world with is there again when you come back.
         /// </summary>
         void KeepSpeed()
@@ -185,13 +189,14 @@ namespace Vawe.Cui
             if (me?.Entity == null || me.WorldData == null) return;
             bool on = sys.Cfg.MyCreativeMode && me.WorldData.CurrentGameMode is (EnumGameMode.Creative or EnumGameMode.Spectator);
             float now = me.WorldData.MoveSpeedMultiplier;
-            float before = sys.Cfg.SpeedBefore;
+            float before = sys.Cfg.SpeedBefore, normal = Normal;
             if (on && !speedOurs)
             {
                 speedOurs = true;
-                if (before > 0 && now != 1) return; // on since an earlier session, and left at this speed
-                Remember(now);
-                AskForSpeed(me, NormalSpeed);
+                if (before > 0 && sys.Cfg.SpeedSet == normal) return; // on since an earlier session: the speed you left with stays
+                sys.Cfg.SpeedSet = normal; // also when the normal speed was changed in the settings file, or by a newer VAWE
+                Remember(before > 0 ? before : now);
+                AskForSpeed(me, normal);
             }
             else if (!on && before > 0 && (speedOurs || now != before))
             {
@@ -331,7 +336,16 @@ namespace Vawe.Cui
             if (words.Length == 0 || words[0] != "//mcmode") return;
             handled = EnumHandling.PreventDefault;
             string how = words.Length > 1 ? words[1] : "";
-            capi.ShowChatMessage(how is "" or "on" or "off" ? Switch(how == "" ? null : how == "on") : "VAWE: type just //mcmode, it switches My Creative Mode on or off.");
+            if (float.TryParse(how.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out float speed) && speed >= .1f && speed <= TopSpeed)
+            {
+                sys.Cfg.NormalSpeed = speed;
+                speedOurs = false; sys.Cfg.SpeedSet = 0; // set it anew right away
+                string now = sys.Cfg.MyCreativeMode ? "" : " " + Switch(true);
+                sys.SaveConfig();
+                capi.ShowChatMessage(FormattableString.Invariant($"VAWE: your normal flying speed in My Creative Mode is {speed} now, about {speed * 10.616:0.0} blocks a second.") + now);
+                return;
+            }
+            capi.ShowChatMessage(how is "" or "on" or "off" ? Switch(how == "" ? null : how == "on") : FormattableString.Invariant($"VAWE: type just //mcmode, it switches My Creative Mode on or off. With a number from 0.1 to {TopSpeed}, as in //mcmode 1.3, it sets your normal flying speed."));
         }
 
         /// <summary>Turns it on or off (null = the other way round) and says so.</summary>

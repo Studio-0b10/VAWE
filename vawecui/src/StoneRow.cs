@@ -15,7 +15,8 @@ namespace Vawe.Cui
     /// The first click is always the game's own. Until the button has been down as long as the game's own pause nothing more happens, so a click is one stone.
     /// Then the row stays in the layer of the first stone: the blocks the aim has crossed since the last picture get their turn, each one once, each one
     /// through the game's own click. Moving straight away from the stone (climbing on a pillar, backing off along a bridge) sets the next one on top of it instead,
-    /// one for each block moved. The second stone decides which of the two it is. Only for a block in the hand, and for breaking also the empty hand:
+    /// one for each block moved. The second stone decides which of the two it is. Whoever stands still has the game's own repeat, digging on or building on
+    /// four times a second as ever; at the end of a row it takes over after a short pause, so stopping sets nothing by surprise. Only for a block in the hand, and for breaking also the empty hand:
     /// tools, food, wands and everything else that uses a held button never get here.
     /// </summary>
     internal class StoneRow : IDisposable
@@ -23,6 +24,8 @@ namespace Vawe.Cui
         const string HarmonyId = "vawecui-stonerow";
         const double Sample = 0.1;    // blocks between two looks along the way
         const int HoldMs = 250;       // the game's own pause before it repeats
+        const int RestMs = 600;       // so long after the end of a row the game's own repeat takes over
+        const double Still = 0.1;     // moving the eyes less than this is standing still
         const int Plants = 6000;      // from this "replaceable" number on, blocks give way: grass, flowers
         static StoneRow active;
 
@@ -42,7 +45,8 @@ namespace Vawe.Cui
         readonly HashSet<BlockPos> done = new();
         Vec3d start, anchor;          // where the aim began; where the eyes were at the newest stone
         bool moved, row, column;
-        long since;
+        long since, rest;             // the first click; the last time something moved
+        Vec3d restEye, restView;
         readonly List<(Vec3d eye, Vec3d dir)> way = new();
 
         public StoneRow(ICoreClientAPI capi, System.Func<IClientPlayer> builder)
@@ -132,7 +136,7 @@ namespace Vawe.Cui
             anchor = Eye(me); far = Math.Max(Math.Min(LevelFlight.Reach, me.WorldData.PickingRange), anchor.DistanceTo(hit)) + .5;
             moved = row = column = false;
             way.Clear(); way.Add((anchor, View(me)));
-            since = capi.ElapsedMilliseconds;
+            since = rest = capi.ElapsedMilliseconds; restEye = anchor; restView = way[0].dir;
             doing = what;
         }
 
@@ -149,8 +153,12 @@ namespace Vawe.Cui
             if (me == null || !(doing == Doing.Placing ? b.Right : b.Left) || !RightHand(me, doing)) { doing = Doing.Nothing; return true; }
             var eye = Eye(me);
             if (way[^1].eye.DistanceTo(eye) > 20) way.Clear(); // moved by something else than flying
-            way.Add((eye, View(me)));
-            if (capi.ElapsedMilliseconds - since < HoldMs) return false; // may still be a click
+            var view = View(me);
+            way.Add((eye, view));
+            long now = capi.ElapsedMilliseconds;
+            bool stood = rest == since; // not moved since the first click
+            if (restEye.DistanceTo(eye) > Still || !stood && restView.DistanceTo(view) > .05) { rest = Math.Max(now, since + 1); restEye = eye; restView = view; stood = false; }
+            if (now - since < HoldMs) return false; // may still be a click
 
             var before = me.Entity.BlockSelection;
             bool did = false;
@@ -166,6 +174,9 @@ namespace Vawe.Cui
                 }
             }
             way.RemoveRange(0, way.Count - 1);
+            if (did) { rest = Math.Max(now, since + 1); restEye = eye; restView = view; }
+            else if (stood || now - rest >= RestMs) { doing = Doing.Nothing; return true; } // standing still: the game's own repeat
+            else if (!row && !column && anchor.DistanceTo(eye) >= 1) { doing = Doing.Nothing; return true; } // no row from here, as after digging a hole: the game clicks on what is in view now
             if (did && doing == Doing.Placing) me.Entity.BlockSelection = before; // the game looks anew before the next picture
             return false;
         }
