@@ -27,8 +27,10 @@ namespace Vawe.Cui
         public const float Reach = 6f;
         /// <summary>Its own entry in the game's controls screen. Outside My Creative Mode the key goes to whatever else is on it.</summary>
         public const string FastKey = "vawecui-fast";
-        public const float FastSpeed = 5f; // Tab takes you to this flying speed (what F2 calls speed 5; Jay tried them all in the game)
-        const float Faster = 2f;           // or, when you fly that fast already, to this many times your own
+        /// <summary>Flying speeds, by the numbers F1 and F2 show, tried out in the game: the normal one, and where Tab takes you.</summary>
+        public const float NormalSpeed = 2f, FastSpeed = 5f;
+        /// <summary>When you fly nearly that fast already, Tab goes to twice your own speed instead, but never past this. The game itself has no top speed.</summary>
+        public const float Faster = 2f, TopSpeed = 10f;
         const float StepSeconds = 0.2f, SpeedUpSeconds = 0.4f; // so long a press moves you as at flying speed 1, then it grows to the speed you set
         const int DoubleTapMs = 350;
         static LevelFlight active;
@@ -44,6 +46,7 @@ namespace Vawe.Cui
         bool wantSprint, wantJump, wantSneak; // held for the player where the game would let go
         long lastForwardMs = -10000, lastFlyTapMs = -10000, lastLandMs = -10000;
         float sinceMove, sinceClimb, ownPace = 1;
+        bool speedOurs; // My Creative Mode is on and has seen to the flying speed
 
         public LevelFlight(ICoreClientAPI capi, CuiSystem sys)
         {
@@ -141,6 +144,7 @@ namespace Vawe.Cui
         void Tick(float dt)
         {
             wantSprint = wantJump = wantSneak = false;
+            KeepSpeed();
             if (!On(out var me)) { fastHeld = latched = false; return; }
             var c = me.Entity.Controls;
             bool flying = Flies(c), keys = AtTheKeys;
@@ -169,6 +173,45 @@ namespace Vawe.Cui
             }
         }
 
+        /// <summary>
+        /// Switched on (or back in Creative): normal flying is speed 2. Switched off, or out of Creative: the speed from before, because the game
+        /// uses the same number for walking in Survival. In between F1 and F2 set it as always. The speed you left the world with is there again when you come back.
+        /// </summary>
+        void KeepSpeed()
+        {
+            var me = capi.World?.Player;
+            if (me?.Entity == null || me.WorldData == null) return;
+            bool on = sys.Cfg.MyCreativeMode && me.WorldData.CurrentGameMode is (EnumGameMode.Creative or EnumGameMode.Spectator);
+            float now = me.WorldData.MoveSpeedMultiplier;
+            float before = sys.Cfg.SpeedBefore;
+            if (on && !speedOurs)
+            {
+                speedOurs = true;
+                if (before > 0 && now != 1) return; // on since an earlier session, and left at this speed
+                Remember(now);
+                AskForSpeed(me, NormalSpeed);
+            }
+            else if (!on && before > 0 && (speedOurs || now != before))
+            {
+                Remember(0);
+                if (now != before) AskForSpeed(me, before);
+            }
+            if (!on) speedOurs = false;
+
+            void Remember(float speed) { sys.Cfg.SpeedBefore = speed; sys.SaveConfig(); }
+        }
+
+        /// <summary>The way F1 and F2 do it: the server is asked, and answers with the new speed.</summary>
+        void AskForSpeed(IClientPlayer me, float speed)
+        {
+            try
+            {
+                var game = Read(me, "game");
+                AccessTools.Method(me.WorldData.GetType(), "SetMode", new[] { game.GetType(), typeof(float) }).Invoke(me.WorldData, new[] { game, speed });
+            }
+            catch (Exception e) { capi.Logger.Warning("[vawecui] My Creative Mode can't set the flying speed with this game version: " + e.Message); }
+        }
+
         /// <summary>The game is about to let go of a key this class holds for the player.</summary>
         void KeepHeld(EnumEntityAction action, bool on, ref EnumHandling handled)
         {
@@ -177,7 +220,7 @@ namespace Vawe.Cui
         }
 
         /// <summary>The flying speed the player is after, in every direction, up and down too: a mountain ahead is no reason to slow down.</summary>
-        float FullPace => latched || fastHeld ? Math.Max(FastSpeed, ownPace * Faster) : ownPace;
+        float FullPace => latched || fastHeld ? Math.Max(ownPace, Math.Min(TopSpeed, Math.Max(FastSpeed, ownPace * Faster))) : ownPace;
 
         /// <summary>The flying speed after a key has been down for so long: a tap is a small step, whatever speed is set.</summary>
         static float Pace(float full, float held) => full <= 1 ? full : 1 + (full - 1) * GameMath.Clamp((held - StepSeconds) / SpeedUpSeconds, 0, 1);
@@ -295,7 +338,7 @@ namespace Vawe.Cui
             sys.Cfg.MyCreativeMode = on ?? !sys.Cfg.MyCreativeMode;
             sys.SaveConfig();
             sys.RaiseChanged();
-            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, {Mapped(FastKey)} flies faster. Shift down to the ground to walk, double tap Space to fly again. You reach {Reach:0} blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
+            return sys.Cfg.MyCreativeMode ? $"VAWE: My Creative Mode is on. WASD keeps your height, Space and Shift go up and down, {Mapped(FastKey)} flies faster, F1 and F2 set your normal speed. Shift down to the ground to walk, double tap Space to fly again. You reach {Reach:0} blocks." : "VAWE: My Creative Mode is off. You fly where you look and reach as far as before.";
         }
 
         public void Dispose()

@@ -33,6 +33,8 @@ namespace Vawe.Cui
 
         /// <summary>My Creative Mode (//mcmode). In Creative or Spectator: WASD keeps your height, Tab flies faster, a tap is a small step, Shift down to the ground to walk.</summary>
         public bool MyCreativeMode = false;
+        /// <summary>Kept by My Creative Mode: the flying speed to give back when it goes off. 0: nothing to give back.</summary>
+        public float SpeedBefore = 0;
 
         /// <summary>Lines along the edges of your WorldEdit selection.</summary>
         public bool SelectionBox = true;

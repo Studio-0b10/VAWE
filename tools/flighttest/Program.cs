@@ -79,6 +79,7 @@ static class Rig
         h.Patch(AccessTools.Method(typeof(Entity), "OnFallToGround"), skip);
         h.Patch(AccessTools.Method(typeof(EntityPlayer), "UpdatePartitioning") ?? AccessTools.Method(typeof(Entity), "UpdatePartitioning"), skip);
 
+        h.Patch(AccessTools.Method(typeof(CuiSystem), "SaveConfig"), skip);
         h.Patch(AccessTools.Method(typeof(Lang), "Get", new[] { typeof(string), typeof(object[]) }), new HarmonyMethod(typeof(Rig), nameof(Words)));
 
         Game = Raw<ClientMain>();
@@ -178,7 +179,7 @@ static class Rig
     {
         foreach (var k in new[] { GlKeys.W, GlKeys.A, GlKeys.S, GlKeys.D, GlKeys.Space, GlKeys.LShift, GlKeys.LControl, GlKeys.Tab }) Let(k);
         Guis.Clear(); Grabbed = true; Solid = (x, yy, z) => yy < 100; Run(0.5);
-        Sys.Cfg.MyCreativeMode = mc; Data.CurrentGameMode = EnumGameMode.Creative; Data.MoveSpeedMultiplier = speed; Data.FreeMove = fly; Data.NoClip = false;
+        Sys.Cfg.MyCreativeMode = mc; Data.CurrentGameMode = EnumGameMode.Creative; Run(.2); Data.MoveSpeedMultiplier = speed; Data.FreeMove = fly; Data.NoClip = false;
         Me.Pos.SetPos(1000.5, y, 1000.5); Me.Pos.Motion.Set(0, 0, 0); Me.Pos.Yaw = 0; Me.Pos.Pitch = pitch; Me.OnGround = false; Me.PrevFrameCanStandUp = true; ChatToggles = 0;
         Run(1.2); Me.Pos.SetPos(1000.5, Me.Pos.Y, 1000.5);
     }
@@ -209,10 +210,10 @@ static class Tests
         Rig.Fresh(false, 1, 100, false); Rig.Press(GlKeys.W); Rig.Run(1); double walk = Rig.SpeedNow();
 
         Console.WriteLine("-- Tab");
-        foreach (float s in new[] { .5f, 1f, 3f, 8f })
+        foreach (float s in new[] { .5f, 1f, 2f, 3f, 8f, 12f })
         {
             Rig.Fresh(true, s, 150, true); Rig.Press(GlKeys.W); Rig.Run(3); v1 = Rig.SpeedNow(); Rig.Press(GlKeys.Tab); Rig.Run(.1); Rig.Let(GlKeys.Tab); Rig.Run(2); v2 = Rig.SpeedNow();
-            float to = Math.Max(LevelFlight.FastSpeed, 2 * s); Is($"speed {s}: one tap of Tab makes it {to}", Math.Abs(v2 / v1 - to / s) < .05 * to / s && Math.Abs(v1 - 10.6 * s) < 1 * s, $"{N(v1)} to {N(v2)}");
+            float to = s switch { < 2.5f => 5, 3 => 6, 8 => 10, _ => s }; Is($"speed {s}: one tap of Tab makes it {to}", Math.Abs(v2 / v1 - to / s) < .05 * to / s && Math.Abs(v1 - 10.6 * s) < 1 * s, $"{N(v1)} to {N(v2)}");
             Rig.Let(GlKeys.W); Rig.Run(1); Rig.Press(GlKeys.W); Rig.Run(3); Is($"speed {s}: back to normal after letting go of W", Math.Abs(Rig.SpeedNow() / v1 - 1) < .05);
             Is($"speed {s}: Tab did not touch the chat window", Rig.ChatToggles == 0);
         }
@@ -240,6 +241,33 @@ static class Tests
             Rig.Fresh(true, s, 150, true); Rig.Press(GlKeys.W); Rig.Run(.1); Rig.Press(GlKeys.Tab); Rig.Run(.1); Rig.Let(GlKeys.Tab); Rig.Run(2); v1 = Rig.SpeedNow();
             Rig.Press(GlKeys.Space); Rig.Run(1.2); y = pos.Y; v2 = Rig.SpeedNow(); double up = (pos.Y - y) / .25; Is($"speed {s}, a tap of Tab, W and Space held: up as fast as forward, and forward doesn't slow down", Math.Abs(up / v1 - 1) < .08 && Math.Abs(v2 / v1 - 1) < .05, $"forward {N(v1)}, then {N(v2)}, up {N(up)}");
             Rig.Let(GlKeys.Space); Rig.Run(1); y = pos.Y; Rig.Run(1); Is("  letting go of Space: level again, exactly", pos.Y == y);
+        }
+
+        Console.WriteLine("-- normal flying is speed 2");
+        Rig.Fresh(false, 1, 150, true); Rig.Sys.Cfg.MyCreativeMode = true; Rig.Run(.3); Is("switched on: speed 2", Rig.Data.MoveSpeedMultiplier == 2); y = Rig.Data.MoveSpeedMultiplier;
+        Rig.Press(GlKeys.F2); Rig.Let(GlKeys.F2); Rig.Run(.3); Is("F2 still changes it, and it stays", Rig.Data.MoveSpeedMultiplier == 3, N(Rig.Data.MoveSpeedMultiplier));
+        Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Run(.3); Is("into survival: back to 1", Rig.Data.MoveSpeedMultiplier == 1);
+        Rig.Data.CurrentGameMode = EnumGameMode.Creative; Rig.Run(.3); Is("back in creative: 2", Rig.Data.MoveSpeedMultiplier == 2);
+        Rig.Sys.Cfg.MyCreativeMode = false; Rig.Run(.3); Is("switched off: the speed from before", Rig.Data.MoveSpeedMultiplier == 1 && Rig.Sys.Cfg.SpeedBefore == 0);
+        Rig.Sys.Cfg.MyCreativeMode = true; Rig.Run(.3); Rig.Data.MoveSpeedMultiplier = 4; Rig.Set(Rig.Mode, "speedOurs", false); Rig.Run(.3); Is("coming back to a world left at speed 4: still 4", Rig.Data.MoveSpeedMultiplier == 4);
+        Rig.Set(Rig.Mode, "speedOurs", false); Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Run(.3); Is("coming back to it in survival: 1", Rig.Data.MoveSpeedMultiplier == 1); Rig.Data.CurrentGameMode = EnumGameMode.Creative; Rig.Sys.Cfg.MyCreativeMode = false; Rig.Run(.3);
+        Rig.Data.MoveSpeedMultiplier = 6; Rig.Run(.3); Is("off: your own speed is left alone", Rig.Data.MoveSpeedMultiplier == 6); Rig.Sys.Cfg.MyCreativeMode = true; Rig.Run(.3); v1 = Rig.Data.MoveSpeedMultiplier; Rig.Sys.Cfg.MyCreativeMode = false; Rig.Run(.3); Is("on and off again gives back the 6", v1 == 2 && Rig.Data.MoveSpeedMultiplier == 6);
+
+        Console.WriteLine("-- how far a press carries you (blocks), D held for 80 / 150 / 250 / 400 / 600 ms");
+        foreach (float s in new[] { 1f, 2f, 5f, 8f }) foreach (bool mc in new[] { false, true })
+        {
+            var far = new List<string>(); foreach (double t in new[] { .08, .15, .25, .4, .6 }) { Rig.Fresh(mc, s, 150, true); far.Add(N(Tap(GlKeys.D, t))); }
+            Console.WriteLine($"      speed {s}, {(mc ? "MC mode" : "the game")}: " + string.Join(" / ", far));
+        }
+
+        Console.WriteLine("-- gliding along a wall with the button held: blocks the game's own repeat gets to, out of 100");
+        double delay = (float)AccessTools.Method(AccessTools.TypeByName("Vintagestory.Client.NoObf.SystemMouseInWorldInteractions"), "BuildRepeatDelay").Invoke(RuntimeHelpers.GetUninitializedObject(AccessTools.TypeByName("Vintagestory.Client.NoObf.SystemMouseInWorldInteractions")), new object[] { null });
+        Console.WriteLine($"      the game places or breaks once every {N(delay)} s");
+        foreach (var (what, s, fly) in new[] { ("flying, speed 1", 1f, true), ("flying, speed 2", 2f, true), ("on foot", 1f, false), ("flying, speed 0.4", .4f, true), ("flying, speed 0.3", .3f, true) }) foreach (int fps in new[] { 60, 45 })
+        {
+            Rig.Fresh(true, s, fly ? 150 : 100, fly); Rig.Press(GlKeys.D); Rig.Run(1.5); double from = Rig.Away, frame = 1.0 / fps, last = -9; var hit = new Dictionary<int, int>(); double t = 0;
+            for (; Rig.Away - from < 100 && t < 400; t += frame) { if (t - last >= delay - 1e-6) { last = t; int at = (int)Math.Floor(Rig.Away - from); hit[at] = hit.GetValueOrDefault(at) + 1; } Rig.Run(frame); }
+            Console.WriteLine($"      {what}, {fps} pictures a second: {hit.Count} of 100 reached, {hit.Values.Count(v => v > 1)} of them twice, {N(100 / t)} blocks a second");
         }
 
         Console.WriteLine("-- small steps");
@@ -283,11 +311,11 @@ static class Tests
         Rig.Fresh(true, 8, 100.02, true); y = pos.Y; Rig.Press(GlKeys.W); Rig.Run(2); Is("skimming over the ground keeps you flying at that height", Rig.Data.FreeMove && pos.Y == y, N(Rig.Away) + " blocks on");
         Rig.Fresh(true, 1, 100, true); y = pos.Y; Rig.Solid = (x, yy, z) => yy < 100 || yy == 100 && Math.Abs(z - 1000) is > 2 and < 10; Rig.Press(GlKeys.W); Rig.Run(2); v1 = pos.Y; Rig.Fresh(true, 1, 100, true); Is("a one-block step in the way doesn't lift you", v1 == y, N(v1 - y));
         Rig.Fresh(true, 8, 120, true); Rig.Data.NoClip = true; Rig.Press(GlKeys.LShift); Rig.Run(4); Is("fly mode through walls (F3) is left alone", Rig.Data.FreeMove && pos.Y < 99, "y " + N(pos.Y));
-        Rig.Fresh(true, 8, 100, false); Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Press(GlKeys.W); Rig.Run(1); Is("survival isn't touched", Math.Abs(Rig.SpeedNow() / wildWalk - 1) < .02);
+        Rig.Fresh(false, 1, 100, false); Rig.Fresh(true, 8, 100, false); Rig.Data.CurrentGameMode = EnumGameMode.Survival; Rig.Run(.3); Rig.Press(GlKeys.W); Rig.Run(1); Is("into survival: normal walking speed, not the flying speed", Math.Abs(Rig.SpeedNow() / walk - 1) < .03, N(Rig.SpeedNow()));
         Console.WriteLine("-- reach");
         float ReachNow(bool mc, EnumGameMode mode, float own)
         {
-            Rig.Fresh(mc, 1, 150, true); Rig.Data.CurrentGameMode = mode; Rig.Data.PickingRange = own;
+            Rig.Fresh(mc, 1, 150, true); Rig.Data.CurrentGameMode = mode; Rig.Run(.2); Rig.Data.PickingRange = own;
             object[] a = { null }; AccessTools.Method(typeof(LevelFlight), "ShortenReach").Invoke(null, a); float during = Rig.Data.PickingRange;
             AccessTools.Method(typeof(LevelFlight), "GiveReachBack").Invoke(null, a); Is("  and the player's own reach is back afterwards", Rig.Data.PickingRange == own); return during;
         }
